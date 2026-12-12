@@ -1,62 +1,9 @@
 import * as T from 'three'
-import { batch, box, cylinder, group, oval, place, ring } from './shapes.js'
+import { batch, box, cylinder, group, oval, ring } from './shapes.js'
 
 const cream = 0xfffdf0
 const dark = 0x293d59
 const orange = 0xff9915
-const sand = new T.Vector3(1.87, 0.249, 3.04)
-const release = new T.Vector3(2.78, 1.98, 3.04)
-const circuit = 5.6
-
-// 鸟的原点在喙尖。身体侧倾、翅膀扇动时，礼物仍然衔在嘴中。
-function makeGull(parent) {
-  const bird = group(parent, 0, 0, 0)
-  const body = new T.Group()
-  oval(body, cream, 0, 0, -0.61, 0.195, 0.185, 0.378)
-  oval(body, cream, 0, 0.128, -0.331, 0.209, 0.208, 0.209)
-  oval(body, orange, 0, 0.089, -0.09, 0.069, 0.046, 0.131).rotation.x = 0.34
-  oval(body, 0xe9690a, 0, 0.05, -0.086, 0.054, 0.024, 0.11).rotation.x = 0.23
-  const wings = []
-  for (const side of [-1, 1]) {
-    oval(body, dark, side * 0.147, 0.143, -0.182, 0.036)
-    oval(body, 0xffffff, side * 0.158, 0.157, -0.153, 0.011)
-    oval(body, 0xffac81, side * 0.164, 0.084, -0.215, 0.035, 0.016, 0.036)
-    oval(body, cream, side * 0.08, 0.058, -0.974, 0.091, 0.035, 0.221).rotation.y = -side * 0.293
-    oval(body, orange, side * 0.079, -0.103, -0.9, 0.046, 0.025, 0.096)
-    const shoulder = group(bird, side * 0.11, 0.064, -0.58)
-    const inside = new T.Group()
-    oval(inside, 0xebf4fb, side * 0.198, 0, 0, 0.323, 0.064, 0.171)
-    shoulder.add(batch(inside))
-    const outside = new T.Group()
-    for (let j = 0; j < 4; j++) {
-      oval(
-        outside,
-        j < 2 ? dark : 0x9cb5c9,
-        side * (0.255 - j * 0.051),
-        -0.011,
-        -0.058 - j * 0.047,
-        0.285 - j * 0.039,
-        0.036,
-        0.072,
-      ).rotation.y = side * 0.48
-    }
-    oval(outside, 0xd4e4ed, side * 0.109, 0.014, -0.04, 0.235, 0.046, 0.134).rotation.y = side * 0.31
-    const wrist = place(shoulder, batch(outside), side * 0.39, 0, 0.023)
-    wings.push({ shoulder, wrist, side })
-  }
-  bird.add(batch(body))
-  return {
-    bird,
-    flap(t) {
-      const beat = t * 10.6
-      const effort = 0.22 + 0.78 * (0.5 + 0.5 * Math.cos(2.4 * t))
-      for (const { shoulder, wrist, side } of wings) {
-        shoulder.rotation.z = side * (0.28 + Math.sin(beat) * 0.56 * effort)
-        wrist.rotation.z = side * (-0.39 + Math.sin(beat - 1.15) * 0.57 * effort)
-      }
-    },
-  }
-}
 
 function fries(root) {
   const carton = cylinder(root, 0xf44435, 0, 0.176, 0, 0.238, 0.177, 0.35, 12)
@@ -126,25 +73,76 @@ function diamond(root) {
 }
 
 const types = { fries, crumbs, rod, diamond }
-const path = new T.CatmullRomCurve3(
-  [
-    [5.3, 2.54, 2.6],
-    [1, 2.33, 4.93],
-    [-3.38, 2.61, 4.26],
-    [-5.38, 3.04, 0.36],
-    [-3.28, 3.11, -3.83],
-    [1.7, 3.29, -4.32],
-    [5.3, 2.79, -1.04],
-    [4.8, 2.22, 2.47],
-    release.toArray(),
-  ].map((p) => new T.Vector3(...p)),
-)
 
-export function createDelivery(scene) {
+// 避开码头、沙滩球和海星。会话中只记录这次投递选定的落点。
+const beaches = [
+  [-0.73, 3.34],
+  [1.83, 2.93],
+  [3.01, 2.69],
+]
+const seen = new Map()
+
+function beachFor(key) {
+  let index = seen.get(key)
+  if (index === undefined) {
+    try {
+      const saved = sessionStorage.getItem(key)
+      if (saved !== null && beaches[Number(saved)]) index = Number(saved)
+    } catch {
+      // 浏览器禁用存储时，仅在本页内去重。
+    }
+  }
+  const delivered = index !== undefined
+  if (!delivered) {
+    index = Math.floor(Math.random() * beaches.length)
+    seen.set(key, index)
+    try {
+      sessionStorage.setItem(key, String(index))
+    } catch {
+      // 当前页面仍可复用落点。
+    }
+  }
+  const [x, z] = beaches[index]
+  return { sand: new T.Vector3(x, 0.249, z), delivered }
+}
+
+// 从编队中海鸥的真实位置沿当前朝向出发，绕过树梢，从沙滩右侧滑翔至投放点。
+function depart(bird, sand, time) {
+  const a = -bird.rotation.y
+  const circle = Math.PI * 2
+  const arc = T.MathUtils.euclideanModulo(2.32 - a - 0.58, circle) + 0.58
+  const points = [
+    bird.position.clone(),
+    new T.Vector3(1, 0, 0).applyQuaternion(bird.quaternion).add(bird.position),
+  ]
+  const steps = Math.ceil(arc / 0.64)
+  for (let i = 1; i <= steps; i++) {
+    const angle = a + (arc * i) / steps
+    points.push(
+      new T.Vector3(6.25 * Math.sin(angle), 2.44 + Math.sin((i / steps) * Math.PI) * 0.55, -5.4 * Math.cos(angle)),
+    )
+  }
+  points.push(new T.Vector3(sand.x + 0.82, 1.7, sand.z + 0.08))
+  const path = new T.CatmullRomCurve3(points)
+  bird.userData.part = 'loot'
+  return { bird, path, time, duration: 1.44 + path.getLength() / 6, facing: bird.rotation.clone() }
+}
+
+// 归队与拾取互相独立。即使提前领取，海鸥也会继续飞回实时移动的编队。
+function returnToFlock(bird, time) {
+  bird.userData.part = 'gull'
+  const start = bird.position.clone()
+  const ahead = new T.Vector3(2.55, 0, 0).applyQuaternion(bird.quaternion).add(start)
+  return { bird, time, returning: true, path: new T.CubicBezierCurve3(start, ahead) }
+}
+
+const holdScale = 0.36
+const fallTime = 0.44
+
+export function createDelivery(scene, birds) {
   const root = group(scene, 0, 0, 0)
   root.userData.part = 'loot'
   root.visible = false
-  const { bird, flap } = makeGull(root)
   const models = new Map()
   for (const [type, build] of Object.entries(types)) {
     const item = new T.Group()
@@ -156,114 +154,166 @@ export function createDelivery(scene) {
     root.add(mesh)
   }
   const shadow = new T.Mesh(
-    new T.CircleGeometry(0.25, 24),
-    new T.MeshBasicMaterial({
-      color: 0xb46a1d,
-      transparent: true,
-      opacity: 0.29,
-      depthWrite: false,
-    }),
+    new T.CircleGeometry(0.22, 24),
+    new T.MeshBasicMaterial({ color: 0xb46a1d, transparent: true, opacity: 0.29, depthWrite: false }),
   )
   shadow.rotation.x = -Math.PI / 2
-  shadow.position.copy(sand)
-  shadow.position.y -= 0.012
   root.add(shadow)
   root.traverse((obj) => {
     obj.castShadow = false
   })
 
-  let key,
-    item,
-    height,
-    started,
-    landed = false
+  let gift, flight
   const direction = new T.Vector3()
-  const grip = new T.Vector3()
   const offset = new T.Vector3()
+  const facing = new T.Euler()
 
   function sync(state, now, time) {
-    const type = state.gullItem
-    const next = models.has(type) && state.gullReadyAt <= now ? type + state.gullReadyAt : null
-    if (key === next) return false
-    key = next
-    landed = false
-    root.visible = Boolean(key)
-    if (item) item.visible = false
+    const { gullItem: type, gullReadyAt: ready } = state
+    const mode = state.inviteCode ? 'member' : 'guest'
+    const key = models.has(type) && ready <= now ? `gull:${mode}:${type}:${ready}` : undefined
+    if (gift?.key === key) return false
+    if (flight && !flight.returning) flight = returnToFlock(flight.bird, time)
+    root.visible = false
+    if (gift) gift.item.visible = false
+    gift = undefined
     if (key) {
-      started = time
-      item = models.get(type)
-      item.visible = true
-      height = item.geometry.boundingBox.max.y
-      grip.set(type === 'rod' ? 0.23 : 0, height, 0)
+      const item = models.get(type)
+      const height = item.geometry.boundingBox.max.y
+      gift = {
+        key,
+        item,
+        height,
+        grip: new T.Vector3(type === 'rod' ? 0.23 : 0, height, 0),
+        landed: false,
+      }
     }
     return true
   }
 
-  function tick(time, still) {
-    if (!key) return false
-    const t = still ? circuit + 4 : time - started
-    if (still) started = time - t
-    bird.visible = t < circuit + 2.4
-    if (bird.visible) {
-      if (t < circuit) {
-        const u = t / circuit
-        const along = u * (1.52 - 0.52 * u)
-        path.getPointAt(along, bird.position)
-        path.getTangentAt(along, direction)
-        bird.position.y += Math.sin(t * 10.6) * 0.04 * (1 - u)
-        bird.rotation.y = Math.atan2(direction.x, direction.z)
-        bird.rotation.z = 0.27 * Math.sin(u * Math.PI)
-        bird.scale.setScalar(T.MathUtils.smoothstep(t, 0, 0.3))
-      } else {
-        const away = t - circuit
-        bird.position.copy(release)
-        bird.position.x -= 2.4 * away + 0.97 * away * away
-        bird.position.z += 0.65 * away
-        bird.position.y += 0.79 * away * away
-        bird.rotation.y = -1.31
-        bird.rotation.z = 0
-        bird.scale.setScalar(1 - T.MathUtils.smoothstep(away, 1.7, 2.4))
-      }
-      flap(t)
-    }
+  function orient(time, target, weight, climb = 0) {
+    const { bird } = flight
+    const yaw = Math.atan2(-direction.z, direction.x)
+    const delta = target.y - yaw
+    const desired = yaw + Math.atan2(Math.sin(delta), Math.cos(delta)) * weight
+    const previous = flight.yaw ?? desired
+    const turn = desired - previous
+    const limit = (time - (flight.last ?? time)) * 4
+    bird.rotation.y = previous + T.MathUtils.clamp(Math.atan2(Math.sin(turn), Math.cos(turn)), -limit, limit)
+    const pitch = T.MathUtils.lerp(
+      T.MathUtils.clamp(Math.asin(direction.y) + climb, -0.35, 0.35),
+      target.z,
+      weight,
+    )
+    bird.rotation.z = T.MathUtils.clamp(pitch, (flight.pitch ?? pitch) - limit, (flight.pitch ?? pitch) + limit)
+    flight.yaw = bird.rotation.y
+    flight.pitch = bird.rotation.z
+    flight.last = time
+  }
 
-    const elapsed = t - circuit
-    const flight = Math.sqrt((release.y - height - sand.y) / 6)
-    const falling = T.MathUtils.clamp(elapsed / flight, 0, 1)
-    const bounce = T.MathUtils.clamp((elapsed - flight) / 0.26, 0, 1)
-    const wasLanded = landed
-    landed = falling === 1
-    shadow.visible = elapsed >= 0
-    shadow.material.opacity = 0.31 * falling * falling
-    item.rotation.set(0, -0.29 + (landed && !still ? 0.18 * Math.sin((elapsed - flight) * 1.45) : 0), 0)
-    if (elapsed < 0) {
-      item.position.copy(bird.position)
-      item.rotation.z = 0.084 * Math.sin(t * 5) * T.MathUtils.smoothstep(-elapsed, 0, 0.4)
-      item.scale.copy(bird.scale)
-      item.position.sub(offset.copy(grip).applyEuler(item.rotation).multiplyScalar(bird.scale.x))
-    } else {
-      offset.copy(grip).applyEuler(item.rotation)
-      item.position.copy(release).sub(offset).lerp(sand, falling)
-      item.position.y = Math.max(sand.y, release.y - height - 6 * elapsed * elapsed) + 0.46 * bounce * (1 - bounce)
-      item.rotation.z = Math.sin(falling * Math.PI) * -0.32 + Math.sin(bounce * Math.PI) * 0.148
-      item.scale.setScalar(1)
+  function rejoin(time) {
+    const { bird, path } = flight
+    const u = (time - flight.time) / 3.15
+    if (u >= 1) {
+      flight = undefined
+      return
     }
-    return wasLanded !== landed
+    // updateAir 已更新本帧的编队坐标，末端切线也跟随这只鸟的原始朝向。
+    facing.copy(bird.rotation)
+    path.v3.copy(bird.position)
+    path.v2.set(-3, 0, 0).applyEuler(facing).add(path.v3)
+    const t = u + u * (1 - u) * (0.7 + 0.3 * u)
+    path.getPoint(t, bird.position)
+    path.getTangent(t, direction)
+    const lift = T.MathUtils.clamp(path.v0.distanceTo(path.v3) * 0.5, 0.62, 4.5)
+    bird.position.y += Math.sin(t * Math.PI) ** 1.4 * lift
+    orient(time, facing, T.MathUtils.smoothstep(t, 0.65, 0.92), 0.24 * Math.sin(t * 2 * Math.PI))
+  }
+
+  function carry(time) {
+    const { bird, path, duration } = flight
+    const { item, grip } = gift
+    const age = time - flight.time
+    const u = Math.min(1, age / duration)
+    const t = u - Math.sin(u * 2 * Math.PI) * 0.1
+    path.getPointAt(t, bird.position)
+    path.getTangentAt(t, direction)
+    orient(time, flight.facing, 1 - T.MathUtils.smoothstep(u, 0, 0.12))
+    // 原模型的喙尖沿本地 +X 方向，独立计算衔物的位置，不改变鸟的大小和拍翅。
+    item.rotation.set(0, -0.29, 0.1 * Math.sin(age * 5) * T.MathUtils.smoothstep(1 - u, 0, 0.15))
+    item.scale.setScalar(holdScale * T.MathUtils.smoothstep(age, 0, 0.22))
+    item.position.set(0.246, 0.045, 0).applyQuaternion(bird.quaternion).add(bird.position)
+    item.position.sub(offset.copy(grip).applyEuler(item.rotation).multiplyScalar(item.scale.x))
+    if (u === 1) {
+      gift.release = item.position.clone()
+      gift.dropAt = time
+      flight = returnToFlock(bird, time)
+    }
+  }
+
+  function tick(time, still) {
+    if (still && flight) {
+      flight.bird.userData.part = 'gull'
+      flight = undefined
+    }
+    if (flight?.returning) rejoin(time)
+    if (!gift) return false
+    const { item } = gift
+    if (!root.visible) {
+      if (flight?.returning && !seen.has(gift.key)) return false
+      const { sand, delivered } = beachFor(gift.key)
+      gift.sand = sand
+      shadow.position.copy(sand)
+      shadow.position.y -= 0.012
+      shadow.visible = false
+      root.visible = item.visible = true
+      if (delivered || still) gift.dropAt = -Infinity
+      else flight = depart(birds[Math.floor(Math.random() * birds.length)], sand, time)
+    }
+    if (still) gift.dropAt = -Infinity
+    if (gift.dropAt === undefined) {
+      carry(time)
+      return false
+    }
+    const age = time - gift.dropAt
+    const falling = Math.min(1, age / fallTime)
+    const bounce = T.MathUtils.clamp((age - fallTime) / 0.26, 0, 1)
+    const landed = falling === 1
+    const changed = landed !== gift.landed
+    gift.landed = landed
+    shadow.visible = true
+    shadow.material.opacity = 0.31 * falling ** 2
+    item.position.copy(gift.sand)
+    if (!landed) {
+      item.position.lerp(gift.release, 1 - falling)
+      item.position.y = T.MathUtils.lerp(gift.release.y, gift.sand.y, falling ** 2)
+    }
+    item.position.y += 0.46 * bounce * (1 - bounce)
+    item.scale.setScalar(T.MathUtils.lerp(holdScale, 1, T.MathUtils.smoothstep(falling, 0, 1)))
+    item.rotation.set(
+      0,
+      -0.29 + (still ? 0 : 0.12 * Math.sin(time * 1.45) * T.MathUtils.smoothstep(age, fallTime, 1.2)),
+      Math.sin(falling * Math.PI) * -0.32 + Math.sin(bounce * Math.PI) * 0.148,
+    )
+    return changed
   }
 
   return {
     sync,
     tick,
     marker(project) {
-      if (!landed) return null
-      return project(item.position.x, item.position.y + height, item.position.z)
+      if (!gift?.landed) return null
+      const { x, y, z } = gift.item.position
+      return project(x, y + gift.height, z)
     },
     near(point, project, radius) {
-      if (!key) return false
-      const p = project(item.position.x, item.position.y + height / 2, item.position.z)
+      if (!gift || !root.visible) return false
+      const { item, height } = gift
+      const p = project(item.position.x, item.position.y + (height * item.scale.y) / 2, item.position.z)
       if (Math.hypot(point.x - p.x, point.y - p.y) <= radius) return true
-      if (!bird.visible) return false
-      const b = project(bird.position.x, bird.position.y, bird.position.z)
+      if (!flight || flight.returning) return false
+      const { x, y, z } = flight.bird.position
+      const b = project(x, y, z)
       return Math.hypot(point.x - b.x, point.y - b.y) <= radius
     },
   }

@@ -3,6 +3,11 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchEffect } f
 import {
   Apple,
   Camera,
+  Cloud,
+  CloudDrizzle,
+  CloudRain,
+  CloudRainWind,
+  CloudSnow,
   Copy,
   Check,
   LockKeyhole,
@@ -25,7 +30,9 @@ import {
   X,
 } from '@lucide/vue'
 import { useIsland, seeds, items, treasures } from './island.js'
-import { chime, setSound } from './sound.js'
+import WeatherPanel from './WeatherPanel.vue'
+import { climateAt, seasons, skies } from './weather.js'
+import { chime, setSound, setRain } from './sound.js'
 import AccountForm from './AccountForm.vue'
 import SailingPanel from './SailingPanel.vue'
 import TodoPanel from './TodoPanel.vue'
@@ -44,6 +51,7 @@ const titles = {
   profile: '我的小岛',
   account: '岛主账号',
   guide: '玩法说明',
+  weather: '岛上天气',
   sail: '乘船拜访',
   share: '我的登岛码',
 }
@@ -57,7 +65,7 @@ const own = computed(() => !!username.value && !destination.value)
 const sailing = ref('')
 const resetting = ref(false)
 const copyLabel = ref('')
-const gullLeft = computed(() => Math.max(0, Math.ceil((island.value.gullReadyAt - now.value) / 1000)))
+const gullAway = computed(() => island.value.gullReadyAt > now.value)
 const promotion = ref('')
 let promotionTimer
 let passage, arrival, copyTimer
@@ -87,6 +95,38 @@ const isNight = computed(() => {
   const hour = new Date(now.value).getHours()
   return hour >= 19 || hour < 6
 })
+const weatherIcons = {
+  clear: Sun,
+  cloudy: Cloud,
+  drizzle: CloudDrizzle,
+  rain: CloudRain,
+  storm: CloudRainWind,
+  snow: CloudSnow,
+}
+const preview = ref(null)
+const weatherNow = computed(() => climateAt(now.value))
+const climate = computed(() => preview.value ?? weatherNow.value)
+const skyIcon = computed(() =>
+  climate.value.weather === 'clear' && isNight.value ? Moon : weatherIcons[climate.value.weather],
+)
+const skyName = computed(() =>
+  climate.value.weather === 'clear' && isNight.value ? '晴夜' : skies[climate.value.weather].name,
+)
+let previewTimer
+
+function previewSky(conditions) {
+  clearTimeout(previewTimer)
+  preview.value = conditions
+  if (dialog.value.open) close()
+  if (conditions)
+    previewTimer = setTimeout(() => {
+      preview.value = null
+    }, 30000)
+}
+watchEffect(() => {
+  if (sound.value) setRain(skies[climate.value.weather].rain)
+})
+
 const hhmm = computed(() => new Date(now.value).toTimeString().slice(0, 5))
 const countdown = computed(() => Math.min(...plots.value.filter(Boolean).map((p) => p.left)))
 const full = computed(() => plots.value.every(Boolean))
@@ -138,10 +178,10 @@ function talk(part, point) {
     return say(destination.value ? '嘘，岛主的信要留给自己拆。' : '登录后，我会提醒你还有几件待办。', point)
   }
   if (part === 'gull' && own.value) {
-    if (gullLeft.value) return say('再等 ' + gullLeft.value + ' 秒，我去海那边找点宝贝！', point)
-    return say('咦，' + treasures[island.value.gullItem] + '呢？快看沙滩上！', point)
+    if (gullAway.value) return say('我去海那边找宝贝，一小时内回来！', point)
+    return say('有只海鸥带了' + treasures[island.value.gullItem] + '，留意沙滩！', point)
   }
-  say(lineFor(part, current.value, now.value, isNight.value), point)
+  say(lineFor(part, current.value, now.value, isNight.value, climate.value), point)
 }
 
 // 好友岛只替换可见场景。自己的存档、请求版本和登录状态始终单独保存。
@@ -156,7 +196,7 @@ function sailHome() {
 }
 
 function crossSea(target) {
-  if (dialog.value.open) close()
+  previewSky(null)
   bubble.value = null
   toast.value = ''
   coins.value.replaceChildren()
@@ -197,7 +237,7 @@ async function resetInvite() {
 
 async function pickLoot(point) {
   if (!own.value) return say('这是海鸥送给岛主的小礼物，登录后也有你的份！', point)
-  if (busy.value || gullLeft.value) return
+  if (busy.value || gullAway.value) return
   const item = island.value.gullItem
   if (!(await request('PICK_GULL'))) {
     if (!dialog.value.open && error.value) notify(error.value)
@@ -284,7 +324,8 @@ function open(id) {
   bubble.value = null
   if (!island.value && !offline.value) return
   if (offline.value) return request()
-  if (!own.value && !['account', 'guide', 'settings'].includes(id)) id = destination.value ? 'guide' : 'account'
+  if (!own.value && !['account', 'guide', 'settings', 'weather'].includes(id))
+    id = destination.value ? 'guide' : 'account'
   if (id === 'sail' && !island.value.placed.includes('boat')) return
   error.value = ''
   resetting.value = false
@@ -300,6 +341,8 @@ function close() {
 }
 
 function cancelPassage() {
+  clearTimeout(previewTimer)
+  preview.value = null
   clearTimeout(passage)
   clearTimeout(arrival)
   clearTimeout(copyTimer)
@@ -371,7 +414,7 @@ async function toggleSound() {
     await setSound(!sound.value)
     sound.value = !sound.value
     if (sound.value) chime()
-    notify(sound.value ? '已开启海浪声' : '已静音')
+    notify(sound.value ? '已开启自然声' : '已静音')
   } catch {
     notify('当前浏览器无法播放声音')
   }
@@ -433,7 +476,7 @@ onMounted(async () => {
   }
 })
 watchEffect(() => {
-  if (loaded.value && current.value) scene.sync(current.value, now.value, isNight.value)
+  if (loaded.value && current.value) scene.sync(current.value, now.value, isNight.value, climate.value)
 })
 onUnmounted(() => {
   cancelPassage()
@@ -496,11 +539,26 @@ onUnmounted(() => {
         <UserRound :size="17" /><span>{{ accountLabel }}</span
         ><ChevronRight :size="15" />
       </button>
-      <div class="glass weather">
-        <Moon v-if="isNight" :size="21" color="#6173bb" fill="#9faefe" />
-        <Sun v-else :size="23" color="#e79114" fill="#ffc640" :stroke-width="2.4" />
-        {{ isNight ? '晴夜' : '晴朗' }} <i></i> {{ hhmm }}
-      </div>
+      <button
+        class="glass weather"
+        :class="{ previewing: preview }"
+        :aria-label="preview ? '结束天气预览' : '岛上天气，' + seasons[climate.season] + '季' + skyName"
+        @click="preview ? previewSky(null) : open('weather')"
+      >
+        <Transition name="notify" mode="out-in">
+          <component
+            :is="skyIcon"
+            :key="climate.weather"
+            :size="22"
+            :class="climate.weather === 'clear' && isNight ? 'moon' : climate.weather"
+          />
+        </Transition>
+        <span>{{ seasons[climate.season] }} · {{ skyName }}</span>
+        <template v-if="preview"><i />预览<X :size="16" /></template>
+        <template v-else
+          ><i /><time>{{ hhmm }}</time></template
+        >
+      </button>
       <div class="tools">
         <button
           v-if="own"
@@ -515,8 +573,8 @@ onUnmounted(() => {
         </button>
         <button
           class="glass round"
-          :aria-label="sound ? '静音' : '开启海浪声'"
-          :title="sound ? '静音' : '开启海浪声'"
+          :aria-label="sound ? '静音' : '开启自然声'"
+          :title="sound ? '静音' : '开启自然声'"
           @click="toggleSound"
         >
           <Volume2 v-if="sound" /><VolumeX v-else />
@@ -658,6 +716,14 @@ onUnmounted(() => {
               @submit="switchAccount"
             />
           </template>
+          <WeatherPanel
+            v-else-if="panel === 'weather'"
+            :current="weatherNow"
+            :night="isNight"
+            :previewing="!!preview"
+            :loaded="loaded"
+            @preview="previewSky"
+          />
           <template v-else-if="panel === 'guide'">
             <div class="rows guide">
               <div>
@@ -704,12 +770,14 @@ onUnmounted(() => {
               <div>
                 <img src="/art/diamond.svg" alt="" /><span
                   >海鸥的礼物<small
-                    >点叼着宝贝的海鸥或沙滩上的掉落物，收藏进背包并获得 3 经验。45 秒后它会再来。</small
+                    >鸟群中偶尔有一只叼着礼物。点它或沙滩上的礼物，收入背包并获得 3
+                    经验。拾取后一小时内会随机再来。</small
                   ></span
                 >
               </div>
             </div>
             <p>登岛的前七天，松树、苹果树、灌木和野花会慢慢长高。小屋和灯塔会在夜里点灯。</p>
+            <p>点天气可以预览四季。留心跃出海面的小鱼和花丛里的蝴蝶，遇到漂流瓶记得点开读信。</p>
             <button v-if="own" class="primary" @click="open('grow')">去种花</button>
             <button v-else-if="!destination" class="primary" @click="open('account')">登录 / 注册</button>
           </template>
@@ -788,7 +856,7 @@ onUnmounted(() => {
               </div>
               <p class="between">
                 海鸥的礼物 · 每件 +3 经验
-                <small v-if="gullLeft">{{ gullLeft }} 秒后飞回</small>
+                <small v-if="gullAway">一小时内随机飞回</small>
                 <button v-else class="pill" :disabled="busy" @click="pickLoot()">拾取</button>
               </p>
             </template>
@@ -882,9 +950,14 @@ onUnmounted(() => {
                 ><ChevronRight :size="19" />
               </button>
               <button @click="open('guide')">玩法说明<ChevronRight :size="19" /></button>
+              <button @click="open('weather')">
+                岛上天气<span class="account-name"
+                  >{{ seasons[weatherNow.season] }}季 · {{ skies[weatherNow.weather].name }}</span
+                ><ChevronRight :size="19" />
+              </button>
               <button v-if="own" @click="open('share')">我的登岛码<ChevronRight :size="19" /></button>
               <button v-if="own" @click="open('profile')">修改岛名<ChevronRight :size="19" /></button>
-              <button role="switch" :aria-checked="sound" @click="toggleSound">海浪和提示音<i></i></button>
+              <button role="switch" :aria-checked="sound" @click="toggleSound">自然声和提示音<i></i></button>
               <button role="switch" :disabled="noMotion" :aria-checked="calm" @click="changeMotion">
                 减少动态效果{{ noMotion ? '（跟随系统）' : '' }}<i></i>
               </button>
@@ -892,7 +965,7 @@ onUnmounted(() => {
             </div>
             <p v-if="loaded">左右拖动旋转小岛，双指捏合或点加减键缩放。点相机可以保存一张没有按钮的照片。</p>
             <p v-else>当前使用静态预览。开启浏览器硬件加速后刷新，可查看 3D 装饰和动效。</p>
-            <p>小岛随当地时间切换昼夜，签到按北京时间更新。</p>
+            <p>昼夜跟随当地时间，签到和四季按北京时间更新。</p>
           </template>
           <p v-if="error && (panel !== 'account' || username)" class="error" role="alert">{{ error }}</p>
           <button v-if="offline" class="primary" :disabled="busy" @click="request()">重新连接</button>

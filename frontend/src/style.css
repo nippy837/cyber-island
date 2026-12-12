@@ -328,3 +328,21 @@ header,aside,.bottom,.pin { transition:opacity .26s ease }
 .promotion { pointer-events:none; display:flex; align-items:center; gap:8px; position:absolute; z-index:3; top:calc(var(--top) + 68px); left:50%; translate:-50% 0; padding:12px 17px; width:max-content; max-width:95vw; font-weight:600; color:var(--accent-text) }
 @media (max-width:850px) { .promotion {top:calc(var(--top) + 120px)} }
 @media (max-width:620px) { .level span {display:none} }
+
+/* 天气按钮兼作预览退出入口。短横屏可从设置打开天气面板。 */
+.weather { white-space:nowrap; min-height:44px }
+.weather .clear { color:#d78206; fill:#ffca3e }
+.weather .moon { color:#7580bb; fill:#afb9fd }
+.weather .drizzle,.weather .rain,.weather .snow { color:var(--accent-text) }
+.weather.previewing { color:var(--accent-text) }
+@media (max-width:620px) {
+  .weather { font-size:.8125rem; gap:5px; padding:0 11px }
+  .weather i { margin:0 1px }
+}
+@media (max-width:360px) {
+  .weather { gap:4px; padding:0 9px }
+  .weather.previewing i,.weather.previewing svg:first-child { display:none }
+}
+@media (max-height:620px) and (orientation:landscape) {
+  .weather.previewing { display:flex; top:62px; left:auto; right:0; translate:0; padding:0 9px }
+}

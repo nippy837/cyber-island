@@ -4,6 +4,7 @@ import { makeIsland, plotX, flower } from './island.js'
 import { makeDecoration } from './decorations.js'
 import { makeSea } from './sea.js'
 import { createGrowth } from './growth.js'
+import { createClimate } from './climate.js'
 import { createDelivery } from './gull.js'
 
 const locations = {
@@ -106,15 +107,15 @@ function atmosphere(scene, chimney, birds) {
     body.userData.part = 'gull'
     birds.push(body)
   }
-  return (time) => {
+  return (time, wind, breeze) => {
     clouds.forEach(({ cloud, x }, i) => {
-      cloud.position.x = x + Math.sin(time * 0.075 + i) * 0.85
+      cloud.position.x = x + Math.sin(breeze * 0.075 + i) * 0.85
     })
     smoke.forEach((obj, i) => {
       const step = (time * 0.285 + i / 5) % 1
       obj.position.copy(chimney)
       obj.position.y += step * 1.26
-      obj.position.x += step * step * 0.91 + 0.067 * Math.sin(time * 2 + step * 6)
+      obj.position.x += step * step * (0.91 + wind * 0.94) + 0.067 * Math.sin(time * 2 + step * 6)
       obj.scale.setScalar(0.062 + step * 0.19)
       obj.material.opacity = (1 - step) * 0.63
     })
@@ -229,7 +230,8 @@ export function createScene(
   const updateAir = atmosphere(scene, chimney, birds)
   const decorations = buildDecorations(scene)
   const voyage = createVoyage(scene, decorations.find((d) => d.id === 'boat').obj)
-  const delivery = createDelivery(scene)
+  const delivery = createDelivery(scene, birds)
+  const climate = createClimate(scene, hemi, sun, rim, glow)
   const moveLoot = marker(onLootMove)
   const moveBoat = marker(onBoatMove)
   const flowers = plotX.map((x, index) => {
@@ -242,7 +244,7 @@ export function createScene(
     }
     return kinds
   })
-  const clock = { last: performance.now(), elapsed: 0 }
+  const clock = { last: performance.now(), elapsed: 0, gust: 0, still: false }
   let yaw = 0,
     angle = 0,
     zoom = 1,
@@ -296,6 +298,10 @@ export function createScene(
     frame = requestAnimationFrame(draw)
     const dt = Math.min(0.05, (now - clock.last) / 1000)
     const still = reduced()
+    if (clock.still !== still) {
+      clock.still = still
+      dirty = true
+    }
     const ease = still ? 1 : 1 - Math.exp(-dt * 11)
     if (!still) clock.elapsed += dt
     const time = clock.elapsed
@@ -308,14 +314,14 @@ export function createScene(
     const deltaNight = Number(isDark) - night
     if (Math.abs(deltaNight) > 0.001) {
       night += deltaNight * ease
-      hemi.color.set(0xfffcff).lerp(new T.Color(0x9daadf), night)
-      sun.color.set(0xfff2d6).lerp(new T.Color(0x91b9ff), night)
-      rim.intensity = 0.73 - night * 0.33
-      hemi.intensity = 1.93 - night * 0.63
-      glow.opacity = night * 0.98
       dirty = true
     }
+    if (still && !dirty) return
     if (dirty) layout()
+    climate.tick(time, dt, night, still)
+    const { x: cloud, y: wind, w: snow } = climate.sky
+    if (!still) clock.gust += dt * wind
+    const breeze = time + clock.gust * 1.35
     if (island) {
       for (const deco of decorations) {
         const { id, obj } = deco
@@ -330,19 +336,18 @@ export function createScene(
           obj.visible = deco.amount > 0
           dirty = true
         }
-        if (obj.visible && id === 'windmill') obj.children[0].rotation.z = -time * 0.68
-        if (id === 'boat') voyage.tick(now, time, still, deco.amount)
-        if (obj.visible && id === 'balloons') obj.rotation.z = Math.sin(time * 1.3) * 0.08
+        if (obj.visible && id === 'windmill') obj.children[0].rotation.z = -breeze * 0.68
+        if (id === 'boat') voyage.tick(now, breeze, still, deco.amount)
+        if (obj.visible && id === 'balloons') obj.rotation.z = Math.sin(breeze * 1.3) * (0.08 + wind * 0.045)
       }
     }
-    if (growth.tick(time, still)) dirty = true
-    if (delivery.tick(time, still)) dirty = true
-    if (still && !dirty) return
+    growth.tick(time, still)
+    updateAir(time, wind, breeze)
+    delivery.tick(time, still)
     dirty = false
     kitten.position.y = 0.62 + 0.41 * Math.sin(Math.PI * Math.min(1, (time - catTime) * 1.84))
     kitten.rotation.y = -0.28 + Math.sin(time * 1.13) * 0.24
-    updateSea(time, night)
-    updateAir(time)
+    updateSea(breeze, night, cloud, wind, snow)
     moveLoot(delivery.marker(project))
     moveBoat(voyage.marker(project))
     renderer.render(scene, camera)
@@ -432,7 +437,10 @@ export function createScene(
   draw(performance.now())
 
   return {
-    sync(state, serverTime, dark) {
+    sync(state, serverTime, dark, conditions) {
+      // 减少动态效果时按需绘制。装饰、切岛等存档变化也需要重绘一帧。
+      if (island !== state) dirty = true
+      if (climate.sync(conditions)) dirty = true
       island = state
       isDark = dark
       if (delivery.sync(state, serverTime, clock.elapsed)) dirty = true

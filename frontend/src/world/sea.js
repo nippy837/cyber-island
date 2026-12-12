@@ -8,7 +8,13 @@ export function coast(t) {
 
 export function makeSea(scene) {
   const material = new T.ShaderMaterial({
-    uniforms: { time: { value: 0 }, night: { value: 0 } },
+    uniforms: {
+      time: { value: 0 },
+      night: { value: 0 },
+      cloud: { value: 0 },
+      wind: { value: 0 },
+      snow: { value: 0 },
+    },
     vertexShader: `
       varying vec2 world;
       void main() {
@@ -17,7 +23,7 @@ export function makeSea(scene) {
         gl_Position = projectionMatrix * viewMatrix * p;
       }`,
     fragmentShader: `
-      uniform float time, night;
+      uniform float time, night, cloud, wind, snow;
       varying vec2 world;
       float hash(vec2 p) {
         vec3 p3 = fract(vec3(p.xyx) * .1031);
@@ -43,16 +49,18 @@ export function makeSea(scene) {
         vec3 outer = mix(vec3(.54,.868,.963), vec3(.125,.615,.871), azimuth);
         vec3 col = mix(vec3(.43,.935,.857), outer, depth);
         col = mix(vec3(.78,.995,.86), col, smoothstep(-.4,.86,d + ripples*.16));
-        col += (ripples-.55)*.043 + (glow-.48)*.072;
+        col = mix(col, vec3(.20,.44,.61) + (col-.6)*.45, cloud*.94);
+        col = mix(col, vec3(.55,.76,.85) + (col-.59)*.67, snow*.81);
+        col += (ripples-.55)*(.043+.095*wind) + (glow-.48)*.072;
         float strip = noise(world*vec2(.9,3.) + vec2(-t*.3,t*.6));
         col += (strip-.5)*.048 + .06*smoothstep(.82,.965,strip);
         col += .105*smoothstep(.82,.97,ripples);
-        float waterline = d + (ripples-.5)*.13 + sin(23.*a+time)*.035;
+        float waterline = d + (ripples-.5)*.13 + sin(23.*a+time)*(.035+.05*wind);
         float wave = .5 + .5*sin(7.*a + 2.9*t);
         float foam = 1. - smoothstep(.035,.11,abs(waterline-.07-wave*.07));
         foam += (1.-smoothstep(.015,.045,abs(waterline-.35-wave*.2)))*smoothstep(.4,.64,strip);
         foam += (1.-smoothstep(.016,.042,abs(waterline-.74-wave*.26)))*smoothstep(.62,.79,strip);
-        col = mix(col,vec3(.98,1.,.985),min(1.,foam*.82));
+        col = mix(col,vec3(.98,1.,.985),min(1.,foam*(.82-.3*cloud)));
         vec3 moon = col*vec3(.24,.42,.59) + vec3(.012,.018,.108);
         gl_FragColor = vec4(mix(col, moon, night), 1.);
       }`,
@@ -111,16 +119,21 @@ export function makeSea(scene) {
     buoy.userData.part = 'buoy'
     return buoy
   })
-  return (time, night) => {
+  return (time, night, cloud, wind, snow) => {
+    material.uniforms.cloud.value = cloud
+    material.uniforms.wind.value = wind
+    material.uniforms.snow.value = snow
     material.uniforms.time.value = time
     material.uniforms.night.value = night
     buoys.forEach((b, i) => {
-      b.rotation.z = 0.11 * Math.sin(2 * time + i)
-      b.position.y = 0.018 * Math.sin(2 * time + i)
+      b.rotation.z = (0.11 + wind * 0.13) * Math.sin(2 * time + i)
+      b.position.y = (0.018 + wind * 0.04) * Math.sin(2 * time + i)
     })
+    glints.visible = cloud < 0.66
+    if (!glints.visible) return
     stars.forEach(([x, z, seed, r], i) => {
       const wave = time * 1.45 + seed
-      const size = r * Math.max(0, Math.cos(wave)) ** 6
+      const size = r * (1 - 1.48 * cloud) * Math.max(0, Math.cos(wave)) ** 6
       point.position.set(x + Math.sin(wave) * 0.1, 0.02, z)
       point.scale.set(size * 1.8, 0.004, size * 0.31)
       point.updateMatrix()

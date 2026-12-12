@@ -39,8 +39,9 @@ public class IslandService {
     private static final int TODO_XP = 10;
     private static final int GULL_XP = 3;
 
-    // 海鸥两次领取的间隔
-    private static final long GULL_COOLDOWN_MILLIS = 45_000L;
+    // 拾取后至少 2 分钟再来，最长 59 分钟，给接近沙滩和落地留出时间
+    private static final long MIN_GULL_DELAY_MILLIS = 2 * 60_000L;
+    private static final long MAX_GULL_DELAY_MILLIS = 59 * 60_000L;
 
     // 最近访问的好友上限
     private static final int MAX_FRIENDS = 20;
@@ -304,7 +305,10 @@ public class IslandService {
         island.getCollection().merge(island.getGullItem(), 1, Integer::sum);
         island.setXp(island.getXp() + GULL_XP);
         island.setGullItem(nextGullItem());
-        island.setGullReadyAt(timestamp + GULL_COOLDOWN_MILLIS);
+
+        //3、只在领取成功时抽取下次到访时间，刷新和离线不会重新计时
+        long delay = RANDOM.nextLong(MIN_GULL_DELAY_MILLIS, MAX_GULL_DELAY_MILLIS + 1);
+        island.setGullReadyAt(timestamp + delay);
     }
 
     private void rename(IslandEntity island, String name) {
