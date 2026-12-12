@@ -13,6 +13,16 @@ spring:
       fail-on-numbers-for-enums: true
 
 server:
+  forward-headers-strategy: native
+  servlet:
+    session:
+      timeout: 12h
+      tracking-modes: cookie
+      cookie:
+        name: ISLAND_SESSION
+        http-only: true
+        same-site: lax
+        secure: ${COOKIE_SECURE:true}
   tomcat:
     threads:
       min-spare: 2

@@ -218,3 +218,37 @@ input::placeholder { color:var(--placeholder) }
 .calm *,.calm *::before,.calm *::after,.calm dialog::backdrop {animation:none!important;transition:none!important}
 .calm .flash {display:none}
 @media (max-height:700px) and (orientation:portrait){aside{display:flex;flex-direction:row-reverse;bottom:calc(var(--bottom) + 102px)} .zoom{display:flex}.zoom i{width:1px;height:18px} .notice{bottom:calc(100% + 67px);max-width:90vw}}
+
+/* 账号入口和设置 */
+.account-entry { position:absolute; top:80px; left:0; max-width:min(220px,27vw); gap:7px; padding:0 12px 0 16px; font-size:.9375rem }
+.account-entry span,.settings .account-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.account-entry svg:last-child { color:var(--label-2) }
+.settings .account-name { min-width:0; flex:0 1 auto; margin-left:auto; color:var(--label-2); font-size:.9375rem }
+.settings button:first-child { white-space:nowrap }
+.owner { overflow-wrap:anywhere }
+.guide small { font-size:.875rem }
+.account-form .modes { display:flex; background:var(--fill-2); padding:3px; border-radius:18px; position:relative; isolation:isolate }
+.modes::before { content:''; position:absolute; inset:3px auto 3px 3px; width:calc(50% - 3px); border-radius:15px; z-index:-1; background:var(--bg-cell); box-shadow:0 2px 6px #0c385518; transition:transform .3s var(--ease) }
+.modes.registering::before { transform:translateX(100%) }
+.modes button { flex:1; border-radius:15px; color:var(--label-2) }
+.modes [aria-pressed=true] { color:var(--accent-text) }
+.account-form label { display:block; margin-top:14px }
+.secret { position:relative; margin-top:7px }
+.secret input { margin:0; padding-right:52px }
+.secret button { position:absolute; right:4px; top:50%; translate:0 -50%; color:var(--label-2); border-radius:50% }
+.account-form .transfer { min-height:44px; display:flex; gap:10px; align-items:center; cursor:pointer }
+.transfer input { width:21px; height:21px; padding:0; margin:0; accent-color:var(--accent-fill); flex:none }
+.transfer small { margin-top:3px }
+@media (max-width:850px) {
+  .account-entry { right:0; left:auto; max-width:44vw }
+}
+@media (max-width:620px) {
+  .account-entry { top:60px; font-size:.875rem; padding:0 11px; gap:5px }
+}
+@media (max-height:620px) and (orientation:landscape) {
+  .profile { max-width:35% }
+  .account-entry { top:0; left:50%; right:auto; translate:-50% 0; max-width:22vw }
+}
+@media (max-height:620px) and (orientation:landscape) and (max-width:760px) {
+  .account-entry { top:57px; left:0; translate:0; max-width:40vw }
+}

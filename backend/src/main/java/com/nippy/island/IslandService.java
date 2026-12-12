@@ -111,7 +111,6 @@ public class IslandService {
         long revision = island.getRevision();
         island.setRevision(revision + 1);
 
-
         //2、首次存档由主键约束处理并发创建
         if (revision == 0) {
             try {

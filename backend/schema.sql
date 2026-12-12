@@ -1,5 +1,5 @@
 CREATE TABLE IF NOT EXISTS cyber_island (
-    island_id  CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '匿名小岛标识',
+    island_id  CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '小岛存档标识',
     name       VARCHAR(10) NOT NULL COMMENT '岛名',
     coins      INT UNSIGNED NOT NULL COMMENT '金币余额',
     harvests   INT UNSIGNED NOT NULL COMMENT '累计收获次数',

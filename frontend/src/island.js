@@ -27,6 +27,10 @@ export function useIsland() {
   const busy = ref(false)
   const offline = ref(false)
   const error = ref('')
+  const username = ref(null)
+  const identityChange = ref(0)
+  let context = null
+  let pendingRefresh = false
   let skew = 0
   let timer
 
@@ -38,35 +42,58 @@ export function useIsland() {
   )
   const ready = computed(() => plots.value.findIndex((p) => p?.left === 0))
 
-  async function request(type, value) {
+  function request(type, value) {
+    return type ? send('action', { type, value, revision: island.value.revision }) : send()
+  }
+
+  function account(method, credentials = {}) {
+    return send(method, { ...credentials, revision: island.value.revision })
+  }
+
+  // 所有写操作携带当前页面的身份标记。切换账号后，旧页面不会误写新账号。
+  async function send(method, body) {
     if (busy.value) return false
     busy.value = true
     error.value = ''
     try {
       const headers = { 'X-Island-Id': getIdentity() }
-      const options = { headers, cache: 'no-store', signal: AbortSignal.timeout(9000) }
-      if (type) {
+      const options = { headers, cache: 'no-store', signal: AbortSignal.timeout(12000) }
+      if (method) {
         headers['Content-Type'] = 'application/json'
+        headers['X-Island-Context'] = context
         options.method = 'POST'
-        options.body = JSON.stringify({ type, value, revision: island.value.revision })
+        options.body = JSON.stringify(body)
       }
-      const response = await fetch(type ? '/api/island/action' : '/api/island', options)
+      const response = await fetch('/api/island' + (method ? '/' + method : ''), options)
+      const data = await response.json()
       if (response.status === 409) {
         busy.value = false
-        if (await request()) error.value = '已同步其他窗口的进度，请再试一次'
+        if (await send()) error.value = data.message
         return false
       }
-      const data = await response.json()
-      if (response.status === 400) {
+      if ([400, 401, 429].includes(response.status)) {
         error.value = data.message
         return false
       }
-      if (!response.ok || !data.plots) throw new Error()
+      const nextContext = response.headers.get('X-Island-Context')
+      if (!response.ok || !data.plots || !nextContext) throw new Error()
+
+      const changed = context && context !== nextContext
+      context = nextContext
+      username.value = response.headers.get('X-Island-Account')
       skew = data.serverTime - Date.now()
       now.value = data.serverTime
       island.value = data
       offline.value = false
       document.title = data.name + ' · 我的赛博小岛'
+
+      if (method === 'register' && body.importGuest) localStorage.setItem('island-id', crypto.randomUUID())
+      if (method && method !== 'action') {
+        // 只通知其他标签页重读会话，不在本地存储账号、密码或登录凭据。
+        localStorage.setItem('island-account-change', crypto.randomUUID())
+      } else if (changed) {
+        identityChange.value++
+      }
       return true
     } catch (e) {
       offline.value = true
@@ -74,7 +101,17 @@ export function useIsland() {
       return false
     } finally {
       busy.value = false
+      if (pendingRefresh) {
+        pendingRefresh = false
+        refresh()
+      }
     }
+  }
+
+  function syncAccount(event) {
+    if (event.key !== 'island-account-change') return
+    if (busy.value) pendingRefresh = true
+    else refresh()
   }
 
   function refresh() {
@@ -90,11 +127,13 @@ export function useIsland() {
     }, 250)
     document.addEventListener('visibilitychange', refresh)
     window.addEventListener('online', refresh)
+    window.addEventListener('storage', syncAccount)
   })
   onUnmounted(() => {
     clearInterval(timer)
     document.removeEventListener('visibilitychange', refresh)
     window.removeEventListener('online', refresh)
+    window.removeEventListener('storage', syncAccount)
   })
-  return { island, now, busy, offline, error, plots, ready, request }
+  return { island, now, busy, offline, error, plots, ready, request, username, account, identityChange }
 }

@@ -18,7 +18,7 @@ import java.util.List;
 @TableName(value = "cyber_island", autoResultMap = true)
 public class IslandEntity {
 
-    // 匿名存档标识，只在请求头中传递
+    // 游客使用 UUID，账号使用服务端分配的独立标识
     @TableId(type = IdType.INPUT)
     private String islandId;
 

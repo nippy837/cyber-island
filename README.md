@@ -4,7 +4,19 @@
 
 ![小满岛实机画面](docs/island.png)
 
+## 登录与换岛
+
+打开首页，点「登录 / 注册」。也可以通过「设置 → 岛主账号」进入。第一次注册后会直接登岛，后续在其他设备上登录同一账号即可继续玩。
+
+- 账号用 3 至 24 位英文字母、数字或下划线，不区分大小写。密码 8 至 64 个字符。暂不支持自助找回密码，请妥善保存。
+- 游客已有进度时，注册默认勾选「将当前游客小岛转入新账号」。岛名、岛龄、金币、签到、花圃和装饰都会保留。转入后，原游客凭据无法再访问这座岛。
+- 取消勾选时，新账号从 120 枚金币开始，本地游客进度保留。登录已有账号也会保留游客进度。
+- 点账号名 → 退出登录，再登录另一个账号即可换岛。同一浏览器中的标签页共享登录状态。共用设备请在离开前退出。
+- 登录会话在连续 12 小时不活跃或应用重启后失效。账号进度保存在 MySQL，重新登录即可继续。游客进度依赖当前浏览器的站点数据。
+
 ## 玩法
+
+游戏内点「设置 → 玩法说明」即可查看简明指引。
 
 - 点左上角的橘猫头像修改岛名、查看收获记录。点屋前的小猫，听听它在想什么。
 - 花圃有三个空位，种花免费。小雏菊、郁金香、向日葵分别需要 10、30、60 秒，收获可得 10、15、20 枚金币。离线时照常生长。
@@ -12,19 +24,19 @@
 - 左右拖动旋转，双指捏合或滚轮缩放。键盘聚焦小岛后可用左右方向键、加减键和 Home 键。相机保存不含界面的 PNG。
 - 当地时间 19 点亮灯，次日 6 点天亮。签到按北京时间零点更新。晴天是岛内设定，不读取位置或真实天气。
 
-**进度保存在 MySQL，进入存档的匿名标识保存在当前浏览器。** 首次操作才写入数据库。清除网站数据、更换浏览器或设备会进入新岛。没有账号找回机制，请保留当前站点数据，不要分享存档标识。
-
 ## 本地启动
 
 需要 JDK 21、Maven 3.9、Node.js 22.12+ 和 MySQL 8。构建脚本在 macOS 上只对当前进程选择 JDK 21。
 
-1. 在本地空库中运行 [backend/schema.sql](backend/schema.sql)。给应用账号授予这张表的 SELECT、INSERT、UPDATE 权限。
+1. 依次运行 [存档表脚本](backend/schema.sql) 和 [账号表脚本](backend/account.sql)。应用仅需存档表的 SELECT、INSERT、UPDATE 和账号表的 SELECT、INSERT 权限。
 2. 在终端设置 `DB_URL`、`DB_USER`、`DB_PASSWORD`。使用本地开发账号，数据库密码由终端静默读取。
 3. 在项目根目录构建并启动，打开 [本地小岛](http://localhost:8080)。
 
 ```bash
 export DB_URL='jdbc:mysql://localhost:3306/springcloud?connectionTimeZone=Asia/Shanghai'
 export DB_USER=cyber_island_app
+# 仅限本机的 HTTP 联调，线上默认开启 Secure
+export COOKIE_SECURE=false
 read -rs DB_PASSWORD
 export DB_PASSWORD
 ./build.sh
@@ -37,6 +49,8 @@ java -jar backend/target/cyber-island.jar
 
 | 位置 | 用途 |
 | --- | --- |
+| [AccountForm.vue](frontend/src/AccountForm.vue) | 注册、登录和游客岛转入选项 |
+| [AccountService.java](backend/src/main/java/com/nippy/island/AccountService.java) | 账号校验、密码摘要和游客岛迁移事务 |
 | [App.vue](frontend/src/App.vue) | 操作栏、对话框、键盘与触摸事件 |
 | [island.js](frontend/src/island.js) | 浏览器匿名标识、服务端时钟校准、冲突后重新读取 |
 | [world](frontend/src/world) | Three.js 程序化建模、岸线着色器、相机、灯光与动效 |
@@ -46,14 +60,19 @@ java -jar backend/target/cyber-island.jar
 
 ## 接口与数据
 
-浏览器在 HTTPS 或 localhost 下生成 UUID v4，通过请求头 `X-Island-Id` 发送。它相当于进岛凭据，请勿放进 URL 或日志。接口由同一个 Java 进程提供，没有下游 RPC。
+游客使用 `X-Island-Id` 携带浏览器生成的 UUID v4。登录后，服务端根据 HttpOnly 会话识别账号，不接受客户端指定账号岛。游客存档与账号存档使用不同格式的标识。不要把游客标识、会话或密码放进 URL 和日志。
+
+先读 `GET /api/island`。每个 POST 都需带上最近响应的 `X-Island-Context` 请求头。账号变化时旧操作会被拒绝。响应头 `X-Island-Account` 仅在已登录时返回。接口在同一个 Java 进程内处理，没有下游 RPC。
 
 | 接口 | 行为 |
 | --- | --- |
+| `POST /api/island/register` | username、password、importGuest、revision，成功后直接登录 |
+| `POST /api/island/login` | username、password，返回该账号当前小岛 |
+| `POST /api/island/logout` | 注销本浏览器会话，返回游客小岛 |
 | `GET /api/island` | 获取岛名、天数、金币、花圃、装饰、版本号、签到状态和服务器时间 |
 | `POST /api/island/action` | 提交一次操作，返回保存后的完整状态 |
 
-请求示例使用上次读取的 `revision`。首次提交为 0。
+请求示例使用上次读取的 `revision`。新游客首次提交为 0。
 
 ```json
 {"type":"PLANT","value":"daisy","revision":0}
@@ -67,7 +86,7 @@ java -jar backend/target/cyber-island.jar
 | HARVEST | 字符串 0、1、2，对应从左到右三个花圃 |
 | BUY、TOGGLE | tent、balloons、windmill、boat |
 
-服务器决定时间、价格和收益。并发首次写入由主键约束保护，后续写入需匹配存档版本。版本冲突返回 409，页面同步后再由玩家决定是否继续。参数错误返回 400，存储错误返回 500。
+服务器决定时间、价格和收益。并发首次写入由主键约束保护，后续写入需匹配存档版本。版本冲突返回 409，页面同步后再由玩家决定是否继续。参数错误返回 400，登录失败返回 401，注册和登录共用每来源每分钟 15 次的限制，超限返回 429，存储错误返回 500。
 
 ## 界面与验证
 

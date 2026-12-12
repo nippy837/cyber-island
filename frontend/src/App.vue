@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watchEffect } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
 import {
   Camera,
   ChevronRight,
@@ -13,14 +13,16 @@ import {
   Settings,
   Sprout,
   Sun,
+  UserRound,
   Volume2,
   VolumeX,
   X,
 } from '@lucide/vue'
 import { useIsland, seeds, items } from './island.js'
 import { chime, setSound } from './sound.js'
+import AccountForm from './AccountForm.vue'
 
-const { island, now, busy, offline, error, plots, ready, request } = useIsland()
+const { island, now, busy, offline, error, plots, ready, request, username, account, identityChange } = useIsland()
 const dock = { daily: '签到', grow: '种植', shop: '商店', bag: '背包' }
 const titles = {
   daily: '每日签到',
@@ -29,10 +31,14 @@ const titles = {
   bag: '我的背包',
   settings: '小岛设置',
   profile: '我的小岛',
+  account: '岛主账号',
+  guide: '玩法说明',
 }
 const canvas = ref(null)
 const marker = ref(null)
 const dialog = ref(null)
+const accountForm = ref(null)
+const accountLabel = computed(() => username.value || '登录 / 注册')
 const panel = ref('')
 const draft = ref('')
 const sound = ref(false)
@@ -89,6 +95,22 @@ function open(id) {
 
 function close() {
   dialog.value.close()
+}
+
+function changeIsland(message) {
+  if (dialog.value.open) close()
+  scene?.reset()
+  draft.value = ''
+  notify(message)
+}
+
+watch(identityChange, () => {
+  changeIsland(username.value ? '已切换到 ' + username.value + ' 的小岛' : '已回到游客小岛')
+})
+
+async function switchAccount(method, credentials) {
+  if (!(await account(method, credentials))) return
+  changeIsland(method === 'logout' ? '已退出登录，回到游客小岛' : '欢迎登岛，' + username.value)
 }
 
 async function action(type, value, message) {
@@ -203,6 +225,10 @@ onUnmounted(() => {
           ><small>登岛第 {{ island?.day || 1 }} 天</small></span
         >
       </button>
+      <button class="glass account-entry" :disabled="!island" @click="open('account')">
+        <UserRound :size="17" /><span>{{ accountLabel }}</span
+        ><ChevronRight :size="15" />
+      </button>
       <div class="glass weather">
         <Moon v-if="isNight" :size="21" color="#6173bb" fill="#9faefe" />
         <Sun v-else :size="23" color="#e79114" fill="#ffc640" :stroke-width="2.4" />
@@ -268,7 +294,7 @@ onUnmounted(() => {
         </button>
       </nav>
     </div>
-    <dialog ref="dialog" aria-labelledby="sheet-title" @click.self="close">
+    <dialog ref="dialog" aria-labelledby="sheet-title" @click.self="close" @close="accountForm?.clear()">
       <section v-if="panel && island">
         <div
           class="title"
@@ -279,7 +305,58 @@ onUnmounted(() => {
           <button class="round" aria-label="关闭" @click="close"><X :size="20" /></button>
         </div>
         <div class="body">
-          <template v-if="panel === 'daily'">
+          <template v-if="panel === 'account'">
+            <template v-if="username">
+              <div class="stats owner">
+                <img src="/art/cat.svg" alt="" />
+                <span
+                  >{{ username }}<small>{{ island.name }} · 登岛第 {{ island.day }} 天</small></span
+                >
+              </div>
+              <p>进度已保存到这个账号。退出后会回到游客小岛，点「登录 / 注册」就能换个账号。</p>
+              <button class="primary" :disabled="busy" @click="switchAccount('logout')">
+                {{ busy ? '正在退出…' : '退出登录' }}
+              </button>
+            </template>
+            <AccountForm
+              v-else
+              ref="accountForm"
+              :has-progress="island.revision > 0"
+              :busy="busy"
+              :error="error"
+              @edit="error = ''"
+              @submit="switchAccount"
+            />
+          </template>
+          <template v-else-if="panel === 'guide'">
+            <div class="rows guide">
+              <div>
+                <img src="/art/daily.svg" alt="" /><span
+                  >每天签到<small>初始有 120 金币，签到再领 30 金币，按北京时间零点刷新。</small></span
+                >
+              </div>
+              <div>
+                <img src="/art/grow.svg" alt="" /><span
+                  >种花赚金币<small
+                    >点「种植」免费播种。小雏菊 10 秒开花，点「收获」得 10
+                    金币。三个花圃可以一起种，离线时也会生长。</small
+                  ></span
+                >
+              </div>
+              <div>
+                <img src="/art/shop.svg" alt="" /><span
+                  >装扮小岛<small>商店买到的装饰自动摆好。试试用 150 金币买一艘帆船。</small></span
+                >
+              </div>
+              <div>
+                <img src="/art/bag.svg" alt="" /><span
+                  >换个布置<small>背包里能收起或放回装饰，重新摆放不花金币。</small></span
+                >
+              </div>
+            </div>
+            <button class="primary" @click="open('grow')">去种花</button>
+          </template>
+          <template v-else-if="panel === 'daily'">
             <div class="reward">
               <img src="/art/coin.svg" alt="" />
               <strong>{{ island.claimed ? '今日已领取 30 金币' : '30 金币' }}</strong>
@@ -387,7 +464,8 @@ onUnmounted(() => {
                 required
             /></label>
             <p v-if="[...draft.trim()].length > 10" class="error">岛名最多 10 个字</p>
-            <p>进度与当前浏览器绑定。清除网站数据会失去存档入口。</p>
+            <p v-if="username" class="owner">进度已保存到账号 {{ username }}。</p>
+            <p v-else>游客进度仅在当前浏览器可用。注册时可以把这座小岛转入新账号。</p>
             <button
               class="primary"
               :disabled="busy || !draft.trim() || [...draft.trim()].length > 10 || draft.trim() === island.name"
@@ -397,20 +475,23 @@ onUnmounted(() => {
           </form>
           <template v-else-if="panel === 'settings'">
             <div class="rows settings">
+              <button @click="open('account')">
+                岛主账号<span class="account-name">{{ accountLabel }}</span
+                ><ChevronRight :size="19" />
+              </button>
+              <button @click="open('guide')">玩法说明<ChevronRight :size="19" /></button>
               <button @click="open('profile')">修改岛名<ChevronRight :size="19" /></button>
               <button role="switch" :aria-checked="sound" @click="toggleSound">海浪和提示音<i></i></button>
               <button role="switch" :disabled="noMotion" :aria-checked="calm" @click="changeMotion">
                 减少动态效果{{ noMotion ? '（跟随系统）' : '' }}<i></i>
               </button>
-              <button v-if="loaded" @click="resetView">
-                恢复初始视角<RotateCcw :size="19" />
-              </button>
+              <button v-if="loaded" @click="resetView">恢复初始视角<RotateCcw :size="19" /></button>
             </div>
             <p v-if="loaded">左右拖动旋转小岛，双指捏合或点加减键缩放。点相机可以保存一张没有按钮的照片。</p>
             <p v-else>当前使用静态预览。开启浏览器硬件加速后刷新，可查看 3D 装饰和动效。</p>
             <p>小岛随当地时间切换昼夜，签到按北京时间更新。</p>
           </template>
-          <p v-if="error" class="error" role="alert">{{ error }}</p>
+          <p v-if="error && (panel !== 'account' || username)" class="error" role="alert">{{ error }}</p>
           <button v-if="offline" class="primary" :disabled="busy" @click="request()">重新连接</button>
         </div>
       </section>
