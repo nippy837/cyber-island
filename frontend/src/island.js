@@ -42,8 +42,8 @@ export function useIsland() {
   )
   const ready = computed(() => plots.value.findIndex((p) => p?.left === 0))
 
-  function request(type, value) {
-    return type ? send('action', { type, value, revision: island.value.revision }) : send()
+  function request(type, value, extras = {}) {
+    return type ? send('action', { ...extras, type, value, revision: island.value.revision }) : send()
   }
 
   function account(method, credentials = {}) {

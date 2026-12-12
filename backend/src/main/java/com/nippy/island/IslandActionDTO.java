@@ -3,10 +3,14 @@ package com.nippy.island;
 public record IslandActionDTO(
         // 操作类型
         Type type,
-        // 岛名、种子编号、花圃下标或装饰编号，签到时可省略
+        // 岛名、种子编号、花圃下标、装饰编号、苹果下标、待办标题或待办编号
         String value,
         // 操作前看到的存档版本
-        Long revision
+        Long revision,
+        // 新增待办时是否每日重复，默认仅一次
+        Boolean daily,
+        // 新增待办时的金币奖励，默认 10 枚
+        Integer reward
 ) {
 
     public enum Type {
@@ -21,6 +25,14 @@ public record IslandActionDTO(
         // 购买并摆放装饰
         BUY,
         // 切换装饰的摆放状态
-        TOGGLE
+        TOGGLE,
+        // 收获指定位置的成熟苹果
+        PICK_APPLE,
+        // 新增待办
+        ADD_TODO,
+        // 完成待办并领取金币
+        COMPLETE_TODO,
+        // 移除待办，保留已完成的记录
+        DELETE_TODO
     }
 }

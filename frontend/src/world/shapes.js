@@ -17,6 +17,26 @@ export function group(parent, ...position) {
   return place(parent, new T.Group(), ...position)
 }
 
+export function partGroup(parent, part, x = 0, y = 0, z = 0, rotation = 0) {
+  const node = group(parent, x, y, z, rotation)
+  node.userData.part = part
+  return node
+}
+
+function partOfObject(object) {
+  for (let node = object; node; node = node.parent) {
+    if (node.userData.part) return node.userData.part
+  }
+  return null
+}
+
+// 合并前每个三角形都只属于一个物件，取命中面的任一顶点即可还原物件名。
+export function partOfHit({ object, face }) {
+  const ids = object.geometry?.attributes.part
+  const part = ids && face ? object.userData.parts[ids.getX(face.a)] : null
+  return part ?? partOfObject(object)
+}
+
 const sphere = new T.SphereGeometry(1, 12, 8)
 const pebble = new T.DodecahedronGeometry(1)
 const paints = new Map()
@@ -59,6 +79,8 @@ export function batch(root) {
   const positions = new T.BufferAttribute(new Float32Array(size * 3), 3)
   const normals = new T.BufferAttribute(new Float32Array(size * 3), 3)
   const colors = new T.BufferAttribute(new Float32Array(size * 3), 3)
+  const partIds = new T.Uint8BufferAttribute(size, 1)
+  const parts = [null]
   const indices = []
   const vector = new T.Vector3()
   const matrix = new T.Matrix3()
@@ -66,6 +88,9 @@ export function batch(root) {
   for (const m of meshes) {
     const { index, attributes: a } = m.geometry
     const color = m.material.color
+    const part = partOfObject(m)
+    if (!parts.includes(part)) parts.push(part)
+    partIds.array.fill(parts.indexOf(part), offset, offset + a.position.count)
     matrix.getNormalMatrix(m.matrixWorld)
     for (let i = 0; i < a.position.count; i++) {
       const j = offset + i
@@ -87,6 +112,10 @@ export function batch(root) {
   geo.setAttribute('color', colors)
   geo.setIndex(indices)
   const obj = new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }))
+  if (parts.length > 1) {
+    geo.setAttribute('part', partIds)
+    obj.userData.parts = parts
+  }
   obj.castShadow = obj.receiveShadow = true
   return obj
 }
@@ -108,6 +137,7 @@ export function contactShadows(scene, spots) {
     depthWrite: false,
   })
   const patches = new T.InstancedMesh(new T.PlaneGeometry(2, 2), material, spots.length)
+  patches.raycast = () => {}
   const dummy = new T.Object3D()
   dummy.rotation.x = -Math.PI / 2
   spots.forEach(([x, y, z, w, d = w], i) => {

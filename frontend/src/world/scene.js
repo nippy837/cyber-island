@@ -1,8 +1,9 @@
 import * as T from 'three'
-import { batch, cylinder, group, oval, place, randomSequence } from './shapes.js'
+import { batch, cylinder, group, oval, place, randomSequence, partOfHit } from './shapes.js'
 import { makeIsland, plotX, flower } from './island.js'
 import { makeDecoration } from './decorations.js'
 import { makeSea } from './sea.js'
+import { createGrowth } from './growth.js'
 
 const locations = {
   tent: [-2.27, 0.622, 1.12, 0.24],
@@ -24,6 +25,7 @@ function buildDecorations(scene) {
       obj.children[0].position.copy(origin)
     }
     obj.visible = false
+    obj.userData.part = id
     return { id, obj, amount: 0 }
   })
 }
@@ -76,6 +78,7 @@ function atmosphere(scene, chimney) {
       oval(root, 0xffffff, (rng() - 0.5) * 2.7, rng() * 0.35, rng() - 0.5, r * 1.22, r * 0.77, r)
     }
     const cloud = place(scene, batch(root), x, 1.62, z)
+    cloud.userData.part = 'cloud'
     cloud.castShadow = cloud.receiveShadow = false
     cloud.scale.setScalar(s)
     return { cloud, x }
@@ -85,6 +88,7 @@ function atmosphere(scene, chimney) {
       new T.SphereGeometry(1, 10, 7),
       new T.MeshBasicMaterial({ color: 0xfff9ee, transparent: true, depthWrite: false }),
     )
+    obj.userData.part = 'smoke'
     scene.add(obj)
     return obj
   })
@@ -98,6 +102,7 @@ function atmosphere(scene, chimney) {
       oval(wing, 0xfffff1, 0, 0, side * 0.148, 0.099, 0.034, 0.229)
       oval(wing, 0x47627a, -0.03, -0.04, side * 0.347, 0.055, 0.022, 0.136).rotation.x = side * 0.38
     }
+    body.userData.part = 'gull'
     return body
   })
   return (time) => {
@@ -128,7 +133,7 @@ function atmosphere(scene, chimney) {
   }
 }
 
-export function createScene(canvas, { reduced, onMove, onGarden, onCat }) {
+export function createScene(canvas, { reduced, onMove, onGarden, onTalk, onPick, onDrag }) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'low-power' })
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
@@ -149,14 +154,17 @@ export function createScene(canvas, { reduced, onMove, onGarden, onCat }) {
   rim.position.set(4, 3, -5)
   scene.add(hemi, sun, rim)
   const updateSea = makeSea(scene)
-  const { chimney, kitten, lamps } = makeIsland(scene)
+  const { chimney, kitten, lamps, apples } = makeIsland(scene)
+  const growth = createGrowth(scene, apples, renderer, project)
+  const ray = new T.Raycaster()
   const glow = nightLights(scene, lamps)
   const updateAir = atmosphere(scene, chimney)
   const decorations = buildDecorations(scene)
-  const flowers = plotX.map((x) => {
+  const flowers = plotX.map((x, index) => {
     const kinds = {}
     for (const kind of ['daisy', 'tulip', 'sunflower']) {
       const plant = place(scene, flower(kind), x, 0.806, 1.36)
+      plant.userData.part = 'flower' + index
       plant.visible = false
       kinds[kind] = plant
     }
@@ -258,6 +266,7 @@ export function createScene(canvas, { reduced, onMove, onGarden, onCat }) {
         if (obj.visible && id === 'balloons') obj.rotation.z = Math.sin(time * 1.3) * 0.08
       }
     }
+    if (growth.tick(time, still)) dirty = true
     if (still && !dirty) return
     dirty = false
     kitten.position.y = 0.62 + 0.41 * Math.sin(Math.PI * Math.min(1, (time - catTime) * 1.84))
@@ -280,7 +289,10 @@ export function createScene(canvas, { reduced, onMove, onGarden, onCat }) {
   listen('pointermove', (e) => {
     if (!pointer || !e.isPrimary) return
     const dx = e.clientX - pointer.x
-    if (Math.abs(dx) > 5) moved = true
+    if (!moved && Math.hypot(dx, e.clientY - pointer.y) > 5) {
+      moved = true
+      onDrag()
+    }
     if (moved) yaw = pointer.yaw - (dx * 4) / width
   })
   listen('pointercancel', () => {
@@ -290,14 +302,23 @@ export function createScene(canvas, { reduced, onMove, onGarden, onCat }) {
     if (!e.isPrimary || !pointer) return
     pointer = null
     if (moved) return
-    const garden = project(2, 0.85, 1.36)
-    const kitty = project(0.39, 1, 1.67)
-    const unit = width / (camera.right - camera.left)
-    if (Math.hypot(e.clientX - kitty.x, e.clientY - kitty.y) < Math.max(21, unit * 0.43)) {
-      catTime = clock.elapsed
-      onCat()
-    } else if (Math.abs(e.clientX - garden.x) < unit * 1.18 && Math.abs(e.clientY - garden.y) < unit * 0.61)
-      onGarden()
+    // 只在点击结束时对实际可见模型求交。按深度取最近物件，旋转、缩放后仍能点准。
+    const point = { x: e.clientX, y: e.clientY }
+    const visible = []
+    scene.traverseVisible((obj) => {
+      if (obj.isMesh && !obj.isInstancedMesh) visible.push(obj)
+    })
+    ray.setFromCamera({ x: (2 * point.x) / width - 1, y: 1 - (2 * point.y) / height }, camera)
+    const hits = ray.intersectObjects(visible, false)
+    let part = hits.map(partOfHit).find(Boolean) || 'sea'
+    if (part === 'tree0' || part === 'tree1') {
+      part = growth.nearest(part, point, e.pointerType === 'touch' ? 17 : 11)
+    }
+    if (part === 'garden') return onGarden()
+    if (part.startsWith('flower')) return onGarden(Number(part.slice(6)), point)
+    if (part.startsWith('apple')) return onPick(Number(part.slice(5)), point)
+    if (part === 'cat') catTime = clock.elapsed
+    onTalk(part, point)
   })
   // 双指缩放锁住旋转，松手时不会误触花圃。
   function distance(touches) {
@@ -331,6 +352,7 @@ export function createScene(canvas, { reduced, onMove, onGarden, onCat }) {
     sync(state, serverTime, dark) {
       island = state
       isDark = dark
+      if (growth.sync(state, serverTime)) dirty = true
       state.plots.forEach((plot, i) => {
         for (const [kind, obj] of Object.entries(flowers[i])) {
           const visible = kind === plot?.kind
@@ -348,6 +370,9 @@ export function createScene(canvas, { reduced, onMove, onGarden, onCat }) {
           }
         }
       })
+    },
+    dropApple(index) {
+      return growth.drop(index, clock.elapsed, reduced())
     },
     zoom: changeZoom,
     rotate(value) {

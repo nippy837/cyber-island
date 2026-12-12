@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
 import {
+  Apple,
   Camera,
   ChevronRight,
   Crosshair,
@@ -21,12 +22,15 @@ import {
 import { useIsland, seeds, items } from './island.js'
 import { chime, setSound } from './sound.js'
 import AccountForm from './AccountForm.vue'
+import TodoPanel from './TodoPanel.vue'
+import { lineFor } from './world/lines.js'
 
 const { island, now, busy, offline, error, plots, ready, request, username, account, identityChange } = useIsland()
-const dock = { daily: '签到', grow: '种植', shop: '商店', bag: '背包' }
+const dock = { daily: '签到', todo: '待办', grow: '种植', shop: '商店', bag: '背包' }
 const titles = {
   daily: '每日签到',
-  grow: '我的花圃',
+  grow: '花圃与果树',
+  todo: '我的待办',
   shop: '小岛商店',
   bag: '我的背包',
   settings: '小岛设置',
@@ -49,6 +53,13 @@ const moved = ref(false)
 const loaded = ref(false)
 const fallback = ref(false)
 const toast = ref('')
+const bubble = ref(null)
+const balance = ref(null)
+const coins = ref(null)
+const ripeApples = computed(() => island.value?.appleReadyAt.filter((t) => t <= now.value).length ?? 0)
+const nextApple = computed(() =>
+  Math.max(0, Math.ceil((Math.min(...island.value.appleReadyAt) - now.value) / 1000)),
+)
 const flash = ref(false)
 const calm = computed(() => reduced.value || noMotion.value)
 const isNight = computed(() => {
@@ -59,7 +70,7 @@ const hhmm = computed(() => new Date(now.value).toTimeString().slice(0, 5))
 const countdown = computed(() => Math.min(...plots.value.filter(Boolean).map((p) => p.left)))
 const full = computed(() => plots.value.every(Boolean))
 const inBag = computed(() => panel.value === 'bag')
-let scene, timer, touchStart
+let scene, timer, touchStart, bubbleTimer
 
 function resetView() {
   scene.reset()
@@ -83,7 +94,78 @@ function notify(message) {
   }, 2300)
 }
 
+// 对白就近出现在被点到的物体旁，不打断连续操作。
+function say(text, point) {
+  clearTimeout(bubbleTimer)
+  const x = Math.max(124, Math.min(innerWidth - 124, point.x))
+  bubble.value = {
+    text,
+    x,
+    y: Math.max(90, Math.min(innerHeight - 96, point.y - 24)),
+    offset: Math.max(-64, Math.min(64, point.x - x)),
+  }
+  bubbleTimer = setTimeout(() => {
+    bubble.value = null
+  }, 2600)
+}
+
+function talk(part, point) {
+  say(lineFor(part, island.value, now.value, isNight.value), point)
+}
+
+async function runTodo(type, value, extras) {
+  const ok = await request(type, value, extras)
+  if (ok && type === 'COMPLETE_TODO' && sound.value) chime()
+  return ok
+}
+
+function flyCoin(start) {
+  if (calm.value || !balance.value || !start) return
+  const rect = balance.value.getBoundingClientRect()
+  const coin = new Image()
+  coin.src = '/art/coin.svg'
+  coin.alt = ''
+  coins.value.append(coin)
+  const endX = rect.x + rect.width / 2
+  const endY = rect.y + rect.height / 2
+  const position = (x, y, scale) => 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ')'
+  const flight = coin.animate(
+    [
+      { transform: position(start.x, start.y, 0.4), opacity: 0 },
+      { transform: position(start.x, start.y - 26, 1.1), opacity: 1, offset: 0.2 },
+      {
+        transform: position((start.x + endX) * 0.5 - 30, (start.y + endY) * 0.5 - 65, 1),
+        opacity: 1,
+        offset: 0.62,
+      },
+      { transform: position(endX, endY, 0.6), opacity: 0 },
+    ],
+    { delay: 420, duration: 650, easing: 'cubic-bezier(.27,.78,.46,1)' },
+  )
+  flight.onfinish = () => coin.remove()
+}
+
+async function pickApple(index, point) {
+  if (!island.value || busy.value || index < 0) return
+  const remain = Math.ceil((island.value.appleReadyAt[index] - now.value) / 1000)
+  if (remain > 0) {
+    if (point) say('我还在长，再等 ' + remain + ' 秒就熟啦。', point)
+    return
+  }
+  if (!(await request('PICK_APPLE', String(index)))) {
+    if (!dialog.value.open && error.value) notify(error.value)
+    return
+  }
+  if (dialog.value.open) close()
+  const start = scene?.dropApple(index)
+  flyCoin(start)
+  if (sound.value) chime()
+  if (point) say('摘到红苹果，金币 +3', point)
+  else notify('摘到红苹果，金币 +3')
+}
+
 function open(id) {
+  bubble.value = null
   if (!island.value && !offline.value) return
   if (offline.value) return request()
   error.value = ''
@@ -100,6 +182,8 @@ function close() {
 function changeIsland(message) {
   if (dialog.value.open) close()
   scene?.reset()
+  bubble.value = null
+  coins.value?.replaceChildren()
   draft.value = ''
   notify(message)
 }
@@ -127,7 +211,10 @@ function harvest(index) {
   action('HARVEST', String(index), '收获' + plots.value[index].name + '，金币 +' + plots.value[index].reward)
 }
 
-function garden() {
+function garden(index, point) {
+  const plot = point && plots.value[index]
+  if (plot?.left) return say('我是' + plot.name + '，还有 ' + plot.left + ' 秒就开花啦。', point)
+  if (plot && !offline.value) return harvest(index)
   if (ready.value >= 0 && !offline.value) harvest(ready.value)
   else open('grow')
 }
@@ -184,7 +271,11 @@ onMounted(async () => {
       reduced: () => calm.value,
       onMove: placeMarker,
       onGarden: garden,
-      onCat: () => notify('喵～ 今天也要记得来看看我'),
+      onTalk: talk,
+      onPick: pickApple,
+      onDrag: () => {
+        bubble.value = null
+      },
     })
     loaded.value = true
   } catch (e) {
@@ -196,6 +287,7 @@ watchEffect(() => {
   if (loaded.value && island.value) scene.sync(island.value, now.value, isNight.value)
 })
 onUnmounted(() => {
+  clearTimeout(bubbleTimer)
   scene?.dispose()
   systemMotion.removeEventListener('change', motionChanged)
   clearTimeout(timer)
@@ -217,6 +309,19 @@ onUnmounted(() => {
     <div v-if="fallback" class="preview-note">静态预览 · 请开启硬件加速查看 3D 小岛</div>
     <div v-if="flash" class="flash"></div>
 
+    <div ref="coins" class="flying-coins" aria-hidden="true"></div>
+    <Transition name="speech">
+      <div
+        v-if="bubble"
+        :key="bubble.text"
+        role="status"
+        class="speech"
+        :style="{ left: bubble.x + 'px', top: bubble.y + 'px', '--offset': bubble.offset + 'px' }"
+      >
+        {{ bubble.text }}
+      </div>
+    </Transition>
+
     <header>
       <button class="glass profile" aria-label="我的小岛，修改岛名" @click="open('profile')">
         <img src="/art/cat.svg" alt="" />
@@ -236,6 +341,7 @@ onUnmounted(() => {
       </div>
       <div class="tools">
         <button
+          ref="balance"
           class="glass balance"
           :aria-label="'金币 ' + (island?.coins ?? 0) + '，查看签到奖励'"
           @click="open('daily')"
@@ -305,7 +411,8 @@ onUnmounted(() => {
           <button class="round" aria-label="关闭" @click="close"><X :size="20" /></button>
         </div>
         <div class="body">
-          <template v-if="panel === 'account'">
+          <TodoPanel v-if="panel === 'todo'" :key="username || ''" :island="island" :busy="busy" :run="runTodo" />
+          <template v-else-if="panel === 'account'">
             <template v-if="username">
               <div class="stats owner">
                 <img src="/art/cat.svg" alt="" />
@@ -336,6 +443,22 @@ onUnmounted(() => {
                 >
               </div>
               <div>
+                <img src="/art/todo.svg" alt="" />
+                <span
+                  >完成现实待办<small
+                    >添加一次性或每日待办，完成后勾选领取金币。连续打卡从第二天起，每天第一项多得 5 金币。</small
+                  ></span
+                >
+              </div>
+              <div>
+                <Apple :size="40" color="#e44b32" />
+                <span
+                  >摘红苹果<small
+                    >点树上的红苹果，每颗得 3 金币。60 秒后重新长熟，离线也会长。试试点点灯塔、信箱和海鸥。</small
+                  ></span
+                >
+              </div>
+              <div>
                 <img src="/art/grow.svg" alt="" /><span
                   >种花赚金币<small
                     >点「种植」免费播种。小雏菊 10 秒开花，点「收获」得 10
@@ -354,6 +477,7 @@ onUnmounted(() => {
                 >
               </div>
             </div>
+            <p>登岛的前七天，松树、苹果树、灌木和野花会慢慢长高。小屋和灯塔会在夜里点灯。</p>
             <button class="primary" @click="open('grow')">去种花</button>
           </template>
           <template v-else-if="panel === 'daily'">
@@ -396,6 +520,25 @@ onUnmounted(() => {
                   @click="action('PLANT', id, seed.name + '已种下，' + seed.seconds + ' 秒后开花')"
                 >
                   种下
+                </button>
+              </div>
+            </div>
+            <div class="rows orchard">
+              <div>
+                <Apple :size="36" color="#e95035" />
+                <span
+                  >苹果树<small>{{
+                    ripeApples
+                      ? '成熟 ' + ripeApples + ' / 12 · 每颗 +3 金币'
+                      : '再等 ' + nextApple + ' 秒就有苹果了'
+                  }}</small></span
+                >
+                <button
+                  class="pill"
+                  :disabled="busy || !ripeApples"
+                  @click="pickApple(island.appleReadyAt.findIndex((t) => t <= now))"
+                >
+                  摘一颗
                 </button>
               </div>
             </div>
@@ -444,7 +587,7 @@ onUnmounted(() => {
                   )
                 "
               >
-                签到或收获鲜花可以赚金币。
+                签到、完成待办或收获花果都能赚金币。
               </p>
             </template>
           </template>

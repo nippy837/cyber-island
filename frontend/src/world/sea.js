@@ -58,6 +58,7 @@ export function makeSea(scene) {
       }`,
   })
   const sea = new T.Mesh(new T.PlaneGeometry(120, 120), material)
+  sea.userData.part = 'sea'
   sea.rotation.x = -Math.PI / 2
   scene.add(sea)
   const rng = randomSequence(17)
@@ -67,6 +68,7 @@ export function makeSea(scene) {
     360,
   )
   const point = new T.Object3D()
+  glints.raycast = () => {}
   scene.add(glints)
   const stars = Array.from({ length: 180 }, () => [
     rng() * 32 - 16,
@@ -91,7 +93,9 @@ export function makeSea(scene) {
     ring(rocks, 0xcafff5, 0.06, 0.012, 0.04, 1.07, 0.027).scale.x = 1.29
     oval(rocks, 0x56946d, 0, 0.56, 0, 0.48, 0.13, 0.35, true)
   }
-  scene.add(batch(islets))
+  const reef = batch(islets)
+  reef.userData.part = 'rock'
+  scene.add(reef)
   const buoys = [
     [-6.4, -2.2],
     [6.4, 2.9],
@@ -103,7 +107,9 @@ export function makeSea(scene) {
     cylinder(root, 0x365568, 0, 0.36, 0, 0.018, 0.022, 0.15)
     oval(root, 0xffd741, 0, 0.45, 0, 0.047)
     ring(root, 0xb7f6f0, 0, 0.018, 0, 0.32, 0.012)
-    return place(scene, batch(root), x, 0, z)
+    const buoy = place(scene, batch(root), x, 0, z)
+    buoy.userData.part = 'buoy'
+    return buoy
   })
   return (time, night) => {
     material.uniforms.time.value = time
