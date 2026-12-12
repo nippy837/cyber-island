@@ -133,3 +133,28 @@ CREATE TABLE IF NOT EXISTS cyber_island_album (
     UNIQUE KEY uk_day_slot (island_id, taken_on, slot),
     KEY idx_album_time (island_id, taken_at, id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '时光相册，一张照片一行';
+
+CREATE TABLE IF NOT EXISTS cyber_island_log (
+    id BIGINT NOT NULL COMMENT '事件编号，异步重试复用原编号',
+    logged_at DATETIME(3) NOT NULL COMMENT '事件发生时间，北京时间',
+    event_kind VARCHAR(12) CHARACTER SET ascii NOT NULL COMMENT 'REQUEST 请求、APP 应用、HISTORY 旧控制台',
+    log_level VARCHAR(8) CHARACTER SET ascii NOT NULL COMMENT '原始日志级别',
+    logger_name VARCHAR(180) NOT NULL COMMENT '日志组件',
+    message VARCHAR(512) NOT NULL COMMENT '脱敏后的事件摘要',
+    request_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '服务端请求追踪号',
+    account_key CHAR(24) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '已认证岛屿的不可逆摘要前缀',
+    http_method VARCHAR(10) CHARACTER SET ascii DEFAULT NULL COMMENT '请求方法',
+    route VARCHAR(100) CHARACTER SET ascii DEFAULT NULL COMMENT '匹配的路由模板',
+    action_type VARCHAR(48) CHARACTER SET ascii DEFAULT NULL COMMENT '业务操作枚举',
+    revision BIGINT DEFAULT NULL COMMENT '成功后的存档版本或失败时的请求版本',
+    http_status SMALLINT UNSIGNED DEFAULT NULL COMMENT '响应状态码',
+    elapsed_ms BIGINT UNSIGNED DEFAULT NULL COMMENT '请求耗时，毫秒',
+    error_code VARCHAR(64) CHARACTER SET ascii DEFAULT NULL COMMENT '错误分类',
+    error_type VARCHAR(160) DEFAULT NULL COMMENT '异常类名',
+    stack_trace TEXT DEFAULT NULL COMMENT '异常链与代码位置，不含异常原文',
+    PRIMARY KEY (id),
+    KEY idx_time (logged_at, id),
+    KEY idx_request (request_id, id),
+    KEY idx_level_time (log_level, logged_at, id),
+    KEY idx_account_time (account_key, logged_at, id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '小岛服务端排障日志';

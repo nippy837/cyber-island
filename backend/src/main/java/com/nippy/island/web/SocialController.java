@@ -10,7 +10,6 @@ import com.nippy.island.social.VisitDTO;
 import com.nippy.island.social.VisitVO;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,7 +17,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Slf4j
 @RestController
 @RequestMapping("/api/island")
 @RequiredArgsConstructor
@@ -39,6 +37,7 @@ public class SocialController {
     // 无需帆船即可管理好友，不允许游客和旧会话操作
     @PostMapping("/friends")
     public ResponseEntity<FriendListVO> updateFriends(HttpServletRequest request, @RequestBody FriendDTO input) {
+        RequestLogFilter.action(input.type(), null);
         IslandOwner owner = SessionSupport.requireOwner(request);
 
         if (input.type() == FriendDTO.Type.ADD) {
@@ -51,9 +50,11 @@ public class SocialController {
     // 每次出发都核验出航条件和当前好友关系
     @PostMapping("/visit")
     public ResponseEntity<VisitVO> visit(HttpServletRequest request, @RequestBody VisitDTO input) {
+        RequestLogFilter.revision(input.revision());
         IslandOwner owner = SessionSupport.requireOwner(request);
         VisitVO result = harborService.arrive(owner, input);
         harborService.dock(owner, result);
+        RequestLogFilter.revision(result.home().revision());
 
         return SessionSupport.view(owner, result);
     }
@@ -61,9 +62,10 @@ public class SocialController {
     // 互动只接受好友昵称和明确的动作，不接受对方存档
     @PostMapping("/interact")
     public ResponseEntity<VisitVO> interact(HttpServletRequest request, @RequestBody HarborService.Interaction input) {
+        RequestLogFilter.action(input.type(), input.revision());
         IslandOwner owner = SessionSupport.requireOwner(request);
         VisitVO result = harborService.interact(owner, input);
-        log.info("好友互动完成，type={}，revision={}", input.type(), result.home().revision());
+        RequestLogFilter.revision(result.home().revision());
 
         return SessionSupport.view(owner, result);
     }

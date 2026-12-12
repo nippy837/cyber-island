@@ -16,6 +16,9 @@
 | cyber_island_account、cyber_island_diary、cyber_island_todo_record、cyber_island_wallet_log | SELECT、INSERT |
 | cyber_island_friend、cyber_island_todo | SELECT、INSERT、UPDATE、DELETE |
 | cyber_island_visit、cyber_island_album、cyber_island_goal_archive | SELECT、INSERT |
+| cyber_island_log | INSERT |
+
+**本次日志升级**　对已有小岛库执行一次 [log.sql](../backend/log.sql)，仅给应用账号增加 `cyber_island_log` 的 INSERT 权限。新库的 [schema.sql](../backend/schema.sql) 已包含此表。上线后按下方「排查请求」核对真实入库。回退 Jar 时保留日志表。
 
 已有九张业务表及账号、好友表的实例，发布前依次执行 [goal_archive.sql](../backend/goal_archive.sql) 和 [album.sql](../backend/album.sql)。给应用账号增加这两张表的 SELECT 和 INSERT，以及到访表的 SELECT。新版本启动时会查询这三张表。无需搬迁原有存档，回退应用时保留新增表和权限。
 
@@ -23,9 +26,9 @@
 
 1. 备份旧 Jar 和数据库。保持原账号表与好友表不变。预先建立独立空候选库，迁移进程需对原存档有读取权限，对候选库有建表和读写权限。应用本身无需管理权限。
 2. 从仓库根目录加载 [migrate_storage.py](migrate_storage.py)，传入已经选中候选库的 PyMySQL 连接和源库名，调用 `migrate(connection, source)`。源库必须已包含旧版 life、todos、history、collection 等字段。此脚本面向个人小岛小规模迁移，执行中对每条记录回读核验。连接由运行环境在进程内建立，不要保存明文口令。
-3. 检查返回的十一张表行数，包括可能为零的流水和互动表。旧日记按原有文本模板推断分类，正文和发生时间不变。旧余额作为期初余额。迁移只创建候选表，不会切换应用。
-4. 在写入暂停期间用一条 MySQL `RENAME TABLE` 把旧 cyber_island 改为备份表，同时将候选库全部十一张业务表移入正式库。核对表权限，启动新包，验证余额、日记、任务、布局及 HTTPS。确认后再清理本次演练用的临时库和授权。
-5. 若开放流量前验证失败，停应用，反向移动十一张表并恢复旧表名，再切回同版备份 Jar。已产生新写入时需先保留并核对增量，避免直接覆盖进度。
+3. 检查返回的十二张表行数，包括可能为零的流水和互动表。旧日记按原有文本模板推断分类，正文和发生时间不变。旧余额作为期初余额。迁移只创建候选表，不会切换应用。
+4. 在写入暂停期间用一条 MySQL `RENAME TABLE` 把旧 cyber_island 改为备份表，同时将候选库全部十二张业务表移入正式库。核对表权限，启动新包，验证余额、日记、任务、布局及 HTTPS。确认后再清理本次演练用的临时库和授权。
+5. 若开放流量前验证失败，停应用，反向移动十二张表并恢复旧表名，再切回同版备份 Jar。已产生新写入时需先保留并核对增量，避免直接覆盖进度。
 
 ## 启用私有背景音乐
 
@@ -68,9 +71,37 @@ node deploy/verify-ui.cjs --isolated
 
 验收后清理独立测试实例与测试库。正式发布使用已验收的同一份 Jar。
 
+## 排查请求
+
+应用保留控制台输出。每个进入 Spring 的 `/api` 请求（含注册登录、同岛同步、音乐及异常）返回服务端生成的 `X-Request-Id`。使用有查询权限的维护账号，按浏览器网络面板中响应头的编号检索。日志时间为北京时间，后台提交可能稍晚于响应。
+
+```sql
+SELECT logged_at, event_kind, log_level, route, action_type, revision,
+       http_status, elapsed_ms, error_code, error_type, message, stack_trace
+FROM cyber_island_log
+WHERE request_id = '替换为响应头中的 X-Request-Id'
+ORDER BY logged_at, id;
+```
+
+不知道请求编号时，可以先按报错时间找。
+
+```sql
+SELECT logged_at, request_id, logger_name, route, action_type,
+       http_status, error_type, message
+FROM cyber_island_log
+WHERE log_level = 'ERROR'
+ORDER BY logged_at DESC, id DESC
+LIMIT 50;
+```
+
+- `REQUEST` 每个接口请求一条，`APP` 包含应用与框架日志，同一请求可关联多条事件。`HISTORY` 为本次升级时能从旧容器找回的历史事件，旧版本没有请求号。静态资源正常访问、浏览器控制台和反向代理日志不在接口日志范围内。
+- `account_key` 为已认证岛屿内部随机编号的 SHA-256 前 24 位十六进制字符。未认证请求和登录失败不记录账号。只保留路由模板、枚举、状态和异常位置等诊断信息，动态内容经过筛选，不存请求正文、密码、会话或异常消息原文。
+- 业务事务失败后仍可查看请求结果。写入器只占一个后台线程，短暂失败会保留原编号并退避重试。每批最多 64 条，队列最多 4096 条。长时间不可写导致队列满时，溢出事件仅留在控制台。进程异常退出、连接池不可用或启动未完成时可能缺少日志。检查 Docker 输出中的「日志入库失败」或「缓冲已满」。
+- 接口日志不采样，也没有自动删除。前台同岛同步每 4 秒一次，持续在线 1 小时约 900 条同步记录。定期查看表占用，按需要导出归档。
+
 ## 检查
 
-在服务器上查看运行状态。日志只记录操作类型、版本与耗时，业务异常向前端返回中文提示。
+在服务器上查看运行状态。业务异常向前端返回中文提示。
 
 ```bash
 cd /opt/cyber-island

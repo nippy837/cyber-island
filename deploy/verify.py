@@ -1,5 +1,6 @@
 """在隔离实例创建两个临时岛，核验真实请求、存档、奖励和相册隔离。"""
 import json
+import re
 import secrets
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -23,13 +24,15 @@ def client():
 
     def api(path='', data=None, allowed=(200,)):
         nonlocal context
-        headers = {'X-Island-Context': context, 'Content-Type': 'application/json'}
+        headers = {'X-Island-Context': context, 'Content-Type': 'application/json', 'X-Request-Id': 'client-id'}
         body = None if data is None else json.dumps(data).encode()
         try:
             response = browser.open(request.Request(BASE + path, body, headers), timeout=12)
         except error.HTTPError as exc:
             response = exc
         with response:
+            assert re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}',
+                                response.headers.get('X-Request-Id', '')), '缺少服务端请求追踪号'
             result = json.load(response)
             assert response.status in allowed, (path, response.status, result.get('message'))
             if response.status != 200:

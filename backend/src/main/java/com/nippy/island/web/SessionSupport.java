@@ -29,8 +29,10 @@ final class SessionSupport {
 
     static IslandOwner currentOwner(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
+        IslandOwner owner = session == null ? null : (IslandOwner) session.getAttribute(OWNER_KEY);
+        RequestLogFilter.account(owner);
 
-        return session == null ? null : (IslandOwner) session.getAttribute(OWNER_KEY);
+        return owner;
     }
 
     static IslandOwner requireOwner(HttpServletRequest request) {

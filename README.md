@@ -155,7 +155,8 @@ java -jar backend/target/cyber-island.jar
 | [纪念树](backend/src/main/java/com/nippy/island/goal/GoalArchiveService.java) 和 [相册](backend/src/main/java/com/nippy/island/album) | 按岛归档和分页，纪念树标题仅岛主可读。相册每张一行，日期和编号独立，单帧场景只保存允许展示的画面数据 |
 | [IslandService.java](backend/src/main/java/com/nippy/island/home/IslandService.java) | 成长、奖励、收藏和出航规则 |
 | [IslandMapper.java](backend/src/main/java/com/nippy/island/home/IslandMapper.java) | MyBatis-Plus Lambda 查询和带版本条件的更新 |
-| [部署说明](deploy/README.md) | 发布、检查与回滚 |
+| [服务端日志](backend/src/main/java/com/nippy/island/diagnostics) | 通过响应头 `X-Request-Id` 关联请求、耗时、操作版本和脱敏异常位置。日志独立写入 `cyber_island_log` |
+| [部署说明](deploy/README.md) | 发布、检查、排查请求与回滚 |
 
 ### 领域边界
 

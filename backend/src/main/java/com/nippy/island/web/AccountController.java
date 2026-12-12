@@ -81,6 +81,8 @@ public class AccountController {
 
         //2、会话中只保存必要的账号信息
         request.getSession(true).setAttribute(SessionSupport.OWNER_KEY, owner);
+        RequestLogFilter.account(owner);
+        RequestLogFilter.revision(island.revision());
 
         return SessionSupport.view(owner, island);
     }
