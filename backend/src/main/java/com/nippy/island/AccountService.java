@@ -86,13 +86,19 @@ public class AccountService {
         return new IslandOwner(username, account.getIslandId());
     }
 
-    private String validate(AccountDTO input) {
-        String username = input.getUsername() == null ? "" : input.getUsername().strip();
+    // 注册、登录、加好友与出航共用同一套昵称规则
+    static String normalizeUsername(String value) {
+        String username = value == null ? "" : value.strip();
 
         if (!USERNAME.matcher(username).matches()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "账号请用 3 至 24 位英文字母、数字或下划线");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "昵称请用 3 至 24 位英文字母、数字或下划线");
         }
 
+        return username.toLowerCase(Locale.ROOT);
+    }
+
+    private String validate(AccountDTO input) {
+        String username = normalizeUsername(input.getUsername());
         String password = input.getPassword();
         int length = password == null ? 0 : password.codePointCount(0, password.length());
 
@@ -100,6 +106,6 @@ public class AccountService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "密码请用 8 至 64 个字符，不能全为空格");
         }
 
-        return username.toLowerCase(Locale.ROOT);
+        return username;
     }
 }

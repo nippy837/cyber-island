@@ -168,9 +168,9 @@ export function createDelivery(scene, birds) {
   const offset = new T.Vector3()
   const facing = new T.Euler()
 
-  function sync(state, now, time) {
+  function sync(state, now, time, own) {
     const { gullItem: type, gullReadyAt: ready } = state
-    const mode = state.inviteCode ? 'member' : 'guest'
+    const mode = own ? 'member' : 'guest'
     const key = models.has(type) && ready <= now ? `gull:${mode}:${type}:${ready}` : undefined
     if (gift?.key === key) return false
     if (flight && !flight.returning) flight = returnToFlock(flight.bird, time)

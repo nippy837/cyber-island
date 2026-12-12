@@ -13,11 +13,8 @@ CREATE TABLE IF NOT EXISTS cyber_island (
     gull_item       VARCHAR(8) CHARACTER SET ascii DEFAULT NULL COMMENT '海鸥携带的物品编号',
     gull_ready_at   BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '海鸥下次可领取的毫秒时间戳',
     collection      JSON NOT NULL DEFAULT (JSON_OBJECT('fries',0,'crumbs',0,'rod',0,'diamond',0)) COMMENT '海鸥物品数量',
-    invite_code     CHAR(12) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '仅账号岛持有的登岛码',
-    friends         JSON NOT NULL DEFAULT (JSON_ARRAY()) COMMENT '最近访问的 20 座岛',
     created_on DATE NOT NULL COMMENT '首次操作的北京时间日期',
     claimed_on DATE DEFAULT NULL COMMENT '最近领取奖励的北京时间日期',
     revision   BIGINT UNSIGNED NOT NULL COMMENT '乐观锁版本号',
-    PRIMARY KEY (island_id),
-    UNIQUE KEY uk_invite_code (invite_code)
+    PRIMARY KEY (island_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '赛博小岛存档';

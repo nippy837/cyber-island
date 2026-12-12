@@ -8,8 +8,7 @@ import {
   CloudRain,
   CloudRainWind,
   CloudSnow,
-  Copy,
-  Check,
+  UsersRound,
   LockKeyhole,
   Sailboat,
   Sparkles,
@@ -38,9 +37,26 @@ import SailingPanel from './SailingPanel.vue'
 import TodoPanel from './TodoPanel.vue'
 import { lineFor } from './world/lines.js'
 
-const { island, now, busy, offline, error, plots, ready, request, username, account, visit, identityChange } =
-  useIsland()
-const dock = { daily: '签到', todo: '待办', grow: '种植', shop: '商店', bag: '背包' }
+const {
+  island,
+  now,
+  busy,
+  offline,
+  error,
+  plots,
+  ready,
+  request,
+  username,
+  account,
+  visit,
+  identityChange,
+  friends,
+  friendsLoaded,
+  friendsUnavailable,
+  readFriends,
+  updateFriend,
+} = useIsland()
+const dock = { daily: '签到', todo: '待办', grow: '种植', shop: '商店', bag: '背包', friends: '好友' }
 const titles = {
   daily: '每日签到',
   grow: '花圃与果树',
@@ -52,8 +68,7 @@ const titles = {
   account: '岛主账号',
   guide: '玩法说明',
   weather: '岛上天气',
-  sail: '乘船拜访',
-  share: '我的登岛码',
+  friends: '我的好友',
 }
 const canvas = ref(null)
 const marker = ref(null)
@@ -63,12 +78,13 @@ const destination = ref(null)
 const current = computed(() => destination.value || island.value)
 const own = computed(() => !!username.value && !destination.value)
 const sailing = ref('')
-const resetting = ref(false)
-const copyLabel = ref('')
+const incoming = computed(() => friends.value.filter((row) => row.status === 'INCOMING').length)
+const friendNotice = ref('')
+const friendSheet = ref(0)
 const gullAway = computed(() => island.value.gullReadyAt > now.value)
 const promotion = ref('')
 let promotionTimer
-let passage, arrival, copyTimer
+let passage, arrival, noticeTimer, friendTimer
 const dialog = ref(null)
 const accountForm = ref(null)
 const accountLabel = computed(() => username.value || '登录 / 注册')
@@ -172,8 +188,9 @@ function say(text, point) {
 
 function talk(part, point) {
   if (!current.value) return
-  if (part === 'boat') return destination.value ? sailHome() : open('sail')
+  if (part === 'boat') return destination.value ? sailHome() : open('friends')
   if (part === 'loot') return pickLoot(point)
+  if (part === 'mailbox' && own.value && incoming.value) return open('friends')
   if (part === 'mailbox' && !own.value) {
     return say(destination.value ? '嘘，岛主的信要留给自己拆。' : '登录后，我会提醒你还有几件待办。', point)
   }
@@ -185,10 +202,12 @@ function talk(part, point) {
 }
 
 // 好友岛只替换可见场景。自己的存档、请求版本和登录状态始终单独保存。
-async function depart(code) {
+async function depart(friend) {
   if (!own.value || busy.value || sailing.value) return
-  const islandToVisit = await visit(code)
+  friendNotice.value = ''
+  const islandToVisit = await visit(friend)
   if (islandToVisit) crossSea(islandToVisit)
+  else readFriends()
 }
 
 function sailHome() {
@@ -215,24 +234,32 @@ function crossSea(target) {
   }, 1470)
 }
 
-async function copyInvite() {
-  try {
-    await navigator.clipboard.writeText(island.value.inviteCode)
-    copyLabel.value = '已复制'
-  } catch {
-    copyLabel.value = '请长按上方登岛码手动复制'
-  }
-  clearTimeout(copyTimer)
-  copyTimer = setTimeout(() => {
-    copyLabel.value = ''
-  }, 2200)
+function clearFriendNotice() {
+  error.value = ''
+  friendNotice.value = ''
+  clearTimeout(noticeTimer)
 }
 
-async function resetInvite() {
-  if (await request('RESET_INVITE')) {
-    resetting.value = false
-    copyLabel.value = ''
+async function manageFriend(type, name) {
+  if (!own.value || busy.value) return
+  clearFriendNotice()
+  if (!(await updateFriend(type, name))) {
+    readFriends()
+    return
   }
+  const accepted = friends.value.some((row) => row.username === name && row.status === 'FRIEND')
+  friendNotice.value = accepted
+    ? '你们已经是好友了'
+    : {
+        ADD: '申请已发送，等好友同意吧',
+        CANCEL: '申请已取消',
+        DECLINE: '已忽略申请',
+        REMOVE: '已移除好友',
+      }[type]
+  if (sound.value && accepted) chime()
+  noticeTimer = setTimeout(() => {
+    friendNotice.value = ''
+  }, 2400)
 }
 
 async function pickLoot(point) {
@@ -251,8 +278,8 @@ async function pickLoot(point) {
 }
 
 // 只为正在经营的同一座岛提示升级，切换账号不播放升级动效。
-watch(island, (next, previous) => {
-  if (!own.value || !previous || next.inviteCode !== previous.inviteCode || next.level <= previous.level) return
+watch([island, username], ([next, player], [previous, lastPlayer]) => {
+  if (!own.value || !previous || player !== lastPlayer || next.level <= previous.level) return
   promotion.value = next.level === 3 ? '升到 3 级，有帆船就能出航啦！' : '升到 ' + next.level + ' 级啦！'
   clearTimeout(promotionTimer)
   promotionTimer = setTimeout(() => {
@@ -326,10 +353,11 @@ function open(id) {
   if (offline.value) return request()
   if (!own.value && !['account', 'guide', 'settings', 'weather'].includes(id))
     id = destination.value ? 'guide' : 'account'
-  if (id === 'sail' && !island.value.placed.includes('boat')) return
-  error.value = ''
-  resetting.value = false
-  copyLabel.value = ''
+  clearFriendNotice()
+  if (id === 'friends') {
+    friendSheet.value++
+    readFriends()
+  }
   draft.value = island.value.name
   panel.value = id
   if (!dialog.value.open) dialog.value.showModal()
@@ -345,7 +373,7 @@ function cancelPassage() {
   preview.value = null
   clearTimeout(passage)
   clearTimeout(arrival)
-  clearTimeout(copyTimer)
+  clearTimeout(noticeTimer)
   clearTimeout(promotionTimer)
   promotion.value = ''
 }
@@ -453,6 +481,15 @@ function placeMarker(point, changed) {
 }
 
 onMounted(async () => {
+  // 好友面板打开时及时同步申请，平时只在前台低频更新红点。
+  let lastCheck = Date.now()
+  friendTimer = setInterval(() => {
+    if (!own.value || busy.value || offline.value || document.hidden) return
+    if ((dialog.value.open && panel.value === 'friends') || Date.now() - lastCheck >= 30000) {
+      lastCheck = Date.now()
+      readFriends()
+    }
+  }, 5000)
   systemMotion.addEventListener('change', motionChanged)
   try {
     reduced.value = localStorage.getItem('calm-island') === '1'
@@ -476,11 +513,12 @@ onMounted(async () => {
   }
 })
 watchEffect(() => {
-  if (loaded.value && current.value) scene.sync(current.value, now.value, isNight.value, climate.value)
+  if (loaded.value && current.value) scene.sync(current.value, now.value, isNight.value, climate.value, own.value)
 })
 onUnmounted(() => {
   cancelPassage()
   clearTimeout(bubbleTimer)
+  clearInterval(friendTimer)
   scene?.dispose()
   systemMotion.removeEventListener('change', motionChanged)
   clearTimeout(timer)
@@ -600,7 +638,7 @@ onUnmounted(() => {
     </div>
 
     <div ref="boatPin" hidden class="pin boat-pin" v-show="own && !moved">
-      <button @click="open('sail')" aria-label="乘船拜访">
+      <button @click="open('friends')" aria-label="乘船拜访">
         <span><LockKeyhole v-if="island?.level < 3" :size="16" /><Sailboat v-else :size="18" />出航</span>
       </button>
     </div>
@@ -629,10 +667,23 @@ onUnmounted(() => {
         <div v-else-if="toast" :key="toast" class="glass notice" role="status">{{ toast }}</div>
       </Transition>
       <nav v-if="own" class="glass dock" aria-label="小岛活动">
-        <button v-for="(label, id) in dock" :key="id" @click="open(id)" :disabled="!island">
+        <button
+          v-for="(label, id) in dock"
+          :key="id"
+          :aria-description="id === 'friends' && incoming ? incoming + ' 条好友申请' : undefined"
+          @click="open(id)"
+          :disabled="!island"
+        >
           <span
             ><img :src="'/art/' + id + '.svg'" alt="" />
-            <i v-if="island && ((id === 'daily' && !island.claimed) || (id === 'grow' && ready >= 0))"></i>
+            <i
+              v-if="
+                island &&
+                ((id === 'daily' && !island.claimed) ||
+                  (id === 'grow' && ready >= 0) ||
+                  (id === 'friends' && incoming))
+              "
+            ></i>
           </span>
           {{ label }}
         </button>
@@ -640,8 +691,8 @@ onUnmounted(() => {
       <div v-else-if="island" class="glass mooring">
         <img src="/art/boat.webp" alt="" />
         <div v-if="destination">
-          <strong>{{ destination.name }}</strong>
-          <small>好友的小岛 · 第 {{ destination.day }} 天</small>
+          <strong>{{ destination.username }}</strong>
+          <small>{{ destination.name }} · 第 {{ destination.day }} 天</small>
         </div>
         <div v-else>
           <strong>想拥有自己的小岛？</strong>
@@ -664,35 +715,25 @@ onUnmounted(() => {
         <div class="body">
           <TodoPanel v-if="panel === 'todo'" :key="username || ''" :island="island" :busy="busy" :run="runTodo" />
           <SailingPanel
-            v-else-if="panel === 'sail' && own"
+            v-else-if="panel === 'friends' && own"
+            :key="friendSheet"
             :island="island"
+            :username="username"
+            :friends="friends"
             :busy="busy"
+            :loading="!friendsLoaded && !friendsUnavailable"
+            @input="clearFriendNotice"
             @visit="depart"
-            @share="open('share')"
-            @remove="request('REMOVE_FRIEND', $event)"
-          />
-          <template v-else-if="panel === 'share' && own">
-            <div class="invite">
-              <img src="/art/boat.webp" alt="" />
-              <strong>{{ island.name }}</strong>
-              <code>{{ island.inviteCode.match(/.{4}/g).join(' ') }}</code>
-              <button class="pill" @click="copyInvite">
-                <Check v-if="copyLabel" :size="18" /><Copy v-else :size="18" />{{ copyLabel || '复制登岛码' }}
-              </button>
+            @action="manageFriend"
+            @open="open"
+          >
+            <div v-if="friendsUnavailable" class="between">
+              <small>暂时没能更新好友列表</small>
+              <button class="pill" @click="readFriends">重试</button>
             </div>
-            <p>
-              只分享给信任的朋友。对方达到 3
-              级并买好帆船，就能点船输入登岛码来看你。访客看不到你的待办、背包和余额。
-            </p>
-            <template v-if="resetting">
-              <p>换码后，所有拿过旧码的朋友都需要新码才能再次登岛。</p>
-              <div class="between">
-                <button class="pill" @click="resetting = false">取消</button>
-                <button class="pill error" :disabled="busy" @click="resetInvite">确认换码</button>
-              </div>
-            </template>
-            <button v-else class="pill" @click="resetting = true">更换登岛码</button>
-          </template>
+            <small v-else-if="error" id="friend-hint" class="error" role="alert">{{ error }}</small>
+            <small v-else-if="friendNotice" id="friend-hint" role="status">{{ friendNotice }}</small>
+          </SailingPanel>
           <template v-else-if="panel === 'account'">
             <template v-if="username">
               <div class="stats owner">
@@ -701,7 +742,7 @@ onUnmounted(() => {
                   >{{ username }}<small>{{ island.name }} · 登岛第 {{ island.day }} 天</small></span
                 >
               </div>
-              <p>进度已保存到这个账号。退出后会回到游客小岛，点「登录 / 注册」就能换个账号。</p>
+              <p>账号就是你的唯一昵称，好友可以用它找到你。退出后会回到游客小岛，进度已保存。</p>
               <button class="primary" :disabled="busy" @click="switchAccount('logout')">
                 {{ busy ? '正在退出…' : '退出登录' }}
               </button>
@@ -762,8 +803,8 @@ onUnmounted(() => {
               <div>
                 <img src="/art/boat.webp" alt="" /><span
                   >乘船拜访<small
-                    >每 50 经验升一级。攒 150 金币买帆船，达到 3
-                    级后点船出航。点左上角头像可以分享自己的登岛码。</small
+                    >点底栏「好友」，输入对方的注册昵称，等对方同意。花 150 金币买下帆船，升到 3
+                    级后点船，选好友「拜访」。</small
                   ></span
                 >
               </div>
@@ -895,7 +936,7 @@ onUnmounted(() => {
                   </div>
                 </template>
               </div>
-              <button v-if="fallback && island.placed.includes('boat')" class="primary" @click="open('sail')">
+              <button v-if="fallback && island.placed.includes('boat')" class="primary" @click="open('friends')">
                 <Sailboat />乘船拜访
               </button>
               <p
@@ -923,8 +964,9 @@ onUnmounted(() => {
               <small>再得 {{ 50 - (island.xp % 50) }} 经验升到 {{ island.level + 1 }} 级</small>
               <progress max="50" :value="island.xp % 50" aria-label="本级经验"></progress>
             </div>
-            <button type="button" class="share-link" @click="open('share')">
-              <Sailboat :size="20" />我的登岛码<ChevronRight :size="18" />
+            <button type="button" class="friends-link" @click="open('friends')">
+              <UsersRound :size="20" />我的好友<span v-if="incoming">{{ incoming }} 条申请</span
+              ><ChevronRight :size="18" />
             </button>
             <label
               >岛名<input
@@ -934,7 +976,7 @@ onUnmounted(() => {
                 required
             /></label>
             <p v-if="[...draft.trim()].length > 10" class="error">岛名最多 10 个字</p>
-            <p v-if="username" class="owner">进度已保存到账号 {{ username }}。</p>
+            <p v-if="username" class="owner">我的昵称 · {{ username }}。修改岛名不会改变昵称。</p>
 
             <button
               class="primary"
@@ -955,7 +997,7 @@ onUnmounted(() => {
                   >{{ seasons[weatherNow.season] }}季 · {{ skies[weatherNow.weather].name }}</span
                 ><ChevronRight :size="19" />
               </button>
-              <button v-if="own" @click="open('share')">我的登岛码<ChevronRight :size="19" /></button>
+              <button v-if="own" @click="open('friends')">我的好友<ChevronRight :size="19" /></button>
               <button v-if="own" @click="open('profile')">修改岛名<ChevronRight :size="19" /></button>
               <button role="switch" :aria-checked="sound" @click="toggleSound">自然声和提示音<i></i></button>
               <button role="switch" :disabled="noMotion" :aria-checked="calm" @click="changeMotion">
@@ -967,7 +1009,9 @@ onUnmounted(() => {
             <p v-else>当前使用静态预览。开启浏览器硬件加速后刷新，可查看 3D 装饰和动效。</p>
             <p>昼夜跟随当地时间，签到和四季按北京时间更新。</p>
           </template>
-          <p v-if="error && (panel !== 'account' || username)" class="error" role="alert">{{ error }}</p>
+          <p v-if="error && panel !== 'friends' && (panel !== 'account' || username)" class="error" role="alert">
+            {{ error }}
+          </p>
           <button v-if="offline" class="primary" :disabled="busy" @click="request()">重新连接</button>
         </div>
       </section>

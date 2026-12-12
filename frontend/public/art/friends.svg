@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <defs>
+    <radialGradient id="cream" cx=".38" cy=".48" r=".62">
+      <stop stop-color="#fff"/><stop offset=".72" stop-color="#fff2db"/><stop offset="1" stop-color="#efb774"/>
+    </radialGradient>
+    <radialGradient id="ginger" cx=".32" cy=".18" r=".9">
+      <stop stop-color="#ffe295"/><stop offset=".45" stop-color="#ffb743"/><stop offset="1" stop-color="#e87524"/>
+    </radialGradient>
+    <radialGradient id="silver" cx=".38" cy=".42" r=".66">
+      <stop stop-color="#fff"/><stop offset=".74" stop-color="#e9f9ff"/><stop offset="1" stop-color="#82b4d7"/>
+    </radialGradient>
+    <radialGradient id="blue" cx=".28" cy=".18" r=".88">
+      <stop stop-color="#a4ddff"/><stop offset=".52" stop-color="#72abdf"/><stop offset="1" stop-color="#4776b1"/>
+    </radialGradient>
+    <radialGradient id="love" cx=".28" cy=".17" r=".83">
+      <stop stop-color="#ffbcad"/><stop offset=".48" stop-color="#ff6865"/><stop offset="1" stop-color="#ed304d"/>
+    </radialGradient>
+    <path id="heart" d="M0-5C-6-16-22-8-13 4Q-9 9 0 14Q9 9 13 4C22-8 6-16 0-5Z"/>
+    <path id="head" d="M-26 4Q-26-4-22-10Q-24-31-16-26L-5-19Q0-20 5-19L16-26Q24-31 22-10Q26-4 26 4C26 28-26 28-26 4Z"/>
+    <clipPath id="mask"><use href="#head"/></clipPath>
+    <path id="cap" d="M-27-28H27V4Q11 2 6-7Q0-16-6-7Q-11 2-27 4Z"/>
+    <path id="stripes" d="M-12-21Q-7-4-6-21M-3-21Q0-2 3-21M6-21Q7-4 12-21"/>
+    <g id="ear">
+      <path d="M-19-12Q-20-25-16-22L-10-17Z" fill="#fff0da"/>
+      <path d="M-18-13Q-19-22-16-20L-12-16Z" fill="#fc9087"/>
+    </g>
+    <g id="eye">
+      <ellipse rx="3.8" ry="5" fill="#382025"/>
+      <circle cx="-1" cy="-1.75" r="1.42" fill="white"/>
+    </g>
+    <g id="face">
+      <use href="#ear"/><use href="#ear" transform="scale(-1 1)"/>
+      <use href="#eye" x="-10" y="1"/><use href="#eye" x="10" y="1"/>
+      <g fill="#ff8976" opacity=".75">
+        <ellipse cx="-16" cy="8" rx="4.8" ry="3"/><ellipse cx="16" cy="8" rx="4.8" ry="3"/>
+      </g>
+      <path d="M-6 10Q-3 14 0 9Q3 14 6 10M0 9V6" fill="none" stroke="#643624" stroke-width="2.3" stroke-linecap="round"/>
+      <path d="M-3 6Q-4 3 0 3T3 6L0 8Z" fill="#ae5145"/>
+    </g>
+  </defs>
+  <g transform="translate(31 16) rotate(-13)">
+    <use href="#heart" fill="#c9284b" y="2"/>
+    <use href="#heart" fill="url(#love)"/>
+    <path d="M-11-2Q-11-6-7-6" fill="none" stroke="#ffebde" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(67 47) rotate(10)">
+    <use href="#head" fill="#4979a9" y="2"/>
+    <use href="#head" fill="url(#silver)"/>
+    <g clip-path="url(#mask)">
+      <use href="#cap" fill="url(#blue)"/>
+      <use href="#stripes" fill="#416ea9"/>
+    </g>
+    <use href="#face"/>
+  </g>
+  <g transform="translate(29 64) rotate(-9)">
+    <use href="#head" fill="#c87531" y="2"/>
+    <use href="#head" fill="url(#cream)"/>
+    <g clip-path="url(#mask)">
+      <use href="#cap" fill="url(#ginger)"/>
+      <use href="#stripes" fill="#e57624"/>
+    </g>
+    <use href="#face"/>
+  </g>
+</svg>

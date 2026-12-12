@@ -41,6 +41,7 @@ public class IslandController {
 
     private final IslandService islandService;
     private final AccountService accountService;
+    private final FriendService friendService;
     private final LoginLimiter loginLimiter;
 
     public record ErrorVO(
@@ -93,11 +94,31 @@ public class IslandController {
         return view(null, islandService.preview(guestId(request)));
     }
 
-    // 每次访问均按当前会话校验出航条件和目标岛的有效登岛码
+    // 打开好友列表时读取最新申请和已确认好友
+    @GetMapping("/friends")
+    public ResponseEntity<FriendListVO> friends(HttpServletRequest request) {
+        IslandOwner owner = requireOwner(request);
+
+        return view(owner, friendService.list(owner.username()));
+    }
+
+    // 无需帆船即可管理好友，不允许游客和旧会话操作
+    @PostMapping("/friends")
+    public ResponseEntity<FriendListVO> updateFriends(HttpServletRequest request, @RequestBody FriendDTO input) {
+        IslandOwner owner = requireOwner(request);
+
+        if (input.type() == FriendDTO.Type.ADD) {
+            loginLimiter.check("friend:" + owner.islandId());
+        }
+
+        return view(owner, friendService.apply(owner.username(), input));
+    }
+
+    // 每次出发都核验出航条件和当前好友关系
     @PostMapping("/visit")
     public ResponseEntity<VisitVO> visit(HttpServletRequest request, @RequestBody VisitDTO input) {
         IslandOwner owner = requireOwner(request);
-        VisitVO result = islandService.visit(owner.islandId(), input);
+        VisitVO result = islandService.visit(owner, input);
 
         return view(owner, result);
     }

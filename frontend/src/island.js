@@ -22,6 +22,10 @@ export function useIsland() {
   const error = ref('')
   const username = ref(null)
   const identityChange = ref(0)
+  const friends = shallowRef([])
+  const friendsLoaded = ref(false)
+  const friendsUnavailable = ref(false)
+  let friendRead
   let context = null
   let pendingRefresh = false
   let skew = 0
@@ -43,8 +47,44 @@ export function useIsland() {
     return send(method, { ...credentials, revision: island.value.revision })
   }
 
-  function visit(code) {
-    return send('visit', { code, revision: island.value.revision })
+  function visit(username) {
+    return send('visit', { username, revision: island.value.revision })
+  }
+
+  function updateFriend(type, username) {
+    return send('friends', { type, username })
+  }
+
+  // 后台读取申请不占用小岛操作。换号和修改关系时丢弃尚未返回的旧列表。
+  async function readFriends() {
+    if (!username.value || document.hidden || friendRead) return
+    const read = new AbortController()
+    friendRead = read
+    const timeout = setTimeout(() => read.abort(), 10000)
+    try {
+      const response = await fetch('/api/island/friends', {
+        cache: 'no-store',
+        headers: { 'X-Island-Context': context },
+        signal: read.signal,
+      })
+      const data = await response.json()
+      if (friendRead !== read) return
+      if (response.status === 401 || response.status === 409) return refresh()
+      if (!response.ok || !Array.isArray(data.friends)) throw new Error()
+      friends.value = data.friends
+      friendsLoaded.value = true
+      friendsUnavailable.value = false
+    } catch {
+      if (friendRead === read) friendsUnavailable.value = true
+    } finally {
+      clearTimeout(timeout)
+      if (friendRead === read) friendRead = null
+    }
+  }
+
+  function stopFriendRead() {
+    friendRead?.abort()
+    friendRead = null
   }
 
   // 所有写操作携带当前页面的身份标记。切换账号后，旧页面不会误写新账号。
@@ -77,6 +117,13 @@ export function useIsland() {
         return false
       }
       const nextContext = response.headers.get('X-Island-Context')
+      if (method === 'friends' && response.ok && context === nextContext && Array.isArray(data.friends)) {
+        stopFriendRead()
+        friends.value = data.friends
+        friendsLoaded.value = true
+        friendsUnavailable.value = false
+        return true
+      }
       if (!response.ok || !data.plots || !nextContext) throw new Error()
 
       const changed = context && context !== nextContext
@@ -88,6 +135,13 @@ export function useIsland() {
       offline.value = false
       document.title = data.name + ' · 我的赛博小岛'
 
+      if (changed) {
+        stopFriendRead()
+        friends.value = []
+        friendsLoaded.value = false
+        friendsUnavailable.value = false
+      }
+      if (!method || changed) readFriends()
       if (method === 'register' && body.importGuest) localStorage.removeItem('island-id')
       if (['register', 'login', 'logout'].includes(method)) {
         // 只通知其他标签页重读会话，不在本地存储账号、密码或登录凭据。
@@ -131,10 +185,29 @@ export function useIsland() {
     window.addEventListener('storage', syncAccount)
   })
   onUnmounted(() => {
+    stopFriendRead()
     clearInterval(timer)
     document.removeEventListener('visibilitychange', refresh)
     window.removeEventListener('online', refresh)
     window.removeEventListener('storage', syncAccount)
   })
-  return { island, now, busy, offline, error, plots, ready, request, username, account, visit, identityChange }
+  return {
+    island,
+    now,
+    busy,
+    offline,
+    error,
+    plots,
+    ready,
+    request,
+    username,
+    account,
+    visit,
+    identityChange,
+    friends,
+    friendsLoaded,
+    friendsUnavailable,
+    readFriends,
+    updateFriend,
+  }
 }

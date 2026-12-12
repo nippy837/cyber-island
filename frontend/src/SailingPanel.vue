@@ -1,148 +1,183 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { ArrowRight, ChevronRight, MapPin, Share2, Trash2 } from '@lucide/vue'
+import { Sailboat, UserRoundMinus, UserRoundPlus } from '@lucide/vue'
+import { items } from './island.js'
 
-const props = defineProps({ island: { type: Object, required: true }, busy: Boolean })
-const emit = defineEmits(['visit', 'remove', 'share'])
+const props = defineProps({
+  island: { type: Object, required: true },
+  username: { type: String, required: true },
+  friends: { type: Array, default: () => [] },
+  busy: Boolean,
+  loading: Boolean,
+})
+const emit = defineEmits(['visit', 'action', 'open'])
+
 const entered = ref('')
 const removing = ref('')
-const ready = computed(() => props.island.level >= 3)
-const recent = computed(() => props.island.friends.slice(0, 20))
-const codeError = computed(() => {
-  if (!entered.value) return ''
-  if (!/^[A-Z0-9]{12}$/.test(entered.value)) return '请填写 12 位英文字母或数字'
-  return entered.value === props.island.inviteCode ? '这是你自己的登岛码，换个好友的试试。' : ''
+const nickname = computed(() => entered.value.trim().toLowerCase())
+const hasBoat = computed(() => props.island.owned.includes('boat'))
+const ready = computed(() => hasBoat.value && props.island.level >= 3 && props.island.placed.includes('boat'))
+const groups = computed(() => [
+  { label: '好友申请', rows: props.friends.filter((friend) => friend.status === 'INCOMING') },
+  { label: '好友列表', rows: props.friends.filter((friend) => friend.status === 'FRIEND') },
+  { label: '已发申请', rows: props.friends.filter((friend) => friend.status === 'OUTGOING') },
+])
+const hint = computed(() => {
+  const name = nickname.value
+  if (!name) return ''
+  if (!/^[a-zA-Z0-9_]{3,24}$/.test(entered.value.trim())) return '昵称是 3 至 24 位英文字母、数字或下划线'
+  if (name === props.username) return '这是你自己的昵称，试试好友的吧'
+  const match = props.friends.find((friend) => friend.username === name)
+  if (match?.status === 'FRIEND') return '你们已经是好友了'
+  if (match?.status === 'OUTGOING') return '申请已发出，等对方同意吧'
+  if (match?.status === 'INCOMING') return '对方也想加你，请在好友申请里点「同意」'
+  return ''
 })
 
-watch(() => props.island.inviteCode, () => {
-  entered.value = ''
-  removing.value = ''
+// 收到服务器返回的关系后才清空输入，发送失败时保留昵称。
+let submitted = ''
+function add() {
+  if (props.busy || props.loading || !nickname.value || hint.value) return
+  submitted = nickname.value
+  emit('action', 'ADD', submitted)
+}
+
+watch(() => props.friends, (friends) => {
+  if (submitted && friends.some((friend) => friend.username === submitted)) {
+    if (nickname.value === submitted) entered.value = ''
+    submitted = ''
+  }
+  if (!friends.some((friend) => friend.username === removing.value && friend.status === 'FRIEND')) {
+    removing.value = ''
+  }
 })
 
-function normalize(event) {
-  const field = event.target
-  const code = field.value.replace(/[\s\p{Pd}]+/gu, '').toUpperCase()
-  if (field.value !== code) field.value = code
-  entered.value = code
-}
-
-function visit(code) {
-  if (props.busy || !ready.value || !code) return
-  removing.value = ''
-  emit('visit', code)
-}
-
-function remove(code) {
-  if (props.busy || removing.value !== code) return
-  removing.value = ''
-  emit('remove', code)
-}
+watch(() => props.username, () => {
+  entered.value = removing.value = submitted = ''
+})
 </script>
 
 <template>
   <div class="sailing">
-    <template v-if="!ready">
-      <div class="voyage">
-        <img src="/art/boat.webp" alt="" />
-        <div>
-          <strong>升到 3 级就能出海</strong>
-          <small>当前 {{ island.level }} 级 · 还差 {{ 100 - island.xp }} 经验</small>
-        </div>
-        <progress :value="island.xp" max="100" aria-label="解锁乘船拜访的经验进度" />
-        <small class="scale">经验 {{ island.xp }} / 100</small>
+    <form @submit.prevent="add">
+      <div class="line">
+        <label for="friend-name">好友昵称</label>
+        <small>我的昵称 · <b>{{ username }}</b></small>
       </div>
-      <p>签到、完成待办各得 10 经验。摘苹果、收花和捡起海鸥掉落的物品也能升级。</p>
-      <p>出海前，先把登岛码发给好友，邀请他们来看你的小岛。</p>
-    </template>
-
-    <template v-else>
-      <form @submit.prevent="!codeError && visit(entered)">
-        <label for="destination">好友的登岛码</label>
-        <div class="route">
-          <input
-            id="destination"
-            :value="entered"
-            :readonly="busy"
-            :aria-invalid="Boolean(codeError)"
-            aria-describedby="destination-note"
-            placeholder="输入或粘贴 12 位登岛码"
-            autocapitalize="characters"
-            autocomplete="off"
-            autocorrect="off"
-            spellcheck="false"
-            @input="normalize"
-          />
-          <button class="primary" :disabled="busy || !entered || Boolean(codeError)">出发</button>
-        </div>
-        <small id="destination-note" :class="{ error: codeError }" aria-live="polite">
-          {{ codeError || '拜访后会自动记住这座小岛。' }}
-        </small>
-      </form>
-    </template>
-
-    <button type="button" class="share" :disabled="busy" @click="emit('share')">
-      <Share2 :size="18" />分享我的登岛码<ChevronRight :size="17" />
-    </button>
-
-    <div v-if="ready && recent.length">
-      <h3>最近拜访 <small>保留最近 20 座小岛</small></h3>
-      <div class="destinations">
-        <div class="stop" v-for="friend in recent" :key="friend.code">
-          <div v-if="removing === friend.code" class="confirm">
-            <span>从最近拜访中移除「{{ friend.name }}」？</span>
-            <button :disabled="busy" @click="removing = ''">取消</button>
-            <button :disabled="busy" class="error" @click="remove(friend.code)">确认移除</button>
-          </div>
-          <div v-else class="choice">
-            <button class="visit" :disabled="busy" @click="visit(friend.code)">
-              <MapPin :size="20" />
-              <span>{{ friend.name }}<small>尾号 {{ friend.code.slice(-4) }}</small></span>
-              <ArrowRight :size="17" />
-            </button>
-            <button :aria-label="'移除「' + friend.name + '」'" :disabled="busy" @click="removing = friend.code">
-              <Trash2 :size="18" />
-            </button>
-          </div>
-        </div>
+      <div class="compose">
+        <input
+          id="friend-name"
+          v-model="entered"
+          aria-describedby="friend-hint"
+          :readonly="busy"
+          placeholder="输入好友的注册账号"
+          autocapitalize="none"
+          autocomplete="off"
+          autocorrect="off"
+          spellcheck="false"
+          enterkeyhint="send"
+        />
+        <button class="add" type="submit" :disabled="busy || loading || !nickname || !!hint">
+          <UserRoundPlus :size="18" />添加
+        </button>
       </div>
+      <slot><small id="friend-hint" aria-live="polite">{{ hint || '昵称不区分大小写，对方同意后就能成为好友。' }}</small></slot>
+    </form>
+
+    <div v-if="!ready" class="voyage">
+      <img src="/art/boat.webp" alt="" />
+      <div>
+        <strong>{{ island.level < 3 ? '升到 3 级再出海' : hasBoat ? '帆船还在背包里' : '买艘帆船去拜访' }}</strong>
+        <small v-if="island.level < 3">还差 {{ 100 - island.xp }} 经验</small>
+        <small v-if="!hasBoat">帆船需要 {{ items.boat.price }} 金币</small>
+        <small v-else-if="!island.placed.includes('boat')">出海前先摆放帆船</small>
+      </div>
+      <button v-if="!island.placed.includes('boat')" class="pill" :disabled="busy" @click="emit('open', hasBoat ? 'bag' : 'shop')">
+        {{ hasBoat ? '去背包' : '去商店' }}
+      </button>
     </div>
+
+    <p v-if="loading" role="status">正在查看好友…</p>
+    <div v-else-if="!friends.length" class="empty">
+      <img v-if="ready" src="/art/boat.webp" alt="" />
+      <strong>还没有好友</strong>
+      <small>加一位好友，看看彼此的小岛吧。</small>
+    </div>
+    <template v-for="group in groups" :key="group.label">
+      <template v-if="group.rows.length">
+        <h3>{{ group.label }} <small>{{ group.rows.length }}</small></h3>
+        <TransitionGroup name="notify" tag="ul" :aria-label="group.label">
+          <li v-for="friend in group.rows" :key="friend.username" :aria-label="friend.username">
+            <template v-if="removing === friend.username">
+              <span>移除好友「{{ friend.username }}」？</span>
+              <button :disabled="busy" @click="removing = ''">取消</button>
+              <button class="error" :disabled="busy" @click="emit('action', 'REMOVE', friend.username)">确认移除</button>
+            </template>
+            <template v-else>
+              <b class="avatar" aria-hidden="true">{{ friend.username[0].toUpperCase() }}</b>
+              <span>
+                <strong>{{ friend.username }}</strong>
+                <small v-if="friend.status === 'FRIEND'">{{ friend.name }} · {{ friend.level }} 级</small>
+              </span>
+              <template v-if="friend.status === 'INCOMING'">
+                <button :disabled="busy" @click="emit('action', 'DECLINE', friend.username)">忽略</button>
+                <button class="pill" :disabled="busy" @click="emit('action', 'ACCEPT', friend.username)">同意</button>
+              </template>
+              <button v-else-if="friend.status === 'OUTGOING'" :disabled="busy" @click="emit('action', 'CANCEL', friend.username)">
+                取消申请
+              </button>
+              <template v-else>
+                <button v-if="ready" class="pill" :disabled="busy" @click="emit('visit', friend.username)">
+                  <Sailboat :size="17" />拜访
+                </button>
+                <button :aria-label="'移除好友「' + friend.username + '」'" title="移除好友" :disabled="busy" @click="removing = friend.username">
+                  <UserRoundMinus :size="19" />
+                </button>
+              </template>
+            </template>
+          </li>
+        </TransitionGroup>
+      </template>
+    </template>
   </div>
 </template>
 
 <style scoped>
-.voyage,.destinations { background:var(--bg-cell); border-radius:20px; padding:12px 16px }
-.voyage { display:grid; grid-template-columns:auto 1fr; align-items:center; gap:9px 12px }
-.voyage img { width:clamp(62px,17vw,82px) }
-.voyage strong { font-size:1.125rem; line-height:1.6 }
-.voyage small,form small { margin-top:6px; font-size:.875rem }
-.voyage .scale { grid-column:1/-1; margin:0; justify-self:end; font-variant-numeric:tabular-nums }
-progress { grid-column:1/-1; width:100%; height:10px; appearance:none; border:0; border-radius:12px; background:var(--fill-2); overflow:hidden }
-progress::-webkit-progress-bar { background:transparent }
-progress::-webkit-progress-value { border-radius:12px; background:var(--accent-fill); transition:width .32s var(--ease) }
-progress::-moz-progress-bar { border-radius:12px; background:var(--accent-fill) }
-.route,.choice,.confirm,h3 { display:flex; align-items:center; gap:8px }
-.route { margin-top:9px }
-.route input { margin:0; padding:13px; font-size:1rem; min-width:0; border-radius:15px }
-.route .primary { margin:0; width:auto; flex:none; border-radius:15px; min-height:48px }
-.share { width:100%; background:var(--fill-2); color:var(--accent-text); min-height:48px; border-radius:16px; margin-top:16px; font-size:.9375rem }
-h3 { font-size:1rem; justify-content:space-between; margin:22px 2px 10px; flex-wrap:wrap }
-.destinations { padding:2px 8px }
-.stop + .stop { border-top:1px solid var(--fill-2) }
-.stop button { border-radius:14px; font-size:.9375rem }
-.choice { gap:4px; padding:5px 0 }
-.choice button { color:var(--label-2) }
-.choice .visit { flex:1; gap:10px; color:var(--accent-text); text-align:left; padding:7px 10px; min-width:0 }
-.visit span { flex:1; overflow-wrap:anywhere; color:var(--label); font-size:1rem }
-.confirm { justify-content:flex-end; padding:8px; flex-wrap:wrap; font-size:.9375rem }
-.confirm span { flex:1 0 120px; overflow-wrap:anywhere }
-.confirm .error { padding:0 6px }
+.line,.compose,.voyage,li,h3 { display:flex; align-items:center; gap:8px }
+.line { justify-content:space-between; align-items:baseline; flex-wrap:wrap; margin:0 2px }
+.line small { overflow-wrap:anywhere; word-break:break-all; text-wrap:balance }
+.line b { color:var(--accent-text); user-select:all }
+.compose { margin:9px 0 7px }
+input { min-width:0; margin:0; padding:13px 14px; font-size:1rem }
+button { flex:none; font-size:.9375rem; border-radius:14px }
+li button:not(.pill,.error) { color:var(--label-2) }
+.add { background:var(--accent-fill); color:white; padding:0 15px; min-height:48px }
+.add:disabled { color:var(--label-2); background:var(--fill-2) }
+.voyage,.empty,ul { border-radius:20px; background:var(--bg-cell); margin:16px 0 0; padding:12px }
+.voyage img { width:54px; height:54px }
+.voyage div,li span { flex:1; overflow-wrap:anywhere }
+strong { font-size:1rem; line-height:1.5 }
+.empty,p { text-align:center; padding:20px 8px }
+.empty img { width:82px; margin:0 auto 8px }
+.empty small { margin-top:4px }
+h3 { font-size:1rem; margin:20px 3px 8px }
+h3 small { font-size:.9375rem; font-variant-numeric:tabular-nums }
+ul { margin:0; list-style:none; padding:0 8px 0 14px }
+li { min-height:66px; padding:8px 0; font-size:.9375rem; text-wrap:balance }
+li+li { border-top:1px solid var(--fill-2) }
+li .avatar { display:grid; place-items:center; width:36px; height:36px; border-radius:50%; color:var(--accent-text); background:var(--fill-2); margin-right:2px; font-size:1rem }
+li button:not(.pill) { padding:0 5px }
+.pill { padding:0 13px }
 @media (hover:hover) {
-  .stop button:not(:disabled):hover { background:var(--fill-2) }
-  .share:not(:disabled):hover { background:var(--bg-cell) }
+  li button:not(.pill):not(:disabled):hover { background:var(--fill-2) }
+  .add:not(:disabled):hover { filter:brightness(.91) }
 }
-@media(max-width:370px) {
-  .route input { font-size:1rem; padding:12px 10px }
-  .route .primary { padding:0 11px }
-  .route input::placeholder { font-size:.875rem }
+@media (max-width:370px) {
+  li { gap:4px }
+  .pill,.add { padding:0 10px }
+  input { padding:13px 10px }
+  input::placeholder { font-size:.875rem }
+  .voyage img { width:40px; height:40px }
+  li .avatar { width:32px; height:32px }
 }
 </style>

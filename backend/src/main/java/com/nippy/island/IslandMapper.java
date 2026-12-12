@@ -6,6 +6,8 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.apache.ibatis.annotations.Mapper;
 
+import java.util.List;
+
 @Mapper
 public interface IslandMapper extends BaseMapper<IslandEntity> {
 
@@ -28,24 +30,32 @@ public interface IslandMapper extends BaseMapper<IslandEntity> {
         return guest == null ? 0L : guest.getRevision();
     }
 
-    // 仅首次读取账号岛时赋值，并发登录时保留先写入的码和物品
-    default void initializeSailing(String islandId, long revision, String code, String item) {
+    // 首次读取账号岛时生成海鸥礼物，并发请求保留先写入的结果
+    default void initializeGull(String islandId, long revision, String item) {
         LambdaUpdateWrapper<IslandEntity> change = Wrappers.lambdaUpdate();
         change.eq(IslandEntity::getIslandId, islandId);
         change.eq(IslandEntity::getRevision, revision);
-        change.isNull(IslandEntity::getInviteCode);
-        change.set(IslandEntity::getInviteCode, code);
+        change.isNull(IslandEntity::getGullItem);
         change.set(IslandEntity::getGullItem, item);
 
         update(null, change);
     }
 
-    // 访问好友时只查场景所需字段，每次出航都重新核验登岛码
-    default IslandEntity findDestination(String code) {
+    // 好友列表批量查询最新岛名和等级，避免按好友逐条取存档
+    default List<IslandEntity> listProfiles(List<String> islandIds) {
+        LambdaQueryWrapper<IslandEntity> rows = Wrappers.lambdaQuery();
+        rows.select(IslandEntity::getIslandId, IslandEntity::getName, IslandEntity::getXp);
+        rows.in(IslandEntity::getIslandId, islandIds);
+
+        return selectList(rows);
+    }
+
+    // 通过好友校验后只查场景所需字段
+    default IslandEntity findDestination(String islandId) {
         LambdaQueryWrapper<IslandEntity> query = Wrappers.lambdaQuery();
         query.select(IslandEntity::getName, IslandEntity::getCreatedOn, IslandEntity::getPlots,
                 IslandEntity::getPlaced, IslandEntity::getAppleReadyAt, IslandEntity::getXp);
-        query.eq(IslandEntity::getInviteCode, code);
+        query.eq(IslandEntity::getIslandId, islandId);
 
         return selectOne(query);
     }

@@ -3,13 +3,15 @@ package com.nippy.island;
 import java.util.List;
 
 public record VisitVO(
-        // 记录此次访问后的个人存档
+        // 出航时本人的个人存档
         IslandVO home,
         // 对方允许展示的只读场景
         Destination destination
 ) {
 
     public record Destination(
+            // 本次拜访的好友昵称
+            String username,
             // 岛名
             String name,
             // 岛龄天数

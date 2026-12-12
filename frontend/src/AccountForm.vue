@@ -61,7 +61,7 @@ defineExpose({ clear })
       <button type="button" :disabled="busy" :aria-pressed="!registering" @click="selectMode(false)">登录</button>
       <button type="button" :disabled="busy" :aria-pressed="registering" @click="selectMode(true)">注册</button>
     </div>
-    <p v-if="registering">从 1 级、0 金币开始经营。请保存好密码，暂不支持找回。</p>
+    <p v-if="registering">账号也是你的唯一昵称，好友可以用它找到你。昵称不区分大小写。请保存好密码，暂不支持找回。</p>
     <p v-else>登录后经营自己的小岛，赚金币、升级和出航。</p>
     <label for="username">账号</label>
     <input

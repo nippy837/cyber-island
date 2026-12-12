@@ -18,10 +18,6 @@ public record IslandVO(
         long gullReadyAt,
         // 海鸥收藏物品数量
         Map<String, Integer> collection,
-        // 仅在本人登录后返回的登岛码
-        String inviteCode,
-        // 最近访问的好友
-        List<IslandFriend> friends,
         // 登岛第几天
         long day,
         // 保存成功后的版本

@@ -437,13 +437,13 @@ export function createScene(
   draw(performance.now())
 
   return {
-    sync(state, serverTime, dark, conditions) {
+    sync(state, serverTime, dark, conditions, own) {
       // 减少动态效果时按需绘制。装饰、切岛等存档变化也需要重绘一帧。
       if (island !== state) dirty = true
       if (climate.sync(conditions)) dirty = true
       island = state
       isDark = dark
-      if (delivery.sync(state, serverTime, clock.elapsed)) dirty = true
+      if (delivery.sync(state, serverTime, clock.elapsed, own)) dirty = true
       if (growth.sync(state, serverTime)) dirty = true
       state.plots.forEach((plot, i) => {
         for (const [kind, obj] of Object.entries(flowers[i])) {

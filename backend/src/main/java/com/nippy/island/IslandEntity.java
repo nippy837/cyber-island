@@ -21,6 +21,9 @@ import java.util.Map;
 @TableName(value = "cyber_island", autoResultMap = true)
 public class IslandEntity {
 
+    // 每升一级所需经验
+    private static final int XP_PER_LEVEL = 50;
+
     // 游客仅可在注册时转入旧存档，账号岛标识由服务端分配
     @TableId(type = IdType.INPUT)
     private String islandId;
@@ -43,13 +46,6 @@ public class IslandEntity {
     // 各种海鸥物品的累计数量
     @TableField(typeHandler = JacksonTypeHandler.class)
     private Map<String, Integer> collection = new HashMap<>(Map.of("fries", 0, "crumbs", 0, "rod", 0, "diamond", 0));
-
-    // 自己的登岛码，游客不分配
-    private String inviteCode;
-
-    // 访问过的好友，最近一次在前
-    @TableField(typeHandler = JacksonTypeHandler.class)
-    private List<IslandFriend> friends = new ArrayList<>();
 
     // 累计收获次数
     private int harvests;
@@ -86,6 +82,11 @@ public class IslandEntity {
 
     // 未保存时为 0，每次保存递增
     private long revision;
+
+    // 每 50 经验升一级，好友列表与小岛场景共用
+    public int level() {
+        return xp / XP_PER_LEVEL + 1;
+    }
 
     public record Todo(
             // 待办唯一编号
