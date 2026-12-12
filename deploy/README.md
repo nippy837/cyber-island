@@ -18,7 +18,11 @@
 | cyber_island_visit、cyber_island_album、cyber_island_goal_archive | SELECT、INSERT |
 | cyber_island_log | INSERT |
 
-**已部署实例本次升级无需改库。** 保留原有的 `cyber_island_todo`、`cyber_island_todo_record` 两张表、主表的 `last_task_on`、`streak` 两个字段和原有授权，以便回滚旧包。新版不再读写这些数据。新库只需上表列出的 12 张表。
+**账号注册时间**　新库使用 [account.sql](../backend/account.sql)。若已有账号表的 `created_at` 是 `TIMESTAMP`，先备份存档标识摘要和原始时间戳，再用独立连接执行一次 [account_time.sql](../backend/account_time.sql)。脚本在北京时间会话中将历史值转成 `DATETIME`，无需再加 8 小时。新账号由数据库按北京时间生成注册时间，应用无需重启。
+
+直接查 `created_at` 即可看到北京时间。用 `NOW()`、`CURDATE()` 统计注册量或用 `UNIX_TIMESTAMP(created_at)` 核对时间时，先将查询会话设为 `+08:00`。每个账号在迁移前后的时间戳应完全一致。若需回退，在同一时区将该列改回 `TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP`。小岛创建日和账号注册时间含义不同，游客转入账号时保留原岛的创建日。
+
+**旧版待办**　保留原有的 `cyber_island_todo`、`cyber_island_todo_record` 两张表、主表的 `last_task_on`、`streak` 两个字段和原有授权，以便回滚旧包。新版不再读写这些数据。新库只需上表列出的 12 张表。
 
 尚未启用排障日志的实例，执行一次 [log.sql](../backend/log.sql)，仅给应用账号增加 `cyber_island_log` 的 INSERT 权限。新库的 [schema.sql](../backend/schema.sql) 已包含此表。上线后按下方「排查请求」核对真实入库。回退 Jar 时保留日志表。
 
