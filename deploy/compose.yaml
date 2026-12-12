@@ -1,0 +1,30 @@
+services:
+  island:
+    image: eclipse-temurin:21-jre-noble
+    user: "10001:10001"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 320m
+    cpus: 1.0
+    tmpfs:
+      - /tmp:size=24M,mode=1777
+    ports:
+      - "127.0.0.1:18083:8080"
+    networks: [db]
+    volumes:
+      - ./cyber-island.jar:/app/island.jar:ro
+    environment:
+      DB_URL: jdbc:mysql://mysql8:3306/springcloud?connectionTimeZone=Asia/Shanghai&sslMode=PREFERRED
+      DB_USER: cyber_island_app
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    entrypoint: ["java", "-Xms48m", "-Xmx128m", "-Xss512k", "-XX:+UseSerialGC", "-XX:ActiveProcessorCount=1", "-XX:TieredStopAtLevel=1", "-jar", "/app/island.jar"]
+    logging:
+      options:
+        max-size: "5m"
+        max-file: "3"
+networks:
+  db:
+    external: true
+    name: lincong-mysql

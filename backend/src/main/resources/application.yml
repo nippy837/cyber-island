@@ -1,0 +1,25 @@
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    hikari:
+      minimum-idle: 1
+      maximum-pool-size: 4
+      connection-timeout: 4000
+  jackson:
+    deserialization:
+      accept-float-as-int: false
+      fail-on-numbers-for-enums: true
+
+server:
+  tomcat:
+    threads:
+      min-spare: 2
+      max: 24
+  compression:
+    enabled: true
+
+mybatis-plus:
+  global-config:
+    banner: false

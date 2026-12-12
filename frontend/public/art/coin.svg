@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <defs>
+    <linearGradient id="edge" x2=".5" y2="1">
+      <stop stop-color="#fff49e"/><stop offset=".23" stop-color="#ffa91d"/><stop offset=".45" stop-color="#ffcf32"/><stop offset=".73" stop-color="#e7790c"/><stop offset=".89" stop-color="#ffb521"/><stop offset="1" stop-color="#cd5e07"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".35" y2="1">
+      <stop stop-color="#fff48c"/><stop offset=".37" stop-color="#ffcc25"/><stop offset=".52" stop-color="#fff574"/><stop offset=".81" stop-color="#ffaa0e"/><stop offset="1" stop-color="#ffe131"/>
+    </linearGradient>
+    <radialGradient id="face" cx=".48" cy=".84" r=".89">
+      <stop stop-color="#ffe238"/><stop offset=".72" stop-color="#ffa312"/><stop offset="1" stop-color="#da6c06"/>
+    </radialGradient>
+    <linearGradient id="star" x2=".45" y2="1">
+      <stop stop-color="#fffdd2"/><stop offset=".42" stop-color="#fff889"/><stop offset=".85" stop-color="#ffdb30"/><stop offset="1" stop-color="#ffbc03"/>
+    </linearGradient>
+    <path id="shape" d="M42 23q3-6 6 0l6 12 13 2q7 1 2 6L59 53l2 14q1 6-5 3l-11-6-12 6q-6 3-5-3l2-14-9-10q-5-5 2-6l13-2Z"/>
+  </defs>
+  <g transform="rotate(-12 48 48)">
+    <ellipse cx="51" cy="50" rx="41" ry="44" fill="url(#edge)"/>
+    <ellipse cx="45" cy="46" rx="41" ry="43" fill="url(#rim)" stroke="#ffb313" stroke-width="1.6"/>
+    <ellipse cx="45" cy="47" rx="33" ry="34" fill="#fff768"/>
+    <ellipse cx="45" cy="45" rx="33" ry="34" fill="url(#face)"/>
+    <path d="M11 32Q21 7 46 7m10 2 4 2" stroke="#fffde3" stroke-width="4" stroke-linecap="round" fill="none"/>
+    <use href="#shape" x="1" y="3" fill="#cf6706"/>
+    <use href="#shape" fill="url(#star)"/>
+    <path d="M39 35 45 24m-21 16 11-2" stroke="#fffed0" fill="none" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>

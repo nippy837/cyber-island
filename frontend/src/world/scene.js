@@ -1,0 +1,377 @@
+import * as T from 'three'
+import { batch, cylinder, group, oval, place, randomSequence } from './shapes.js'
+import { makeIsland, plotX, flower } from './island.js'
+import { makeDecoration } from './decorations.js'
+import { makeSea } from './sea.js'
+
+const locations = {
+  tent: [-2.27, 0.622, 1.12, 0.24],
+  balloons: [-1.13, 0.62, 0.71, 0.2],
+  windmill: [3.72, 0.62, 0.69, -0.34],
+  boat: [3.78, 0.055, 4.32, -0.38],
+}
+
+function buildDecorations(scene) {
+  return Object.entries(locations).map(([id, position]) => {
+    const parts = makeDecoration(id)
+    const rotor = parts.getObjectByName('rotor')
+    if (rotor) rotor.removeFromParent()
+    const obj = place(scene, batch(parts), ...position)
+    if (rotor) {
+      const origin = rotor.position.clone()
+      rotor.position.setScalar(0)
+      obj.add(batch(rotor))
+      obj.children[0].position.copy(origin)
+    }
+    obj.visible = false
+    return { id, obj, amount: 0 }
+  })
+}
+
+function nightLights(scene, positions) {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 128
+  const ctx = canvas.getContext('2d')
+  const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64)
+  for (const [step, color] of [
+    [0, '#ffeda1'],
+    [0.14, '#ffab42cf'],
+    [0.4, '#ff992151'],
+    [1, '#ff840000'],
+  ])
+    gradient.addColorStop(step, color)
+  ctx.fillStyle = gradient
+  ctx.fillRect(0, 0, 128, 128)
+  const material = new T.SpriteMaterial({
+    map: new T.CanvasTexture(canvas),
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+  })
+  positions.forEach((pos, i) => {
+    const lamp = new T.Sprite(material)
+    lamp.position.copy(pos)
+    if (i === 0) lamp.position.z += 0.36
+    lamp.scale.setScalar(i === 0 ? 2.6 : 1.23)
+    scene.add(lamp)
+  })
+  material.opacity = 0
+  return material
+}
+
+function atmosphere(scene, chimney) {
+  const rng = randomSequence(72)
+  const clouds = [
+    [-8.6, -7, 1.34],
+    [8.2, -8, 1.42],
+    [-9.6, 7, 1.48],
+    [9, 8, 1.1],
+    [-14, -1, 1.7],
+    [14, 1, 1.3],
+    [0, -15, 1.8],
+    [3, 17, 2.2],
+  ].map(([x, z, s]) => {
+    const root = new T.Group()
+    for (let j = 0; j < 9; j++) {
+      const r = 0.44 + rng() * 0.4
+      oval(root, 0xffffff, (rng() - 0.5) * 2.7, rng() * 0.35, rng() - 0.5, r * 1.22, r * 0.77, r)
+    }
+    const cloud = place(scene, batch(root), x, 1.62, z)
+    cloud.castShadow = cloud.receiveShadow = false
+    cloud.scale.setScalar(s)
+    return { cloud, x }
+  })
+  const smoke = Array.from({ length: 5 }, () => {
+    const obj = new T.Mesh(
+      new T.SphereGeometry(1, 10, 7),
+      new T.MeshBasicMaterial({ color: 0xfff9ee, transparent: true, depthWrite: false }),
+    )
+    scene.add(obj)
+    return obj
+  })
+  const birds = Array.from({ length: 5 }, () => {
+    const body = group(scene, 0, 0, 0)
+    oval(body, 0xfffafa, 0, 0, 0, 0.15, 0.065, 0.072)
+    oval(body, 0xffffff, 0.12, 0.055, 0, 0.071)
+    cylinder(body, 0xff9b20, 0.21, 0.05, 0, 0.006, 0.037, 0.105, 6).rotation.z = -Math.PI / 2
+    for (const side of [-1, 1]) {
+      const wing = group(body, 0, 0.015, 0)
+      oval(wing, 0xfffff1, 0, 0, side * 0.148, 0.099, 0.034, 0.229)
+      oval(wing, 0x47627a, -0.03, -0.04, side * 0.347, 0.055, 0.022, 0.136).rotation.x = side * 0.38
+    }
+    return body
+  })
+  return (time) => {
+    clouds.forEach(({ cloud, x }, i) => {
+      cloud.position.x = x + Math.sin(time * 0.075 + i) * 0.85
+    })
+    smoke.forEach((obj, i) => {
+      const step = (time * 0.285 + i / 5) % 1
+      obj.position.copy(chimney)
+      obj.position.y += step * 1.26
+      obj.position.x += step * step * 0.91 + 0.067 * Math.sin(time * 2 + step * 6)
+      obj.scale.setScalar(0.062 + step * 0.19)
+      obj.material.opacity = (1 - step) * 0.63
+    })
+    birds.forEach((bird, i) => {
+      const angle = time * 0.115 + i * 0.24 + (i > 2 ? 2.99 : 0.1)
+      bird.position.set(
+        Math.sin(angle) * (6.7 + i * 0.29),
+        1.4 + Math.sin(angle * 3 + i * 0.7) * 0.32,
+        -Math.cos(angle) * 5.15,
+      )
+      bird.rotation.y = -angle
+      bird.rotation.z = Math.cos(3 * angle) * 0.13
+      const lift = Math.max(0, Math.sin(time * 0.8 + i * 0.74)) * 0.58 * Math.sin(time * 6.7 + i)
+      bird.children[3].rotation.x = 0.24 + lift
+      bird.children[4].rotation.x = -0.24 - lift
+    })
+  }
+}
+
+export function createScene(canvas, { reduced, onMove, onGarden, onCat }) {
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'low-power' })
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = T.PCFShadowMap
+  renderer.shadowMap.autoUpdate = false
+  renderer.shadowMap.needsUpdate = true
+  const scene = new T.Scene()
+  const camera = new T.OrthographicCamera(-10, 10, 6, -6, 0.1, 100)
+  const hemi = new T.HemisphereLight(0xfffcff, 0xffdfdf, 1.93)
+  const sun = new T.DirectionalLight(0xfff2d6, 2.25)
+  sun.position.set(-6, 10, 5)
+  sun.castShadow = true
+  Object.assign(sun.shadow.camera, { left: -8, right: 8, bottom: -8, top: 8, near: 0.5, far: 27 })
+  sun.shadow.mapSize.set(2048, 2048)
+  sun.shadow.normalBias = 0.022
+  sun.shadow.bias = -0.00028
+  sun.shadow.radius = 3
+  const rim = new T.DirectionalLight(0xd8faff, 0.73)
+  rim.position.set(4, 3, -5)
+  scene.add(hemi, sun, rim)
+  const updateSea = makeSea(scene)
+  const { chimney, kitten, lamps } = makeIsland(scene)
+  const glow = nightLights(scene, lamps)
+  const updateAir = atmosphere(scene, chimney)
+  const decorations = buildDecorations(scene)
+  const flowers = plotX.map((x) => {
+    const kinds = {}
+    for (const kind of ['daisy', 'tulip', 'sunflower']) {
+      const plant = place(scene, flower(kind), x, 0.806, 1.36)
+      plant.visible = false
+      kinds[kind] = plant
+    }
+    return kinds
+  })
+  const clock = { last: performance.now(), elapsed: 0 }
+  let yaw = 0,
+    angle = 0,
+    zoom = 1,
+    magnification = 1,
+    width = 0,
+    height = 0,
+    frame,
+    island,
+    night = 0,
+    catTime = -2
+  let pointer,
+    pinchDistance,
+    moved = false,
+    dirty = true,
+    isDark = false
+  const zone = new T.Vector3()
+  function project(x, y, z) {
+    zone.set(x, y, z).project(camera)
+    return { x: ((1 + zone.x) * width) / 2, y: ((1 - zone.y) * height) / 2 }
+  }
+
+  function layout() {
+    const pitch = width < height ? 0.72 : 0.59
+    const span =
+      Math.max(width < 600 ? 12.05 : 12.8, ((height < 780 ? 11.45 : 11.1) * width) / height) / magnification
+    const h = (span * height) / width
+    Object.assign(camera, { left: -span / 2, right: span / 2, top: h * 0.46, bottom: -h * 0.54 })
+    camera.position.set(
+      24 * Math.sin(angle) * Math.cos(pitch),
+      0.94 + 24 * Math.sin(pitch),
+      24 * Math.cos(angle) * Math.cos(pitch),
+    )
+    camera.lookAt(0, 0.94, 0)
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    const marker = project(2, island?.plots.some(Boolean) ? 1.97 : 1.45, 1.36)
+    onMove(
+      marker,
+      Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) > 0.015 || Math.abs(magnification - 1) > 0.015,
+    )
+  }
+  function resize() {
+    width = canvas.clientWidth
+    height = canvas.clientHeight
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(4200000 / (width * height))))
+    renderer.setSize(width, height, false)
+    dirty = true
+  }
+
+  function draw(now) {
+    frame = requestAnimationFrame(draw)
+    const dt = Math.min(0.05, (now - clock.last) / 1000)
+    const still = reduced()
+    const ease = still ? 1 : 1 - Math.exp(-dt * 11)
+    if (!still) clock.elapsed += dt
+    const time = clock.elapsed
+    clock.last = now
+    if (Math.abs(angle - yaw) + Math.abs(zoom - magnification) > 0.0001) {
+      angle += (yaw - angle) * (pointer ? 1 : ease)
+      magnification += (zoom - magnification) * ease
+      dirty = true
+    }
+    const deltaNight = Number(isDark) - night
+    if (Math.abs(deltaNight) > 0.001) {
+      night += deltaNight * ease
+      hemi.color.set(0xfffcff).lerp(new T.Color(0x9daadf), night)
+      sun.color.set(0xfff2d6).lerp(new T.Color(0x91b9ff), night)
+      rim.intensity = 0.73 - night * 0.33
+      hemi.intensity = 1.93 - night * 0.63
+      glow.opacity = night * 0.98
+      dirty = true
+    }
+    if (dirty) layout()
+    if (island) {
+      for (const deco of decorations) {
+        const { id, obj } = deco
+        const target = Number(island.placed.includes(id))
+        if (Math.abs(target - deco.amount) > 0.001) {
+          deco.amount += (target - deco.amount) * ease
+          if (Math.abs(target - deco.amount) < 0.015) {
+            deco.amount = target
+            renderer.shadowMap.needsUpdate = true
+          }
+          obj.scale.setScalar(deco.amount)
+          obj.visible = deco.amount > 0
+          dirty = true
+        }
+        if (obj.visible && id === 'windmill') obj.children[0].rotation.z = -time * 0.68
+        if (obj.visible && id === 'boat') {
+          obj.position.y = 0.055 + Math.cos(time * 1.72) * 0.049
+          obj.rotation.z = Math.sin(time * 1.72) * 0.06
+        }
+        if (obj.visible && id === 'balloons') obj.rotation.z = Math.sin(time * 1.3) * 0.08
+      }
+    }
+    if (still && !dirty) return
+    dirty = false
+    kitten.position.y = 0.62 + 0.41 * Math.sin(Math.PI * Math.min(1, (time - catTime) * 1.84))
+    kitten.rotation.y = -0.28 + Math.sin(time * 1.13) * 0.24
+    updateSea(time, night)
+    updateAir(time)
+    renderer.render(scene, camera)
+  }
+
+  const events = new AbortController()
+  function listen(type, handler) {
+    canvas.addEventListener(type, handler, { signal: events.signal })
+  }
+  listen('pointerdown', (e) => {
+    if (!e.isPrimary || e.button !== 0) return
+    pointer = { x: e.clientX, y: e.clientY, yaw: angle }
+    moved = false
+    canvas.setPointerCapture(e.pointerId)
+  })
+  listen('pointermove', (e) => {
+    if (!pointer || !e.isPrimary) return
+    const dx = e.clientX - pointer.x
+    if (Math.abs(dx) > 5) moved = true
+    if (moved) yaw = pointer.yaw - (dx * 4) / width
+  })
+  listen('pointercancel', () => {
+    pointer = null
+  })
+  listen('pointerup', (e) => {
+    if (!e.isPrimary || !pointer) return
+    pointer = null
+    if (moved) return
+    const garden = project(2, 0.85, 1.36)
+    const kitty = project(0.39, 1, 1.67)
+    const unit = width / (camera.right - camera.left)
+    if (Math.hypot(e.clientX - kitty.x, e.clientY - kitty.y) < Math.max(21, unit * 0.43)) {
+      catTime = clock.elapsed
+      onCat()
+    } else if (Math.abs(e.clientX - garden.x) < unit * 1.18 && Math.abs(e.clientY - garden.y) < unit * 0.61)
+      onGarden()
+  })
+  // 双指缩放锁住旋转，松手时不会误触花圃。
+  function distance(touches) {
+    return Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY)
+  }
+  listen('touchstart', (e) => {
+    if (e.touches.length !== 2) return
+    pointer = null
+    pinchDistance = distance(e.touches)
+  })
+  listen('touchmove', (e) => {
+    if (e.touches.length !== 2 || !pinchDistance) return
+    const current = distance(e.touches)
+    changeZoom(current / pinchDistance)
+    pinchDistance = current
+  })
+  function changeZoom(value) {
+    zoom = T.MathUtils.clamp(zoom * value, 0.82, 1.76)
+  }
+  listen('wheel', (e) => {
+    if (e.ctrlKey || e.metaKey) return
+    e.preventDefault()
+    changeZoom(Math.exp(-e.deltaY * 0.0013))
+  })
+  const observer = new ResizeObserver(resize)
+  observer.observe(canvas)
+  resize()
+  draw(performance.now())
+
+  return {
+    sync(state, serverTime, dark) {
+      island = state
+      isDark = dark
+      state.plots.forEach((plot, i) => {
+        for (const [kind, obj] of Object.entries(flowers[i])) {
+          const visible = kind === plot?.kind
+          if (obj.visible !== visible) {
+            obj.visible = visible
+            renderer.shadowMap.needsUpdate = true
+            dirty = true
+          }
+          if (!visible) continue
+          const duration = { daisy: 10000, tulip: 30000, sunflower: 60000 }[kind]
+          const scale = 1 - 0.77 * T.MathUtils.clamp((plot.readyAt - serverTime) / duration, 0, 1)
+          if (obj.scale.x !== scale) {
+            obj.scale.setScalar(scale)
+            dirty = true
+          }
+        }
+      })
+    },
+    zoom: changeZoom,
+    rotate(value) {
+      yaw += value
+    },
+    reset() {
+      yaw = angle - Math.atan2(Math.sin(angle), Math.cos(angle))
+      zoom = 1
+    },
+    photo() {
+      renderer.render(scene, camera)
+      return canvas.toDataURL('image/png')
+    },
+    dispose() {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+      events.abort()
+      scene.traverse((obj) => {
+        obj.geometry?.dispose()
+        obj.material?.map?.dispose()
+        obj.material?.dispose()
+      })
+      sun.shadow.dispose()
+      renderer.dispose()
+    },
+  }
+}

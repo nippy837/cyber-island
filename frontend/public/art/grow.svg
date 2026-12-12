@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <defs>
+    <radialGradient id="pot" cx=".29" cy=".28" r=".8">
+      <stop stop-color="#ffbf78"/><stop offset=".56" stop-color="#f88b47"/><stop offset=".9" stop-color="#d55b2a"/><stop offset="1" stop-color="#b74c23"/>
+    </radialGradient>
+    <linearGradient id="lip" x2="1" y2=".1">
+      <stop stop-color="#fa8f4c"/><stop offset=".25" stop-color="#ffd188"/><stop offset=".67" stop-color="#ff984e"/><stop offset="1" stop-color="#d65823"/>
+    </linearGradient>
+    <radialGradient id="leaf" cx=".29" cy=".16" r=".85">
+      <stop stop-color="#d1fd76"/><stop offset=".3" stop-color="#8bdd51"/><stop offset=".73" stop-color="#2eb354"/><stop offset="1" stop-color="#008e5b"/>
+    </radialGradient>
+    <radialGradient id="shade" cx=".33" cy=".15" r=".9">
+      <stop stop-color="#aefc83"/><stop offset=".42" stop-color="#4dd960"/><stop offset=".8" stop-color="#00aa61"/><stop offset="1" stop-color="#007856"/>
+    </radialGradient>
+    <radialGradient id="gold" cx=".35" cy=".2" r=".8">
+      <stop stop-color="#fff9af"/><stop offset=".4" stop-color="#ffde32"/><stop offset="1" stop-color="#ff8e14"/>
+    </radialGradient>
+  </defs>
+  <path d="m19 57 5 25q1 10 24 10t24-10l5-25" fill="url(#pot)"/>
+  <path d="m19 59 2 10c16 6 38 6 54 0l2-11" fill="#af4316" opacity=".45"/>
+  <path d="M15 53v7q0 10 33 10t33-10v-7" fill="url(#lip)"/>
+  <ellipse cx="48" cy="53" rx="33" ry="10" fill="#ffbf7f"/>
+  <ellipse cx="48" cy="53" rx="28" ry="7.5" fill="#ad4f2c"/>
+  <ellipse cx="48" cy="55" rx="25" ry="5" fill="#76402b"/>
+  <path d="M48 55q-6-17 4-34" stroke="#128749" stroke-width="6.5" stroke-linecap="round" fill="none"/>
+  <path d="M46 54q-5-16 4-33" stroke="#81d447" stroke-width="2.8" stroke-linecap="round" fill="none"/>
+  <path d="M46 45C27 53 11 41 8 20q0-5 6-5 30 0 32 30Z" fill="url(#leaf)"/>
+  <path d="M45 45Q33 29 18 23q13 10 20 24Z" fill="#108b46" opacity=".49"/>
+  <path d="M13 22q-1-5 7-3l6 1" fill="none" stroke="#efffa1" stroke-linecap="round" stroke-width="3"/>
+  <path d="M48 50q4-22 34-23 6 0 5 6-7 25-39 17Z" fill="url(#shade)"/>
+  <path d="M48 50q15-14 30-16-11 5-21 18Z" fill="#007653" opacity=".45"/>
+  <path d="M65 34q7-4 16-3" fill="none" stroke="#dcff9e" stroke-linecap="round" stroke-width="2.8"/>
+  <path d="M50 30Q31 17 45 7q5-4 9 0 9-9 13 1 10-2 7 7-5 15-24 15Z" fill="url(#gold)"/>
+  <path d="M52 27Q56 13 72 9q6 15-20 18Z" fill="url(#gold)"/>
+  <path d="M43 15q0-6 5-6" stroke="#ffffcb" stroke-width="3.3" stroke-linecap="round" fill="none"/>
+  <path d="M32 78q0 4 4 5" stroke="#ffda94" stroke-width="3.6" stroke-linecap="round" fill="none"/>
+</svg>

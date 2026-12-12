@@ -1,0 +1,11 @@
+.DS_Store
+.idea/
+.vscode/
+*.iml
+*.log
+.env*
+node_modules/
+dist/
+target/
+*.jar
+*.pem

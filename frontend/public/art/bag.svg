@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <defs>
+    <radialGradient id="leather" cx=".33" cy=".28" r=".82">
+      <stop stop-color="#ffcf59"/><stop offset=".64" stop-color="#ec8a23"/><stop offset="1" stop-color="#a34918"/>
+    </radialGradient>
+    <radialGradient id="flap" cx=".31" cy=".15" r=".88">
+      <stop stop-color="#ffeb8d"/><stop offset=".4" stop-color="#ffcb46"/><stop offset=".83" stop-color="#ffa52b"/><stop offset="1" stop-color="#f88616"/>
+    </radialGradient>
+    <linearGradient id="strap" x2="1" y2=".3">
+      <stop stop-color="#85351e"/><stop offset=".3" stop-color="#e18144"/><stop offset=".7" stop-color="#b65a27"/><stop offset="1" stop-color="#7c341a"/>
+    </linearGradient>
+    <linearGradient id="pin" x2=".36" y2="1">
+      <stop stop-color="#b2fa8b"/><stop offset=".3" stop-color="#48da95"/><stop offset="1" stop-color="#03906e"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".6" y2="1">
+      <stop stop-color="#fffacd"/><stop offset=".4" stop-color="#ffdc46"/><stop offset="1" stop-color="#ea9624"/>
+    </linearGradient>
+  </defs>
+  <g transform="rotate(5 48 50)">
+    <path d="M36 19q0-12 12-12t12 12" fill="none" stroke="url(#strap)" stroke-width="8"/>
+    <path d="M38 12q4-8 14-7" stroke="#ffa760" fill="none" stroke-width="2.4" stroke-linecap="round"/>
+    <rect x="6" y="52" width="84" height="30" rx="10" fill="url(#strap)"/>
+    <rect x="5" y="51" width="86" height="11" rx="5.5" fill="url(#leather)"/>
+    <path d="M17 34q0-19 31-19t31 19l4 38q2 18-18 18H31Q11 90 13 72Z" fill="url(#leather)"/>
+    <rect x="22" y="56" width="52" height="31" rx="11" fill="#aa5117"/>
+    <rect x="22" y="54" width="52" height="30" rx="11" fill="url(#flap)"/>
+    <path d="M25 67q0-9 9-9h23" stroke="#ffef9a" stroke-width="2" stroke-linecap="round" fill="none"/>
+    <rect x="29" y="64" width="38" height="5" rx="2.5" fill="#c16c22"/>
+    <rect x="58" y="65" width="6" height="11" rx="2.5" fill="url(#strap)"/>
+    <path d="M16 38q0-20 32-20t32 20v4q0 13-32 13T16 42Z" fill="#ad4c17"/>
+    <path d="M16 33q0-19 32-19t32 19v5q0 13-32 13T16 38Z" fill="url(#flap)"/>
+    <path d="M21 31q2-13 23-13" fill="none" stroke="#fff9b5" stroke-width="3.8" stroke-linecap="round"/>
+    <rect x="42" y="34" width="12" height="26" rx="5" fill="url(#strap)"/>
+    <rect x="38" y="42" width="20" height="14" rx="4" fill="#ac561e"/>
+    <rect x="38" y="40" width="20" height="14" rx="4" fill="url(#gold)"/>
+    <rect x="42" y="44" width="12" height="6" rx="2" fill="#983e1e"/>
+    <path d="M48 44v4" stroke="#ffca37" stroke-width="3" stroke-linecap="round"/>
+    <g transform="translate(60 25) rotate(-10)">
+      <path d="M1 15Q-3 2 14 1q4 15-13 14" fill="#ad5b16"/>
+      <path d="M1 13Q-3 0 14-1q4 15-13 14" fill="url(#pin)" stroke="#fff6bc" stroke-width="1.6"/>
+      <path d="m0 14 8-8" stroke="#fff6bc" stroke-width="1.8" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>
