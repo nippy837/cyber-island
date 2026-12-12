@@ -102,7 +102,7 @@ const wish = computed(
         <span>正在发生 · {{ wonders[life.wonder]?.[0] }}</span>
       </div>
       <div v-else class="life-row">{{ snow ? '雪积得正好' : '天文台的星光好亮' }}</div>
-      <button v-if="snow" class="pill" :disabled="busy" @click="act('SNOWMAN', '', '', '雪人堆好了')">
+      <button v-if="snow" class="pill" :disabled="busy" @click="act('SNOWMAN', '', '雪人堆好了')">
         <Snowflake :size="17" />
         堆雪人
       </button>
@@ -110,7 +110,7 @@ const wish = computed(
         v-if="wish"
         class="pill"
         :disabled="busy || life.wishDate === island.today"
-        @click="act('WISH', '', '', '星星收下你的心愿了')"
+        @click="act('WISH', '', '星星收下你的心愿了')"
       >
         <Star :size="17" />
         {{ life.wishDate === island.today ? '今天已许愿' : '许愿' }}
@@ -129,7 +129,7 @@ const wish = computed(
         v-if="!found(seasonal)"
         class="pill"
         :disabled="busy"
-        @click="act('COLLECT', seasonal, '', keepsakes[seasonal][0] + '已收入四季图鉴')"
+        @click="act('COLLECT', seasonal, keepsakes[seasonal][0] + '已收入四季图鉴')"
       >
         收藏
       </button>
@@ -143,7 +143,7 @@ const wish = computed(
           :key="id"
           class="life-cell"
           :disabled="busy"
-          @click="act('COLLECT', id, '', wildlife[id][0] + (tide.includes(id) ? '已拾取' : '已记入图鉴'))"
+          @click="act('COLLECT', id, wildlife[id][0] + (tide.includes(id) ? '已拾取' : '已记入图鉴'))"
         >
           <component :is="icons[id] || Leaf" :size="17" />
           {{ tide.includes(id) ? '拾取' : '观察' }}{{ wildlife[id][0] }}

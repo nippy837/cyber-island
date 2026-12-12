@@ -1,4 +1,4 @@
-// 面板和 3D 同步使用一个成长阶段，短期目标也会在结束前开花。
+// 纪念树的面板与 3D 场景共用生长阶段。
 export function treeStage(days, target) {
   if (days >= target) return 'grown'
   if (days >= Math.min(30, Math.ceil(target * 0.3))) return 'bloom'

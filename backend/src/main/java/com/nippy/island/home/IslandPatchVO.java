@@ -3,7 +3,6 @@ package com.nippy.island.home;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.home.model.Plot;
-import com.nippy.island.todo.TodoVO;
 import lombok.Getter;
 
 import java.util.List;
@@ -65,16 +64,7 @@ public class IslandPatchVO {
     // 展示的装饰
     private List<String> placed;
 
-    // 最新待办清单
-    private List<TodoVO> todos;
-
-    // 当天是否打过卡
-    private Boolean completedToday;
-
-    // 连续天数
-    private Integer streak;
-
-    IslandPatchVO(IslandEntity island, long timestamp, IslandChange change, List<TodoVO> tasks) {
+    IslandPatchVO(IslandEntity island, long timestamp, IslandChange change) {
         revision = island.getRevision();
         serverTime = timestamp;
         feedback = island.getFeedback();
@@ -112,15 +102,10 @@ public class IslandPatchVO {
                     plots = island.getPlots();
                     harvests = island.getHarvests();
                 }
-                case COMPLETE_TODO -> {
-                    completedToday = true;
-                    streak = island.getStreak();
-                }
                 default -> {
-                    // 其余操作不改变签到、种植和打卡摘要
+                    // 其余操作不改变签到或种植状态
                 }
             }
         }
-        todos = tasks;
     }
 }

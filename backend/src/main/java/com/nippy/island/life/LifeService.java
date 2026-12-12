@@ -4,7 +4,6 @@ import com.nippy.island.construction.ConstructionService;
 import com.nippy.island.decoration.LayoutService;
 import com.nippy.island.exploration.ExplorationService;
 import com.nippy.island.fishing.FishingService;
-import com.nippy.island.goal.GoalService;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.home.model.LifeState;
 import com.nippy.island.home.model.TravelAvatar;
@@ -45,10 +44,6 @@ public final class LifeService {
             case RELEASE -> FishingService.release(life, value, now);
             case TANK -> FishingService.display(life, value);
             case UNTANK -> FishingService.withdraw(life, value);
-
-            case ADD_GOAL -> GoalService.addGoal(life, value, input.extra(), now);
-            case CHECK_GOAL -> GoalService.checkGoal(island, value, today, now);
-            case REMOVE_GOAL -> GoalService.removeGoal(life, value);
 
             case UPGRADE -> ConstructionService.upgrade(island, now);
             case HOUSE -> ConstructionService.chooseHouse(life, value);

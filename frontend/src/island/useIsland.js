@@ -40,8 +40,8 @@ export function useIsland() {
     return send(method, { ...credentials, revision: island.value.revision })
   }
 
-  function life(type, value = '', extra = '') {
-    const details = type === 'AVATAR' ? { avatar: value } : { value, extra }
+  function life(type, value = '') {
+    const details = type === 'AVATAR' ? { avatar: value } : { value }
     return send('life', { type, ...details, revision: island.value.revision })
   }
 
@@ -93,7 +93,7 @@ export function useIsland() {
       context = nextContext
       username.value = response.headers.get('X-Island-Account')
       musicSession.value = username.value ? context : null
-      // 跨零点的回包可能先于计时器到达，重新读取签到和每日待办状态。
+      // 跨零点的回包可能先于计时器到达，重新读取签到和当天的小岛状态。
       if (partial && new Date(data.serverTime + 28800000).toISOString().slice(0, 10) !== next.today) {
         pendingRefresh = true
       }

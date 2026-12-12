@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS cyber_island_album (
     taken_on DATE NOT NULL COMMENT '北京时间拍摄日',
     slot TINYINT UNSIGNED NOT NULL COMMENT '0 为每日记录，1 至 12 为手动，20 起为纪念',
     taken_at BIGINT UNSIGNED NOT NULL COMMENT '拍摄时间戳，毫秒',
-    scene JSON NOT NULL COMMENT '只读的单帧画面，不含历史、余额和任务正文',
+    scene JSON NOT NULL COMMENT '只读的单帧画面，不含历史、余额和私人正文',
     PRIMARY KEY (id),
     UNIQUE KEY uk_day_slot (island_id, taken_on, slot),
     KEY idx_album_time (island_id, taken_at, id)

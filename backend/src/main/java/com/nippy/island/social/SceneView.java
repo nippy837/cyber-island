@@ -20,9 +20,12 @@ public final class SceneView {
         long timestamp = now.toInstant().toEpochMilli();
         SeaWeather.Period period = SeaWeather.at(timestamp);
         LifeState life = target.getLife();
+        // 拍下长成的瞬间。好友到访时只推算画面，不替岛主结算离线进度
+        int treeTarget = life.isTreeMatured() || life.getArchivedGoals() == 0 ? IslandNature.TREE_DAYS : 0;
+        int treeDays = (int) Math.min(day, treeTarget);
         LifeState.Scene scene = new LifeState.Scene(life.getCatName(), life.getPersonality(), life.getBond(),
                 life.getHouse(), life.getAreas(), life.getTank(), IslandNature.visible(target, period, timestamp),
-                period.wonder(timestamp), life.getTreeDays(), life.getTreeTarget(),
+                period.wonder(timestamp), treeDays, treeTarget,
                 LayoutService.visibleLayout(life, target.getPlaced()), life.getHidden(), life.getTrophies());
 
         return new VisitVO.Destination(username, target.getName(), day, target.getPlots(), target.getPlaced(),

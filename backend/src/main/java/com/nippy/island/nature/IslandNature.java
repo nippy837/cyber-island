@@ -20,6 +20,9 @@ import static java.util.Map.entry;
 // 用最近检查点推演天气、潮汐和动物。每次只在玩家上线或操作时结算。
 public final class IslandNature {
 
+    // 纪念树从登岛第一个自然日开始生长
+    public static final int TREE_DAYS = 7;
+
     private static final long MINUTE = 60_000L;
     private static final long HOUR = 60 * MINUTE;
     private static final long DAY = 24 * HOUR;
@@ -94,6 +97,7 @@ public final class IslandNature {
         LocalDate today = Instant.ofEpochMilli(now).atZone(ISLAND_ZONE).toLocalDate();
         long age = island.getCreatedOn() == null ? 0 : ChronoUnit.DAYS.between(island.getCreatedOn(), today);
         boolean arrived = settleResidents(life, now, age, first ? 0 : gap);
+        boolean grew = growTree(life, age, now);
 
         //2、新潮汐只结算一次，未拾取的物品保留。天气切换能留下新的痕迹
         if (!first && due) {
@@ -118,7 +122,7 @@ public final class IslandNature {
 
         //3、平时只在场景变化或检查点到期时落库，多个页面不会重复获得奖励
         List<String> visible = visible(island, period, now);
-        boolean changed = arrived || first || gap >= 5 * MINUTE || due || newWeather
+        boolean changed = grew || arrived || first || gap >= 5 * MINUTE || due || newWeather
                 || !wonder.equals(life.getWonder()) || !visible.equals(life.getEnvironment());
 
         if (due) {
@@ -133,6 +137,31 @@ public final class IslandNature {
         }
 
         return changed;
+    }
+
+    // 按北京时间岛龄推算生长，不依赖登录次数，跨过多天也只归档一次
+    private static boolean growTree(LifeState life, long age, long now) {
+        life.setTreeMatured(false);
+        if (life.getArchivedGoals() > 0) {
+            return false;
+        }
+
+        int days = Math.clamp(age + 1, 1, TREE_DAYS);
+        if (days < TREE_DAYS) {
+            boolean changed = life.getTreeDays() != days || life.getTreeTarget() != TREE_DAYS;
+            life.setTreeDays(days);
+            life.setTreeTarget(TREE_DAYS);
+
+            return changed;
+        }
+
+        life.setTreeMatured(true);
+        life.setArchivedGoals(1);
+        life.setTreeDays(0);
+        life.setTreeTarget(0);
+        life.addMemory(now, "初遇纪念树长成了，去「生活 → 纪念树」给它选个家吧。");
+
+        return true;
     }
 
     // 未到场的历史天气只取最近一天，离开数年也无需逐分钟重演

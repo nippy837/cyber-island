@@ -35,7 +35,7 @@ async function handleFish(type, id) {
     SELL: '卖出一条' + fishNames[id],
     RELEASE: '小鱼游回大海了',
   }
-  if (await props.act(type, id, '', messages[type])) release.value = ''
+  if (await props.act(type, id, messages[type])) release.value = ''
 }
 </script>
 
@@ -71,7 +71,7 @@ async function handleFish(type, id) {
           </small>
         </span>
       </div>
-      <button v-if="island.level < rules.fishingLevel" class="primary" @click="emit('open', 'todo')">完成待办攒经验</button>
+      <button v-if="island.level < rules.fishingLevel" class="primary" @click="emit('open', 'grow')">去种花摘果攒经验</button>
       <button v-else-if="life.biteAt" class="primary" :disabled="busy || wait" @click="reel">
         <Fish :size="20" />
         {{ wait ? '等待咬钩…' : '收竿' }}

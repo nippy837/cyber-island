@@ -38,14 +38,12 @@ public class AlbumService {
         FRIEND(20, "好友初访"),
         // 初次升级住宅
         HOUSE(21, "小屋焕新"),
-        // 第一棵短期目标树长成
-        TREE(22, "小树长成"),
-        // 完成首个至少 30 天的目标
-        MONTH(23, "坚持满月");
+        // 初遇纪念树长成
+        TREE(22, "小树长成");
 
         // 纪念编号，与每日照片和手动留念分开
         private final int slot;
-        // 不含好友昵称或目标正文的说明
+        // 不含好友昵称或私人内容的说明
         private final String label;
 
         Moment(int slot, String label) {

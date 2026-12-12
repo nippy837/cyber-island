@@ -11,14 +11,14 @@ const planted = (tree) => !!props.life.layout[code(tree)]
 
 <template>
   <h3>
-    纪念树 <small>{{ life.archivedGoals }} 棵</small>
+    已长成 <small>{{ life.archivedGoals }} 棵</small>
   </h3>
   <small>点岛上的树可以读到这段回忆。来访的朋友只能看见树。</small>
   <div class="life-list archive">
     <div v-for="tree in entries" :key="tree.id" class="life-row">
       <span>
         <strong>{{ tree.title }}</strong>
-        <small>坚持 {{ tree.days }} 天 · {{ planted(tree) ? '已在岛上' : '已珍藏' }}</small>
+        <small>生长 {{ tree.days }} 天 · {{ planted(tree) ? '已在岛上' : '已珍藏' }}</small>
         <small v-if="tree.plantedOn">种于 {{ tree.plantedOn }}</small>
         <small>长成 {{ tree.completedOn }}</small>
       </span>
@@ -29,7 +29,7 @@ const planted = (tree) => !!props.life.layout[code(tree)]
         v-if="planted(tree)"
         class="pill"
         :disabled="busy"
-        @click="act('STOW', code(tree), '', '已收回纪念册')"
+        @click="act('STOW', code(tree), '已收回纪念册')"
       >
         收起
       </button>
@@ -37,7 +37,7 @@ const planted = (tree) => !!props.life.layout[code(tree)]
         v-else
         class="pill"
         :disabled="busy"
-        @click="act('RESTORE', code(tree), '', '纪念树已摆到岛上')"
+        @click="act('RESTORE', code(tree), '纪念树已摆到岛上')"
       >
         摆放
       </button>

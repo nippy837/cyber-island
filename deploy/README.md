@@ -3,7 +3,7 @@
 ## 已部署实例
 
 - 应用目录为 `/opt/cyber-island`。Docker Compose 使用 Java 21，内存上限 320 MiB，仅发布到 `127.0.0.1:18083`。
-- 数据库在已有 Docker 网络 `lincong-mysql` 上，MySQL 容器名为 `mysql8`。只授权下表列出的业务权限。
+- 数据库在已有 Docker 网络 `lincong-mysql` 上，MySQL 容器名为 `mysql8`。新库只授权下表列出的业务权限。
 - `cyber-island-web.service` 独立运行 Caddy，使用 `/etc/cyber-island/host` 的 `ISLAND_HOST` 和同目录下的 Caddyfile。公网 80 用于证书验证和 HTTPS 跳转，443 提供网页与 API。证书状态留在 `/var/lib/cyber-island-web`，由 Caddy 自动续期。
 - 原有 `caddy.service` 在首次部署前已失败。独立实例与它使用相同的 80、443 端口。后续如要启用原服务，先统一反代配置，不能让两套服务同时绑定这些端口。
 - 不要提交 `.env`、私钥、存档标识和数据库密码。应用容器不使用 MySQL 管理员账号。
@@ -13,22 +13,24 @@
 | 应用表 | 所需权限 |
 | --- | --- |
 | cyber_island、cyber_island_inventory、cyber_island_layout、cyber_island_wallet | SELECT、INSERT、UPDATE |
-| cyber_island_account、cyber_island_diary、cyber_island_todo_record、cyber_island_wallet_log | SELECT、INSERT |
-| cyber_island_friend、cyber_island_todo | SELECT、INSERT、UPDATE、DELETE |
+| cyber_island_account、cyber_island_diary、cyber_island_wallet_log | SELECT、INSERT |
+| cyber_island_friend | SELECT、INSERT、UPDATE、DELETE |
 | cyber_island_visit、cyber_island_album、cyber_island_goal_archive | SELECT、INSERT |
 | cyber_island_log | INSERT |
 
-**本次日志升级**　对已有小岛库执行一次 [log.sql](../backend/log.sql)，仅给应用账号增加 `cyber_island_log` 的 INSERT 权限。新库的 [schema.sql](../backend/schema.sql) 已包含此表。上线后按下方「排查请求」核对真实入库。回退 Jar 时保留日志表。
+**已部署实例本次升级无需改库。** 保留原有的 `cyber_island_todo`、`cyber_island_todo_record` 两张表、主表的 `last_task_on`、`streak` 两个字段和原有授权，以便回滚旧包。新版不再读写这些数据。新库只需上表列出的 12 张表。
 
-已有九张业务表及账号、好友表的实例，发布前依次执行 [goal_archive.sql](../backend/goal_archive.sql) 和 [album.sql](../backend/album.sql)。给应用账号增加这两张表的 SELECT 和 INSERT，以及到访表的 SELECT。新版本启动时会查询这三张表。无需搬迁原有存档，回退应用时保留新增表和权限。
+尚未启用排障日志的实例，执行一次 [log.sql](../backend/log.sql)，仅给应用账号增加 `cyber_island_log` 的 INSERT 权限。新库的 [schema.sql](../backend/schema.sql) 已包含此表。上线后按下方「排查请求」核对真实入库。回退 Jar 时保留日志表。
 
-从原有单表 JSON 存档版本升级需要迁移数据。新建库直接走「首次安装」。迁移前先在独立空库演练，正式切换前暂停旧应用的写入。
+较早版本如缺少纪念树或相册表，发布前按需执行 [goal_archive.sql](../backend/goal_archive.sql) 和 [album.sql](../backend/album.sql)。给应用账号增加这两张表的 SELECT 和 INSERT，以及到访表的 SELECT。新版本启动时会查询这三张表。无需搬迁原有存档，回退应用时保留新增表和权限。
+
+以下步骤仅用于从单表 JSON 存档升级。已分表的实例请跳过，新库直接走「首次安装」。迁移前先在独立空库演练，正式切换前暂停旧应用的写入。
 
 1. 备份旧 Jar 和数据库。保持原账号表与好友表不变。预先建立独立空候选库，迁移进程需对原存档有读取权限，对候选库有建表和读写权限。应用本身无需管理权限。
-2. 从仓库根目录加载 [migrate_storage.py](migrate_storage.py)，传入已经选中候选库的 PyMySQL 连接和源库名，调用 `migrate(connection, source)`。源库必须已包含旧版 life、todos、history、collection 等字段。此脚本面向个人小岛小规模迁移，执行中对每条记录回读核验。连接由运行环境在进程内建立，不要保存明文口令。
-3. 检查返回的十二张表行数，包括可能为零的流水和互动表。旧日记按原有文本模板推断分类，正文和发生时间不变。旧余额作为期初余额。迁移只创建候选表，不会切换应用。
-4. 在写入暂停期间用一条 MySQL `RENAME TABLE` 把旧 cyber_island 改为备份表，同时将候选库全部十二张业务表移入正式库。核对表权限，启动新包，验证余额、日记、任务、布局及 HTTPS。确认后再清理本次演练用的临时库和授权。
-5. 若开放流量前验证失败，停应用，反向移动十二张表并恢复旧表名，再切回同版备份 Jar。已产生新写入时需先保留并核对增量，避免直接覆盖进度。
+2. 从仓库根目录加载 [migrate_storage.py](migrate_storage.py)，传入已经选中候选库的 PyMySQL 连接和源库名，调用 `migrate(connection, source)`。源库必须已包含旧版 life、collection 等字段。旧版待办和完成记录保留在源表备份中，不写入候选库。此脚本面向个人小岛小规模迁移，执行中对每条记录回读核验。连接由运行环境在进程内建立，不要保存明文口令。
+3. 检查返回的十张表行数，包括可能为零的流水和互动表。旧日记按原有文本模板推断分类，正文和发生时间不变。旧余额作为期初余额。迁移只创建候选表，不会切换应用。
+4. 在写入暂停期间用一条 MySQL `RENAME TABLE` 把旧 cyber_island 改为备份表，同时将候选库全部十张业务表移入正式库。核对表权限，启动新包，验证余额、日记、纪念树、布局及 HTTPS。确认后再清理本次演练用的临时库和授权。
+5. 若开放流量前验证失败，停应用，反向移动十张表并恢复旧表名，再切回同版备份 Jar。已产生新写入时需先保留并核对增量，避免直接覆盖进度。
 
 ## 启用私有背景音乐
 
@@ -50,7 +52,7 @@ ssh ubuntu@your-server 'sha256sum /opt/cyber-island/cyber-island.jar'
 EXPECTED_CURRENT_SHA256='已核对的64位校验值' ./deploy/publish.sh ubuntu@your-server
 ```
 
-脚本需要服务器安装 rsync、flock、curl 和 Python 3。脚本加锁后校验新包、现网包和备份，替换 Jar 并重建应用。首页或小岛接口检查失败会自动尝试恢复旧包并重新检查。服务器应用目录内的 `releases.log` 记录提交、状态和校验值。出现 `recovery_failed` 时需立即检查应用日志与数据库权限。脚本不会修改数据库结构、Caddy 或 Compose 配置。仅在表结构一致时可直接回滚 Jar。跨本次数据迁移的回滚按上方步骤处理。
+脚本需要服务器安装 rsync、flock、curl 和 Python 3。脚本加锁后校验新包、现网包和备份，替换 Jar 并重建应用。首页或小岛接口检查失败会自动尝试恢复旧包并重新检查。服务器应用目录内的 `releases.log` 记录提交、状态和校验值。出现 `recovery_failed` 时需立即检查应用日志与数据库权限。脚本不会修改数据库结构、Caddy 或 Compose 配置。仅在表结构一致时可直接回滚 Jar。跨单表存档迁移的回滚按上方步骤处理。
 
 ## 首次安装到同类主机
 
@@ -94,7 +96,7 @@ ORDER BY logged_at DESC, id DESC
 LIMIT 50;
 ```
 
-- `REQUEST` 每个接口请求一条，`APP` 包含应用与框架日志，同一请求可关联多条事件。`HISTORY` 为本次升级时能从旧容器找回的历史事件，旧版本没有请求号。静态资源正常访问、浏览器控制台和反向代理日志不在接口日志范围内。
+- `REQUEST` 每个接口请求一条，`APP` 包含应用与框架日志，同一请求可关联多条事件。`HISTORY` 为启用日志表时从旧容器找回的历史事件，旧版本没有请求号。静态资源正常访问、浏览器控制台和反向代理日志不在接口日志范围内。
 - `account_key` 为已认证岛屿内部随机编号的 SHA-256 前 24 位十六进制字符。未认证请求和登录失败不记录账号。只保留路由模板、枚举、状态和异常位置等诊断信息，动态内容经过筛选，不存请求正文、密码、会话或异常消息原文。
 - 业务事务失败后仍可查看请求结果。写入器只占一个后台线程，短暂失败会保留原编号并退避重试。每批最多 64 条，队列最多 4096 条。长时间不可写导致队列满时，溢出事件仅留在控制台。进程异常退出、连接池不可用或启动未完成时可能缺少日志。检查 Docker 输出中的「日志入库失败」或「缓冲已满」。
 - 接口日志不采样，也没有自动删除。前台同岛同步每 4 秒一次，持续在线 1 小时约 900 条同步记录。定期查看表占用，按需要导出归档。
@@ -111,9 +113,9 @@ systemctl status cyber-island-web --no-pager
 curl -fsS http://127.0.0.1:18083/ -o /dev/null
 ```
 
-发布后检查 HTTPS 和证书，再用测试账号验证。
+发布后检查 HTTPS 和证书。以下账号和存档操作在隔离实例中验证。
 
 1. 未登录时仅显示游客预览。登录旧账号，确认余额不变、底栏「好友」能打开并显示当前账号昵称。
-2. 注册全新小岛，签到、摘一颗苹果、完成一项默认奖励的待办，应有 47 金币、26 经验。拾取海鸥礼物后应有 29 经验。刷新确认背包与待办记录保留。
+2. 注册新岛，签到后并发采摘同一颗苹果。采摘只结算一次，应有 32 金币、11 经验。拾取海鸥礼物后应有 14 经验。刷新确认余额、经验和背包内容，检查「生活 → 纪念树」中的树龄。
 3. 用两个测试账号按昵称互加，检查未同意时不能登岛。用已达 3 级且摆好帆船的账号从好友列表拜访，确认不能采摘，能返航。移除好友后，两边的列表均应更新，再次出航应被拒绝。
 4. 4 级时检查小人锁定，5 级保存搭配，核对同岛头像和穿戴。上传大于 8 KB 的音频，调整音量，换号后应无法读取原账号的文件，切回原账号可以恢复并删除。

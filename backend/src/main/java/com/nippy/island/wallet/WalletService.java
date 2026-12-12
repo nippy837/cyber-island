@@ -67,7 +67,7 @@ public class WalletService {
         wallet.setDiamonds(diamonds);
         require(walletMapper.updateById(wallet) == 1, "余额更新失败");
 
-        //2、保留变动和结算后的余额，流水不包含任务和来信正文
+        //2、保留变动和结算后的余额，流水不包含私人内容
         WalletLogEntity row = new WalletLogEntity();
         row.setIslandId(island.getIslandId());
         row.setOccurredAt(timestamp);

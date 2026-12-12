@@ -1,4 +1,4 @@
-// 重复碰同一个物件时轮换对白。只显示待办数量，不在岛上展示私人内容。
+// 重复碰同一个物件时轮换对白。
 const lines = {
   letter0: ['瓶中信「今天的海风刚好，替我去码头坐一会儿吧。」'],
   letter1: ['瓶中信「捡到一根鱼竿的话，请替我谢谢那只海鸥。」'],
@@ -10,6 +10,8 @@ const lines = {
   firefly: ['嘘，我在给草丛里的小路点灯。', '一闪一闪，认得我吗？'],
   cat: ['喵～ 今天也要记得来看看我。', '我一直在看那颗苹果，它快熟啦。', '嘘，海鸥在偷看我的午饭。'],
   house: ['门口那串小脚印，是谁踩的呀？', '窗台上晒着刚摘的花。'],
+  goalTree: ['我和这座小岛同一天出生，海风每天都会来给我量身高。'],
+  trophy: ['这是岛主珍藏的纪念物。'],
   lighthouse: ['我在这里，出海就不会迷路。', '船长说，今晚会有星星。'],
   soil: ['草坪下面，树根在悄悄喝水。'],
   flag: ['往这边看，今天吹的是海风！'],
@@ -52,10 +54,6 @@ export function lineFor(part, state, now, dark, climate) {
     if (part === 'lighthouse') return '雨再大一点也别怕，我的灯一直在。'
   }
   if (part === 'bush' && climate.season === 'autumn') return '落叶里好像藏着一只小刺猬。'
-  if (part === 'mailbox') {
-    const count = state?.todos.filter((todo) => !todo.done).length
-    return count ? '岛主，还有 ' + count + ' 件待办等着你。' : '给明天的自己留件小事吧，点底栏「待办」。'
-  }
   if (part === 'tree0' || part === 'tree1') {
     const start = part === 'tree0' ? 0 : 6
     const times = state?.appleReadyAt.slice(start, start + 6).filter((_, i) => {

@@ -7,7 +7,6 @@ import com.nippy.island.exploration.ExplorationService;
 import com.nippy.island.farming.FarmingService;
 import com.nippy.island.goal.GoalArchiveService;
 import com.nippy.island.home.model.IslandEntity;
-import com.nippy.island.home.model.LifeState;
 import com.nippy.island.inventory.InventoryEntity;
 import com.nippy.island.inventory.InventoryService;
 import com.nippy.island.life.LifeDTO;
@@ -16,8 +15,6 @@ import com.nippy.island.nature.GullService;
 import com.nippy.island.nature.IslandNature;
 import com.nippy.island.nature.SeaWeather;
 import com.nippy.island.social.VisitMapper;
-import com.nippy.island.todo.TodoService;
-import com.nippy.island.todo.TodoVO;
 import com.nippy.island.wallet.WalletEntity;
 import com.nippy.island.wallet.WalletService;
 import lombok.RequiredArgsConstructor;
@@ -50,7 +47,6 @@ public class IslandService {
     private final IslandStore store;
     private final WalletService walletService;
     private final InventoryService inventoryService;
-    private final TodoService todoService;
     private final GoalArchiveService goalArchiveService;
     private final VisitMapper visitMapper;
 
@@ -65,11 +61,11 @@ public class IslandService {
             preview.setRevision(guest == null ? 0 : guest.getRevision());
         }
 
-        return view(preview, now, List.of());
+        return view(preview, now);
     }
 
     public IslandVO getIsland(String islandId) {
-        //1、同一个事务快照内读取主岛、余额、布置和待办，避免拼接不同版本
+        //1、同一个事务快照内读取主岛、余额和布置，避免拼接不同版本
         IslandVO result = transactions.execute(status -> {
             ZonedDateTime now = ZonedDateTime.now(ZONE);
             IslandEntity island = store.load(islandId);
@@ -77,7 +73,10 @@ public class IslandService {
                 return null;
             }
 
-            return full(island, now);
+            IslandVO resultView = full(island, now);
+            archiveTree(island, now);
+
+            return resultView;
         });
 
         //2、离线变化已由并发请求结算时，在新事务中重读，不重复发奖或写日记
@@ -95,18 +94,18 @@ public class IslandService {
         inventoryService.load(island);
         inventoryService.loadLayout(island, false);
 
-        return view(island, now, todoService.list(island.getIslandId(), now.toLocalDate()));
+        return view(island, now);
     }
 
-    private IslandVO view(IslandEntity island, ZonedDateTime now, List<TodoVO> tasks) {
+    private IslandVO view(IslandEntity island, ZonedDateTime now) {
         LocalDate today = now.toLocalDate();
         long day = ChronoUnit.DAYS.between(island.getCreatedOn(), today) + 1;
 
         return new IslandVO(island.getName(), island.getCoins(), island.getXp(), island.level(),
                 island.getGullItem(), island.getGullReadyAt(), island.getCollection(), IslandVO.Life.of(island.getLife()),
                 day, island.getRevision(), today.equals(island.getClaimedOn()), island.getHarvests(), island.getPlots(),
-                island.getOwned(), island.getPlaced(), island.getAppleReadyAt(), tasks, today.equals(island.getLastTaskOn()),
-                today.toString(), TodoService.streak(island, today), FarmingService.SEEDS, ExplorationService.ROUTES,
+                island.getOwned(), island.getPlaced(), island.getAppleReadyAt(), today.toString(),
+                FarmingService.SEEDS, ExplorationService.ROUTES,
                 IslandRules.CURRENT,
                 island.getIslandId() == null ? List.of() : visitMapper.recent(island.getIslandId(), today),
                 now.toInstant().toEpochMilli());
@@ -125,26 +124,20 @@ public class IslandService {
     }
 
     private IslandPatchVO change(String islandId, Long revision, IslandActionDTO action, LifeDTO life) {
-        //1、先验证操作版本，按玩法读取相关数据，普通摘果不查待办、布置或日记
+        //1、先验证操作版本，按玩法读取相关数据，普通摘果不查布置或日记
         ZonedDateTime now = ZonedDateTime.now(ZONE);
         long timestamp = now.toInstant().toEpochMilli();
         IslandEntity island = store.load(islandId, revision);
         boolean advanced = IslandNature.advance(island, timestamp);
         IslandActionDTO.Type type = action == null ? null : action.type();
-        // 关联树的周奖励会连同收藏整组返回，避免默认的空背包覆盖已有礼物。
-        boolean linked = type == IslandActionDTO.Type.COMPLETE_TODO && island.getLife().getGoals().stream()
-                .anyMatch(goal -> goal.taskKey() != null && goal.taskKey().equals(action.value()));
-        boolean stock = life != null || linked || type == IslandActionDTO.Type.PICK_GULL
+        boolean stock = life != null || island.getLife().isTreeMatured() || type == IslandActionDTO.Type.PICK_GULL
                 || type == IslandActionDTO.Type.BUY || type == IslandActionDTO.Type.TOGGLE;
         boolean layout = life == null ? type == IslandActionDTO.Type.BUY || type == IslandActionDTO.Type.TOGGLE
                 : switch (life.type()) {
                     case LAYOUT, STOW, RESTORE, RESET_ITEM, RESET_LAYOUT, UNDO_LAYOUT -> true;
                     default -> false;
                 };
-        boolean includeLife = advanced || stock || type == IslandActionDTO.Type.HARVEST
-                || type == IslandActionDTO.Type.COMPLETE_TODO || type == IslandActionDTO.Type.DELETE_TODO
-                || type == IslandActionDTO.Type.LINK_GOAL
-                || (type == IslandActionDTO.Type.ADD_TODO && action.goalDays() != null);
+        boolean includeLife = advanced || stock || type == IslandActionDTO.Type.HARVEST;
         WalletEntity wallet = walletService.load(island);
         Map<String, InventoryEntity> items = stock ? inventoryService.load(island) : Map.of();
         if (includeLife) {
@@ -170,12 +163,9 @@ public class IslandService {
 
         //3、版本、奖励、流水和日记保持同一事务
         island.getLife().setLastSeen(timestamp);
-        LifeState.Goal completed = island.getLife().getCompletedGoal();
         store.save(island);
-        if (completed != null) {
-            albumService.milestone(island, now, completed.days() >= 30
-                    ? AlbumService.Moment.MONTH : AlbumService.Moment.TREE);
-        } else if (life != null && life.type() == LifeDTO.Type.UPGRADE) {
+        archiveTree(island, now);
+        if (life != null && life.type() == LifeDTO.Type.UPGRADE) {
             albumService.milestone(island, now, AlbumService.Moment.HOUSE);
         }
         walletService.settle(island, wallet, reason(type, life), timestamp);
@@ -186,11 +176,16 @@ public class IslandService {
             inventoryService.saveLayout(island);
         }
 
-        //4、只返回本次变化，空清单也必须通知前端
-        boolean tasks = type == IslandActionDTO.Type.ADD_TODO || type == IslandActionDTO.Type.DELETE_TODO
-                || type == IslandActionDTO.Type.COMPLETE_TODO;
+        //4、只返回本次变化
+        return new IslandPatchVO(island, timestamp, change);
+    }
 
-        return new IslandPatchVO(island, timestamp, change, tasks ? todoService.list(islandId, now.toLocalDate()) : null);
+    // 乐观锁更新成功后才归档，照片、纪念树与本次存档一起提交
+    private void archiveTree(IslandEntity island, ZonedDateTime now) {
+        if (island.getLife().isTreeMatured()) {
+            goalArchiveService.append(island.getIslandId(), island.getCreatedOn());
+            albumService.milestone(island, now, AlbumService.Moment.TREE);
+        }
     }
 
     private void act(IslandEntity island, IslandActionDTO action, ZonedDateTime now) {
@@ -212,10 +207,6 @@ public class IslandService {
             case PICK_APPLE -> FarmingService.pickApple(island, value, now);
             case BUY -> ShopService.buy(island, value);
             case TOGGLE -> ShopService.toggle(island, value);
-            case ADD_TODO -> todoService.add(island, value, action, now);
-            case LINK_GOAL -> todoService.linkGoal(island, value, action.goalDays(), now);
-            case COMPLETE_TODO -> todoService.complete(island, value, now);
-            case DELETE_TODO -> todoService.remove(island, value);
             case PICK_GULL -> GullService.pickGull(island, now);
         }
     }
@@ -226,7 +217,6 @@ public class IslandService {
                 case COLLECT -> "沙滩拾取";
                 case WISH -> "星光许愿";
                 case SELL -> "出售渔获";
-                case CHECK_GOAL -> "目标打卡";
                 case UPGRADE -> "升级房屋";
                 case BUILD -> "建设小岛";
                 case EXPLORE -> "远航探险";
@@ -237,7 +227,6 @@ public class IslandService {
 
         return switch (action) {
             case BUY -> "商店购买";
-            case COMPLETE_TODO -> "完成待办";
             case CHECK_IN -> "每日签到";
             case PICK_GULL -> "海鸥礼物";
             case PICK_APPLE -> "采摘苹果";

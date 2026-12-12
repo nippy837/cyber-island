@@ -81,7 +81,7 @@ function cost(item) {
             v-if="nextHouse"
             class="primary"
             :disabled="busy || nextHouse.level > island.level || !canAfford(nextHouse)"
-            @click="act('UPGRADE', '', '', '小屋升级了')"
+            @click="act('UPGRADE', '', '小屋升级了')"
           >
             {{
               nextHouse.level > island.level
@@ -92,7 +92,7 @@ function cost(item) {
             }}
           </button>
         </div>
-        <small class="life-note">完成工作类待办、捡漂流木或出海都能获得木材。升级后可以免费换回喜欢的外观。</small>
+        <small class="life-note">去海边捡漂流木，或出海探险带回木材。升级后可以免费换回喜欢的外观。</small>
         <h3>房屋外观</h3>
         <div class="life-list">
           <div v-for="(item, i) in homes" :key="item.name" class="life-row">
@@ -109,7 +109,7 @@ function cost(item) {
               v-else
               class="pill"
               :disabled="busy"
-              @click="act('HOUSE', String(i + 1), '', '已换成' + item.name)"
+              @click="act('HOUSE', String(i + 1), '已换成' + item.name)"
             >
               换上
             </button>
@@ -134,13 +134,13 @@ function cost(item) {
               v-else
               class="pill"
               :disabled="busy || !canAfford(item)"
-              @click="act('BUILD', item.id, '', item.name + '建好了')"
+              @click="act('BUILD', item.id, item.name + '建好了')"
             >
               {{ canAfford(item) ? '建造' : '材料不足' }}
             </button>
           </div>
         </div>
-        <small class="life-note">每处都可以建造一次。打卡目标树、探索新海域或向流星许愿，有机会获得钻石。</small>
+        <small class="life-note">每处都可以建造一次。拾取海鸥的礼物或探索新海域，有机会获得钻石。</small>
       </template>
     </div>
   </div>

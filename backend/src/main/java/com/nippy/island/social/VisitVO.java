@@ -30,7 +30,7 @@ public record VisitVO(
             long serverTime,
             // 对方小岛的等级
             int level,
-            // 去除日记、个人背包和目标文字的公开生活场景
+            // 去除日记与个人背包的公开生活场景
             LifeState.Scene life
     ) {
     }

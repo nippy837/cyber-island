@@ -8,12 +8,10 @@ CREATE TABLE IF NOT EXISTS cyber_island (
     xp              INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '累计经验，每 50 点升一级',
     gull_item       VARCHAR(8) CHARACTER SET ascii DEFAULT NULL COMMENT '海鸥携带的物品编号',
     gull_ready_at   BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '海鸥下次可领取的毫秒时间戳',
-    life           JSON NOT NULL DEFAULT (JSON_OBJECT()) COMMENT '伙伴、目标、建设与探索进度',
+    life           JSON NOT NULL DEFAULT (JSON_OBJECT()) COMMENT '伙伴、树木、建设与探索进度',
     created_on DATE NOT NULL COMMENT '首次操作的北京时间日期',
     claimed_on DATE DEFAULT NULL COMMENT '最近领取奖励的北京时间日期',
     revision   BIGINT UNSIGNED NOT NULL COMMENT '乐观锁版本号',
-    last_task_on DATE DEFAULT NULL COMMENT '上次打卡日期',
-    streak INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '上次打卡时连续天数',
     PRIMARY KEY (island_id),
     UNIQUE KEY uk_guest_key (guest_key)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '赛博小岛存档';
@@ -51,34 +49,6 @@ CREATE TABLE IF NOT EXISTS cyber_island_wallet_log (
     KEY idx_island_time (island_id, occurred_at, id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '资产变动记录';
 
-CREATE TABLE IF NOT EXISTS cyber_island_todo (
-    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '记录主键',
-    island_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '小岛标识',
-    task_key VARCHAR(64) NOT NULL COMMENT '对外待办编号',
-    title VARCHAR(50) NOT NULL COMMENT '待办标题',
-    reward INT UNSIGNED NOT NULL COMMENT '基础金币',
-    daily TINYINT(1) NOT NULL COMMENT '是否每天重复',
-    category VARCHAR(20) DEFAULT NULL COMMENT '活动分类',
-    completed_on DATE DEFAULT NULL COMMENT '最近完成日期',
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_island_task (island_id, task_key),
-    KEY idx_island_id (island_id, id)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '待办事项';
-
-CREATE TABLE IF NOT EXISTS cyber_island_todo_record (
-    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '记录主键',
-    island_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '小岛标识',
-    task_key VARCHAR(64) DEFAULT NULL COMMENT '待办编号',
-    completed_on DATE NOT NULL COMMENT '北京时间打卡日期',
-    title VARCHAR(50) NOT NULL COMMENT '当时的待办标题',
-    reward INT UNSIGNED NOT NULL COMMENT '实发金币',
-    bonus INT UNSIGNED NOT NULL COMMENT '连续打卡奖励',
-    streak INT UNSIGNED NOT NULL COMMENT '完成时连续天数',
-    PRIMARY KEY (id),
-    KEY idx_island_day (island_id, completed_on, id),
-    UNIQUE KEY uk_task_day (island_id, task_key, completed_on)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '打卡历史快照';
-
 CREATE TABLE IF NOT EXISTS cyber_island_inventory (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '记录主键',
     island_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '小岛标识',
@@ -111,16 +81,16 @@ CREATE TABLE IF NOT EXISTS cyber_island_visit (
 CREATE TABLE IF NOT EXISTS cyber_island_goal_archive (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '纪念树编号',
     island_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '小岛标识',
-    goal_key CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '原目标编号',
-    title VARCHAR(50) NOT NULL COMMENT '完成时的私密标题',
-    category VARCHAR(20) NOT NULL COMMENT '活动分类',
-    days INT UNSIGNED NOT NULL COMMENT '累计打卡天数',
+    goal_key CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '岛内唯一的纪念编号',
+    title VARCHAR(50) NOT NULL COMMENT '纪念树名称',
+    category VARCHAR(20) NOT NULL COMMENT '树木来源',
+    days INT UNSIGNED NOT NULL COMMENT '生长天数',
     planted_on DATE DEFAULT NULL COMMENT '种下日期',
-    completed_on DATE NOT NULL COMMENT '达成日期',
+    completed_on DATE NOT NULL COMMENT '长成日期',
     PRIMARY KEY (id),
     UNIQUE KEY uk_island_goal (island_id, goal_key),
     KEY idx_island_trees (island_id, id)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '目标树私人纪念册';
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '纪念树收藏';
 
 CREATE TABLE IF NOT EXISTS cyber_island_album (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '照片编号',
@@ -128,7 +98,7 @@ CREATE TABLE IF NOT EXISTS cyber_island_album (
     taken_on DATE NOT NULL COMMENT '北京时间拍摄日',
     slot TINYINT UNSIGNED NOT NULL COMMENT '0 为每日记录，1 至 12 为手动，20 起为纪念',
     taken_at BIGINT UNSIGNED NOT NULL COMMENT '拍摄时间戳，毫秒',
-    scene JSON NOT NULL COMMENT '只读的单帧画面，不含历史、余额和任务正文',
+    scene JSON NOT NULL COMMENT '只读的单帧画面，不含历史、余额和私人正文',
     PRIMARY KEY (id),
     UNIQUE KEY uk_day_slot (island_id, taken_on, slot),
     KEY idx_album_time (island_id, taken_at, id)

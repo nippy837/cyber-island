@@ -268,7 +268,6 @@ input::placeholder { color:var(--placeholder) }
 .flying-coins img { position:absolute; width:32px; height:32px; top:-16px; left:-16px; opacity:0; filter:drop-shadow(0 2px 4px #89450035) }
 .orchard { margin-top:12px }
 .guide svg,.orchard svg { width:42px }
-@media (min-width:621px) and (min-height:621px) { .dock { width:min(484px,calc(100vw - 32px)) } }
 @media (max-height:420px) and (orientation:landscape) {
   .profile { max-width:28vw }
   .account-entry { position:static; translate:0; margin:2px auto 0 8px; padding:0 10px; gap:4px; min-width:0; max-width:25vw }
@@ -276,6 +275,7 @@ input::placeholder { color:var(--placeholder) }
   aside { bottom:var(--bottom) }
   .dock { display:grid; grid-template-columns:1fr 1fr; border-radius:20px }
   .dock button { padding:1px 6px; min-height:44px }
+  .dock button:last-child { grid-column:1 / -1 }
   .dock img { width:31px;height:31px }
 }
 

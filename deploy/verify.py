@@ -50,42 +50,69 @@ def register(api):
     return api('/register', {'username': name, 'password': secrets.token_urlsafe(22)})
 
 
+def check_home(data):
+    assert not {'todos', 'completedToday', 'streak'} & data.keys()
+    assert not {'todo', 'goal'} & data['rules'].keys()
+    assert not {'goals', 'rememberedActivity'} & data['life'].keys()
+
+
 a, b = client(), client()
-assert a()['xp'] == 0
+preview = a()
+assert preview['xp'] == 0
+check_home(preview)
 a('/album', allowed=(401,))
 state = register(a)
+check_home(state)
 rules = state['rules']
 assert (state['coins'], state['xp'], state['level']) == (0, 0, 1)
 assert len(a('/album')['entries']) == 1
+
+
+def check_retired_actions():
+    # 旧页面的请求无法再创建任务、手动推进树龄或领取奖励。
+    assert state['life']['treeDays'] == 1 and state['life']['treeTarget'] == 7
+    a('/history?date=' + state['today'], allowed=(404,))
+    for kind in ('ADD_TODO', 'LINK_GOAL', 'COMPLETE_TODO', 'DELETE_TODO'):
+        a('/action', dict(type=kind, value='私人读书计划', revision=state['revision']), (400,))
+    for kind in ('ADD_GOAL', 'CHECK_GOAL', 'REMOVE_GOAL'):
+        value = '私人读书计划' if kind == 'ADD_GOAL' else 'retired'
+        a('/life', dict(type=kind, value=value, extra='study,7', revision=state['revision']), (400,))
+
+    saved = a()
+    check_home(saved)
+    for key in ('coins', 'xp', 'collection', 'claimed'):
+        assert saved[key] == state[key], key
+    for key in ('treeDays', 'treeTarget', 'archivedGoals', 'wood'):
+        assert saved['life'][key] == state['life'][key], key
+    assert a('/wallet')['entries'] == []
+    return saved
 
 
 def act(kind, value='', allowed=(200,), **fields):
     body = dict(type=kind, value=value, revision=state['revision'], **fields)
     result = a('/action', body, allowed)
     if result is not None:
+        assert not {'todos', 'completedToday', 'streak'} & result.keys()
         state.update(result)
 
 
+state = check_retired_actions()
 act('CHECK_IN')
 act('CHECK_IN', allowed=(400,))
-act('PICK_APPLE', '0')
-act('ADD_TODO', '私人读书计划', category='study', daily=True, goalDays=7)
-task = state['todos'][0]['id']
-tree = state['life']['goals'][0]
-assert tree['taskKey'] == task
-a('/life', dict(type='CHECK_GOAL', value=tree['id'], revision=state['revision']), (400,))
-payload = dict(type='COMPLETE_TODO', value=task, revision=state['revision'])
+payload = dict(type='PICK_APPLE', value='0', revision=state['revision'])
 with ThreadPoolExecutor(max_workers=2) as pool:
     results = list(pool.map(lambda _: a('/action', payload, (200, 400, 409)), range(2)))
 assert sum(r is not None for r in results) == 1
 state = a()
-assert (state['coins'], state['xp']) == (47, 26)
-assert state['life']['goals'][0]['days'] == 1
+check_home(state)
+assert (state['coins'], state['xp']) == (32, 11)
+assert state['claimed'] and state['appleReadyAt'][0] > state['serverTime']
+assert sum(t > state['serverTime'] for t in state['appleReadyAt']) == 1
 assert state['life']['treeDays'] == 1
-assert len(a('/history?date=' + state['today'])['entries']) == 1
-assert rules['daily']['xp'] + rules['apple']['xp'] + rules['todo']['xp'] == state['xp']
+assert rules['daily']['xp'] + rules['apple']['xp'] == state['xp']
+assert rules['daily']['coins'] + rules['apple']['coins'] == state['coins']
 assert rules['prices']['boat'] == 150 and state['seeds']['sunflower']['reward'] == 70
-print('通过：账号、签到、关联待办与并发结算')
+print('通过：账号、旧接口停用、纪念树自然生长、签到与并发采摘只结算一次')
 
 act('PLANT', 'sunflower', plot=2)
 act('PLANT', 'tulip', plot=2, allowed=(400,))
@@ -103,5 +130,6 @@ register(b)
 others = b('/album')['entries']
 assert len(others) == 1 and not any(others[0]['scene']['plots'])
 assert b('/goal-archive')['entries'] == []
-assert a('/wallet')['entries'][0]['balance'] == 47
+receipts = a('/wallet')['entries']
+assert len(receipts) == 2 and receipts[0]['balance'] == 32
 print('通过：定点种植、跨账号隔离、每日单份快照、手动留念与余额')

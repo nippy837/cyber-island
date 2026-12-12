@@ -1,9 +1,8 @@
 import { onScopeDispose, ref, shallowRef, toValue, watch } from 'vue'
 
-// 当前面板持有自己的分页数据。换分类、换日期或离开时取消旧请求，避免串页、串号。
+// 当前面板持有自己的分页数据。换分类或离开时取消旧请求，避免串页、串号。
 export function useRecords(readPage, path, params = {}) {
   const entries = shallowRef([])
-  const dates = shallowRef([])
   const pending = ref(false)
   const hasMore = ref(false)
   const error = ref('')
@@ -36,8 +35,6 @@ export function useRecords(readPage, path, params = {}) {
       if (!Array.isArray(data.entries)) throw new Error()
       entries.value = entries.value.concat(data.entries)
       hasMore.value = data.hasMore && data.entries.length > 0
-      // 切换日期时保留上一次的打卡标记，避免日历闪烁。
-      if (data.dates) dates.value = data.dates
     } catch {
       if (!controller.signal.aborted) error.value = '暂时没能读到记录'
     } finally {
@@ -48,5 +45,5 @@ export function useRecords(readPage, path, params = {}) {
   watch(() => toValue(params), reset, { immediate: true })
   onScopeDispose(() => active?.abort())
 
-  return { entries, dates, pending, hasMore, error, more, reset }
+  return { entries, pending, hasMore, error, more }
 }

@@ -1,13 +1,4 @@
 // 各面板共用的展示信息，个人记录只按需读取。
-export const categories = {
-  goal: '其他',
-  study: '阅读',
-  sport: '运动',
-  work: '工作',
-  sleep: '早睡',
-  water: '喝水',
-  code: '编程',
-}
 export const trophies = {
   study: '书架',
   sport: '哑铃',

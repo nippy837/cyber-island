@@ -6,7 +6,6 @@ import com.nippy.island.farming.FarmingService;
 import com.nippy.island.home.model.LifeState;
 import com.nippy.island.home.model.Plot;
 import com.nippy.island.social.VisitTrace;
-import com.nippy.island.todo.TodoVO;
 
 import java.util.List;
 import java.util.Map;
@@ -44,14 +43,8 @@ public record IslandVO(
         List<String> placed,
         // 每颗苹果的成熟时间，Unix 毫秒时间戳
         List<Long> appleReadyAt,
-        // 包含当前完成状态的待办
-        List<TodoVO> todos,
-        // 当天是否已经打卡
-        boolean completedToday,
         // 北京时间今天的日期
         String today,
-        // 今天已打卡时截至今天，否则截至昨天
-        int streak,
         // 播种和收获共用的花期与奖励，按种子编号索引
         Map<String, FarmingService.Flower> seeds,
         // 出航条件和奖励，按海域编号索引

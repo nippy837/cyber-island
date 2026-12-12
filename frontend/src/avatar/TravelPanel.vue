@@ -155,9 +155,9 @@ async function save() {
         <template v-else> <img src="/art/garland.svg" alt="" width="48" height="48" />去挑选 </template>
       </span>
     </button>
-    <button v-if="!unlocked" class="unlock" @click="emit('open', 'todo')">
+    <button v-if="!unlocked" class="unlock" @click="emit('open', 'grow')">
       <span
-        >{{ island.rules.humanLevel }} 级解锁小人形象<small>完成待办攒经验，还差 {{ (island.rules.humanLevel - 1) * island.rules.xpPerLevel - island.xp }} 经验</small></span
+        >{{ island.rules.humanLevel }} 级解锁小人形象<small>种花摘果攒经验，还差 {{ (island.rules.humanLevel - 1) * island.rules.xpPerLevel - island.xp }} 经验</small></span
       >
       <ChevronRight :size="18" />
     </button>

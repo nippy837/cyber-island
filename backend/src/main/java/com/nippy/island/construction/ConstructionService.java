@@ -78,8 +78,8 @@ public final class ConstructionService {
         int diamonds = island.getCollection().getOrDefault("diamond", 0);
         require(island.level() >= project.level(), "升到 " + project.level() + " 级后再来建设吧");
         require(island.getCoins() >= project.coins(), "金币还不够");
-        require(life.getWood() >= project.wood(), "木材不足，试试完成工作待办或去沙滩捡漂流木");
-        require(diamonds >= project.diamonds(), "钻石还不够，试试坚持目标打卡");
+        require(life.getWood() >= project.wood(), "木材不足，试试去沙滩捡漂流木或出海探险");
+        require(diamonds >= project.diamonds(), "钻石还不够，试试拾取海鸥的礼物或探索新海域");
 
         //2、扣减材料并保存建设回忆
         island.setCoins(island.getCoins() - project.coins());

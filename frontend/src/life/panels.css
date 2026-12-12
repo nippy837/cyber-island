@@ -58,7 +58,7 @@
   background: var(--bg-cell);
   padding: 14px;
 }
-.isle-life :is(.fish-list, .goals) > .life-cell + .life-cell {
+.isle-life .fish-list > .life-cell + .life-cell {
   margin-top: 10px;
 }
 .isle-life .life-list {

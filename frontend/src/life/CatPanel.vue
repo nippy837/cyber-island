@@ -28,7 +28,7 @@ async function editName() {
 
 async function saveName() {
   if (invalidName.value || props.busy) return
-  if (await props.act('NAME_CAT', draft.value.trim(), '', '记住新名字了')) editing.value = false
+  if (await props.act('NAME_CAT', draft.value.trim(), '记住新名字了')) editing.value = false
 }
 </script>
 
@@ -74,7 +74,7 @@ async function saveName() {
         </div>
       </div>
     </div>
-    <button class="primary" :disabled="busy" @click="act('PET', '', '', '轻轻摸了摸它')">
+    <button class="primary" :disabled="busy" @click="act('PET', '', '轻轻摸了摸它')">
       <Heart :size="19" />
       摸摸头
     </button>
@@ -91,7 +91,7 @@ async function saveName() {
       <button
         class="pill"
         :disabled="busy || !island.collection.crumbs"
-        @click="act('FEED', '', '', '吃得好香')"
+        @click="act('FEED', '', '吃得好香')"
       >
         <PawPrint :size="17" />
         喂食

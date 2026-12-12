@@ -25,7 +25,7 @@ export function useDecor(
     if (sound.value) chime()
     if (type === 'STOW')
       return notify(
-        isMemorial(id) ? '已收起，在目标树纪念册里可以放回' : itemName(id) + '已收起，可在布置里放回',
+        isMemorial(id) ? '已收起，可在「生活 → 纪念树」里放回' : itemName(id) + '已收起，可在布置里放回',
       )
     if (type === 'RESET_ITEM' && apples.includes(id))
       return notify(stored(island.value, appleTree(id)) ? '已挂回原树，放回树后可见' : '苹果已挂回原树')

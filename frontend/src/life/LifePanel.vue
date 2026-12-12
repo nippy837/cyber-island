@@ -5,7 +5,7 @@ import { Check, ChevronRight, Images, LockKeyhole } from '@lucide/vue'
 import { catDetails, areaHints, wonders, fishNames } from './catalog.js'
 import DiaryPanel from '../diary/DiaryPanel.vue'
 import ProgressBar from './ProgressBar.vue'
-import Goals from './Goals.vue'
+import MemorialTrees from './MemorialTrees.vue'
 import Fishing from './Fishing.vue'
 import Atlas from './Atlas.vue'
 import Build from './Build.vue'
@@ -24,16 +24,10 @@ const props = defineProps({
 const emit = defineEmits(['open', 'equip', 'move'])
 const go = (id) => emit('open', id)
 const life = computed(() => props.island.life)
-const subpages = { goals: Goals, fishing: Fishing, atlas: Atlas, build: Build, explore: Explore }
+const subpages = { fishing: Fishing, atlas: Atlas, build: Build, explore: Explore }
 const notice = ref('')
 let timer
 const rules = computed(() => props.island.rules)
-const streakHint = computed(() => {
-  const { completedToday, streak } = props.island
-  const bonus = rules.value.todo.streak
-  if (completedToday) return streak > 1 ? '今天首项奖励已领取' : '明天首项待办多得 ' + bonus + ' 金币'
-  return streak ? '今天首项待办多得 ' + bonus + ' 金币' : '连续打卡，次日首项 +' + bonus + ' 金币'
-})
 const milestone = computed(() => {
   const { fishingLevel, sailingLevel, humanLevel, houses, areas } = rules.value
   return [
@@ -50,10 +44,14 @@ const nextMilestone = computed(() => milestone.value.find(([level]) => level > p
 const options = computed(() => {
   const state = life.value
   const firstRoute = Math.min(...Object.values(props.island.routes).map((route) => route.level))
-  const goal = state.goals[0]
   return [
     ['cat', state.catName, catDetails(state.personality)[0] + ' · 亲密 ' + state.bond, 'cat.svg'],
-    ['goals', '目标树', goal ? '坚持了 ' + goal.days + ' 天' : state.archivedGoals ? '纪念树 · ' + state.archivedGoals + ' 棵' : '种一棵小树', 'grow.svg'],
+    [
+      'trees',
+      '纪念树',
+      state.treeTarget ? '生长第 ' + state.treeDays + ' 天' : '已长成 ' + state.archivedGoals + ' 棵',
+      'grow.svg',
+    ],
     [
       'fishing',
       '码头钓鱼',
@@ -89,12 +87,12 @@ function clear() {
 watch(() => props.page, clear)
 onUnmounted(clear)
 
-async function perform(type, value = '', extra = '', message = '') {
+async function perform(type, value = '', message = '') {
   if (props.busy) return false
   const page = props.page
   const before = props.island
   clear()
-  if (!(await props.run(type, value, extra))) return false
+  if (!(await props.run(type, value))) return false
   await nextTick()
   if (page !== props.page) return true
   const after = props.island
@@ -146,7 +144,7 @@ async function perform(type, value = '', extra = '', message = '') {
         <img src="/art/daily.svg" alt="" width="34" height="34" />
         <span>
           <strong>{{ island.claimed ? '今日已签到' : '签到领 ' + rules.daily.coins + ' 金币' }}</strong>
-          <small>{{ streakHint }}</small>
+          <small>{{ island.claimed ? '明天再来吧' : '同时获得 ' + rules.daily.xp + ' 经验' }}</small>
         </span>
         <button class="pill" @click="go('daily')">{{ island.claimed ? '已签到' : '去签到' }}</button>
       </div>
@@ -180,7 +178,7 @@ async function perform(type, value = '', extra = '', message = '') {
         </div>
         <ProgressBar :value="island.xp % rules.xpPerLevel" :max="rules.xpPerLevel" aria-label="本级经验" />
         <small>
-          再得 {{ rules.xpPerLevel - (island.xp % rules.xpPerLevel) }} 经验升到 {{ island.level + 1 }} 级。完成一件待办可得 {{ rules.todo.xp }} 基础经验。
+          再得 {{ rules.xpPerLevel - (island.xp % rules.xpPerLevel) }} 经验升到 {{ island.level + 1 }} 级。种花、摘果都能获得经验。
         </small>
       </div>
       <h3>新能力与建造资格</h3>
@@ -206,10 +204,18 @@ async function perform(type, value = '', extra = '', message = '') {
       @equip="emit('equip', $event)"
     />
 
+    <MemorialTrees
+      v-else-if="page === 'trees'"
+      :life="life"
+      :busy="busy"
+      :act="perform"
+      :read-page="readPage"
+      @move="emit('move', $event)"
+    />
+
     <component
       v-else
       :is="subpages[page]"
-      v-bind="page === 'goals' ? { readPage, onMove: (id) => emit('move', id) } : {}"
       :island="island"
       :life="life"
       :busy="busy"

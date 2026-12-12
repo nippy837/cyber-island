@@ -1,7 +1,7 @@
 package com.nippy.island.goal;
 
 import com.nippy.island.common.Timeline;
-import com.nippy.island.home.model.LifeState;
+import com.nippy.island.nature.IslandNature;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -14,7 +14,7 @@ import static com.nippy.island.common.Rules.require;
 @RequiredArgsConstructor
 public class GoalArchiveService {
 
-    // 布置只保存物件编号和位置，不包含私人目标标题
+    // 布置只保存物件编号和位置，不包含私人标题
     private static final Pattern TREE = Pattern.compile("memory[1-9][0-9]{0,17}");
 
     private final GoalArchiveMapper mapper;
@@ -22,15 +22,15 @@ public class GoalArchiveService {
     public record TreeVO(
             // 装饰编号中的数字部分，同时作为翻页游标
             String id,
-            // 私人目标
+            // 纪念树名称
             String title,
-            // 活动分类
+            // 树木来源
             String category,
-            // 实际打卡天数
+            // 生长天数
             int days,
             // 种下日期
             LocalDate plantedOn,
-            // 达成日期
+            // 长成日期
             LocalDate completedOn
     ) {
     }
@@ -48,16 +48,16 @@ public class GoalArchiveService {
         }
     }
 
-    // 版本成功更新后，在同一笔存档事务内保留完整回忆
-    public void append(String islandId, LifeState.Goal goal) {
+    // 初遇纪念树按岛龄长成，跨日离线也记录实际长成日期
+    public void append(String islandId, LocalDate plantedOn) {
         GoalArchiveEntity tree = new GoalArchiveEntity();
         tree.setIslandId(islandId);
-        tree.setGoalKey(goal.id());
-        tree.setTitle(goal.title());
-        tree.setCategory(goal.category());
-        tree.setDays(goal.days());
-        tree.setPlantedOn(goal.plantedOn() == null ? null : LocalDate.parse(goal.plantedOn()));
-        tree.setCompletedOn(LocalDate.parse(goal.lastDate()));
+        tree.setGoalKey("first-week");
+        tree.setTitle("初遇纪念树");
+        tree.setCategory("island");
+        tree.setDays(IslandNature.TREE_DAYS);
+        tree.setPlantedOn(plantedOn);
+        tree.setCompletedOn(plantedOn.plusDays(IslandNature.TREE_DAYS - 1L));
         mapper.insert(tree);
     }
 

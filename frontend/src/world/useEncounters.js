@@ -30,14 +30,14 @@ export function useEncounters({
 }) {
   let inspection = 0
   async function inspectTree(part, point, ticket) {
-    if (!own.value) return say('这是岛主坚持一件事后，长成的纪念树。', point)
+    if (!own.value) return say('这棵纪念树陪着岛主度过了最初的时光。', point)
     try {
       const data = await readPage('goal-archive', { id: part.slice(6) })
       const tree = data.entries[0]
       if (tree && ticket === inspection && own.value && island.value.life.layout[part]) {
         const letters = Array.from(tree.title)
         const title = letters.length > 12 ? letters.slice(0, 12).join('') + '…' : tree.title
-        say('「' + title + '」坚持 ' + tree.days + ' 天，' + tree.completedOn + ' 长成。', point)
+        say('「' + title + '」在 ' + tree.completedOn + ' 长成。', point)
       }
     } catch {
       if (ticket === inspection && own.value) say('暂时没能读到这棵树的回忆。', point)
@@ -93,7 +93,7 @@ export function useEncounters({
       if (part === 'cat') return open('cat')
       if (part === 'mailbox') return open(incoming.value ? 'friends' : 'diary')
       if (part === 'house') return open('build')
-      if (part === 'goalTree' || part === 'trophy') return open('goals')
+      if (part === 'goalTree' || part === 'trophy') return open('trees')
       if (part === 'bobber' || part === 'jetty' || part === 'tank') return fishAtPier()
       if (part === 'lighthouse') return open('explore')
     }
@@ -102,7 +102,7 @@ export function useEncounters({
     if (part === 'boat') return destination.value ? sailHome() : open('friends')
     if (part === 'loot') return pickLoot(point)
     if (part === 'mailbox' && !own.value) {
-      return say(destination.value ? '嘘，岛主的信要留给自己拆。' : '登录后，我会提醒你还有几件待办。', point)
+      return say(destination.value ? '嘘，岛主的信要留给自己拆。' : '登录后，来这里收朋友的信吧。', point)
     }
     if (part === 'gull' && own.value) {
       if (gullAway.value) return say('我去海那边找宝贝，一小时内回来！', point)

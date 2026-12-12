@@ -20,21 +20,21 @@ public class GoalArchiveEntity {
     // 归属小岛
     private String islandId;
 
-    // 原目标编号
+    // 岛内唯一的纪念编号
     private String goalKey;
 
-    // 达成时的私密标题
+    // 纪念树名称
     private String title;
 
-    // 活动分类
+    // 树木来源
     private String category;
 
-    // 累计打卡天数
+    // 生长天数
     private Integer days;
 
     // 种下日期
     private LocalDate plantedOn;
 
-    // 达成日期
+    // 长成日期
     private LocalDate completedOn;
 }

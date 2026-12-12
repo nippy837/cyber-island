@@ -74,12 +74,6 @@ public class IslandEntity {
     @TableField(typeHandler = JacksonTypeHandler.class)
     private List<Long> appleReadyAt = new ArrayList<>(Collections.nCopies(12, 0L));
 
-    // 最近一次完成待办的日期，首页只需连续打卡摘要
-    private LocalDate lastTaskOn;
-
-    // 截至上次完成时的连续天数
-    private int streak;
-
     // 当前操作的直接反馈，仅在本次响应中显示
     @TableField(exist = false)
     private String feedback;

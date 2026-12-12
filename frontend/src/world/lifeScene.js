@@ -5,7 +5,7 @@ import { createHabitat } from './habitat.js'
 import { createWonders } from './wonders.js'
 import { createExpeditions } from './expeditions.js'
 
-// 存档驱动建设、目标树和可收集物。逐帧更新只负责运动，不产生离线收益。
+// 存档驱动建设、纪念树和可收集物。逐帧更新只负责运动，不产生离线收益。
 export function createLifeScene(scene, kitten) {
   // 天气、海鸟等仍各自更新，在水下统一隐藏，返航时直接恢复当前时刻的状态。
   const surface = group(scene, 0, 0, 0)

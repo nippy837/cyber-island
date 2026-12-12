@@ -60,7 +60,7 @@ const emit = defineEmits(['open', 'loot', 'item'])
         Object.keys(items).some((id) => !island.owned.includes(id) && island.coins < island.rules.prices[id])
       "
     >
-      签到、完成待办或收获花果都能赚金币。
+      签到、收获花果或卖鱼都能赚金币。
     </p>
   </template>
 </template>

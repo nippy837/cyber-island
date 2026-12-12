@@ -1,6 +1,7 @@
 package com.nippy.island.home.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.nippy.island.diary.DiaryEntry;
 import lombok.Getter;
 import lombok.Setter;
@@ -12,6 +13,7 @@ import java.util.Map;
 
 @Getter
 @Setter
+@JsonIgnoreProperties({"rememberedActivity", "goals"})
 public class LifeState {
 
     // 上一次岛主到访或活动的检查点，毫秒
@@ -45,19 +47,8 @@ public class LifeState {
     // 本次见面的提示语
     private String catHint = "喵？";
 
-    // 小猫只记住最近一次努力的类别和时间，不复制待办或目标正文
-    private ActivityMemory rememberedActivity;
-
     // 最近给小猫戴过的装扮，换下后依然记得
     private String rememberedOutfit = "";
-
-    public record ActivityMemory(
-            // 活动分类
-            String category,
-            // 完成时间，毫秒
-            long at
-    ) {
-    }
 
     // 离开一段时间后的重逢时刻，毫秒
     private long greetAt;
@@ -71,23 +62,20 @@ public class LifeState {
     // 当天增加亲密度的抚摸次数
     private int petCount;
 
-    // 长期目标，标题只对岛主可见
-    private List<Goal> goals = new ArrayList<>();
-
-    // 只保留纪念树总数，完成的历史单独分页
+    // 已收入纪念册的树木总数
     private int archivedGoals;
 
-    // 事务提交时归档，不能进入生活存档或访客响应
+    // 仅标记本次存档需要归档和留影，避免重复触发
     @JsonIgnore
-    private Goal completedGoal;
+    private boolean treeMatured;
 
-    // 展示的纪念树已完成天数
+    // 纪念树已生长天数
     private int treeDays;
 
-    // 展示的纪念树目标天数
+    // 纪念树自然长成需要的天数
     private int treeTarget;
 
-    // 分类打卡解锁的纪念装饰
+    // 岛主已解锁的纪念装饰
     private List<String> trophies = new ArrayList<>();
 
     // 最高已建房屋等级
@@ -157,26 +145,6 @@ public class LifeState {
     // 各海域上一次探索的北京时间日期
     private Map<String, String> exploredOn = new HashMap<>();
 
-    public record Goal(
-            // 目标唯一编号
-            String id,
-            // 岛主填写的目标
-            String title,
-            // 已完成天数
-            int days,
-            // 计划天数
-            int target,
-            // 现实活动分类
-            String category,
-            // 最近一次完成日期
-            String lastDate,
-            // 关联的每日待办，独立树为空
-            String taskKey,
-            // 种下的北京时间日期
-            String plantedOn
-    ) {
-    }
-
     public void addEntry(long at, String text) {
         pendingEntries.add(new DiaryEntry(at, text, DiaryEntry.Kind.DAILY));
     }
@@ -195,7 +163,7 @@ public class LifeState {
         return true;
     }
 
-    // 访客只获得画面需要的字段，私密记录、任务文字与背包不随场景返回
+    // 访客只获得画面需要的字段，私密记录与背包不随场景返回
     public record Scene(
             // 猫名
             String catName,
@@ -215,7 +183,7 @@ public class LifeState {
             String wonder,
             // 纪念树成长天数
             int treeDays,
-            // 纪念树目标天数
+            // 纪念树生长周期
             int treeTarget,
             // 展示的装饰坐标
             Map<String, String> layout,

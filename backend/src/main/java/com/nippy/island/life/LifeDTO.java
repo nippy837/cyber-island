@@ -5,10 +5,8 @@ import com.nippy.island.home.model.TravelAvatar;
 public record LifeDTO(
         // 本次生活操作，服务端只处理明确支持的指令
         Type type,
-        // 操作对象，如目标编号、鱼种或装饰布局
+        // 操作对象，如鱼种或装饰布局
         String value,
-        // 种下目标树时传入分类和目标天数
-        String extra,
         // 设置出行形象时提交的搭配，不接受穿戴清单
         TravelAvatar avatar,
         // 操作前看到的小岛版本
@@ -42,12 +40,6 @@ public record LifeDTO(
         TANK,
         // 从鱼缸放回鱼篓
         UNTANK,
-        // 种下一棵目标树
-        ADD_GOAL,
-        // 为指定目标打卡
-        CHECK_GOAL,
-        // 移除指定目标
-        REMOVE_GOAL,
         // 升级小屋
         UPGRADE,
         // 切换已解锁的外观

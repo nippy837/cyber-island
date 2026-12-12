@@ -15,7 +15,7 @@ defineProps({
   toast: String,
 })
 const emit = defineEmits(['refresh', 'open', 'souvenir', 'home'])
-const dock = { life: '生活', todo: '待办', grow: '种植', shop: '商店', bag: '背包', friends: '好友' }
+const dock = { life: '生活', grow: '种植', shop: '商店', bag: '背包', friends: '好友' }
 </script>
 
 <template>

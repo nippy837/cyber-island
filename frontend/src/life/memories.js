@@ -10,31 +10,14 @@ const visits = {
   FISH: '送来的小鱼已经在鱼篓里啦。',
 }
 
-const activities = {
-  study: '读过的那几页，我用爪子替你压好了。',
-  sport: '运动的时候，我也追着尾巴跑了好几圈。',
-  work: '忙完工作后，别忘了跟我一起晒晒太阳。',
-  sleep: '早早睡下的时候，我在旁边守着你。',
-  water: '喝水的时候，我也舔了两口清凉的水。',
-  code: '敲键盘的声音，听起来像小雨落在屋檐上。',
-  goal: '完成的小事，我还记得。今天也慢慢来吧。',
-}
-
 export function traceLine(trace, today) {
   return trace.visitor + (trace.date === today ? ' 今天' : ' 昨天') + visits[trace.type]
 }
 
-// 只使用岛主本人的可核实事件，没有记录时不凭空编造来访或打卡。
+// 只根据岛主实际经历的来访、穿搭和岛上变化生成对白。
 export function catMemories(island) {
   const { life, today } = island
   const texts = []
-  const activity = life.rememberedActivity
-  if (activity && activities[activity.category]) {
-    const date = new Date(activity.at + 8 * 3600000).toISOString().slice(0, 10)
-    const days = (Date.parse(today) - Date.parse(date)) / 86400000
-    const when = days === 0 ? '今天' : days === 1 ? '昨天' : '上回'
-    texts.push(when + '你' + activities[activity.category])
-  }
   for (const trace of island.traces || []) {
     if (!visits[trace.type]) continue
     const line = traceLine(trace, today).replace('喂了小猫', '喂了我')

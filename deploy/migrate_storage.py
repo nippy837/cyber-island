@@ -38,7 +38,6 @@ def copy_island(row, save):
         check(str(uuid.UUID(key)) == key, "未知小岛标识")
         guest_key, key = key, "u_" + uuid.uuid4().hex
     life = json.loads(row["life"])
-    history = json.loads(row["history"])
     collection = json.loads(row["collection"])
     owned = json.loads(row["owned"])
     placed = json.loads(row["placed"])
@@ -46,7 +45,6 @@ def copy_island(row, save):
     check(len(placed) == len(set(placed)), "重复摆放物品")
     check(set(owned) <= {"tent", "balloons", "windmill", "boat", "crown", "cape", "throne", "garland", "skirt", "scepter"}, "未知物品编号")
     check(set(collection) <= {"fries", "crumbs", "rod", "diamond"}, "未知收藏物，请先确认迁移规则")
-    recent = history[0] if history else {}
 
     #1、相同事件时间按原有顺序倒着插入，按主键倒序翻页时可还原旧顺序
     for event in reversed(life.pop("diary", [])):
@@ -54,12 +52,6 @@ def copy_island(row, save):
     for tag, day in life.pop("visits", {}).items():
         activity, visitor = tag.split(":", 1)
         save("visit", key, visitor=visitor, activity=activity, visited_on=day)
-    for task in reversed(json.loads(row["todos"])):
-        save("todo", key, task_key=task["id"], title=task["title"], reward=task["reward"],
-             daily=task["daily"], category=task.get("category"), completed_on=task.get("completedOn"))
-    for entry in reversed(history):
-        save("todo_record", key, completed_on=entry["date"], title=entry["title"], reward=entry["reward"],
-             bonus=entry.get("bonus", 0), streak=entry.get("streak", 1))
 
     #2、旧余额作为期初余额，不杜撰历史流水
     save("wallet", key, coins=row["coins"], diamonds=collection.pop("diamond", 0))
@@ -74,8 +66,7 @@ def copy_island(row, save):
     #3、迁移有界的当前状态和原始版本，核对剩余数据没有夹带历史
     columns = ("name", "xp", "harvests", "plots", "apple_ready_at", "created_on", "claimed_on",
                "gull_item", "gull_ready_at", "revision")
-    save("", key, guest_key=guest_key, **{col: row[col] for col in columns}, life=encode(life),
-         last_task_on=recent.get("date"), streak=recent.get("streak", 1 if recent else 0))
+    save("", key, guest_key=guest_key, **{col: row[col] for col in columns}, life=encode(life))
 
 
 def migrate(connection, source):
@@ -119,7 +110,7 @@ def migrate(connection, source):
         connection.begin()
         try:
             cursor.execute(
-                "SELECT island_id, name, coins, harvests, plots, owned, placed, apple_ready_at, todos, history, "
+                "SELECT island_id, name, coins, harvests, plots, owned, placed, apple_ready_at, "
                 "xp, gull_item, gull_ready_at, collection, life, created_on, claimed_on, revision "
                 f"FROM `{source}`.cyber_island ORDER BY island_id"
             )

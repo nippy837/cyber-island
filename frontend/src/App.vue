@@ -45,7 +45,6 @@ import AccountForm from './account/AccountForm.vue'
 import WeatherPanel from './weather/WeatherPanel.vue'
 import SailingPanel from './social/SailingPanel.vue'
 import VisitPanel from './social/VisitPanel.vue'
-import TodoPanel from './todo/TodoPanel.vue'
 import LifePanel from './life/LifePanel.vue'
 import ArrangePanel from './decor/ArrangePanel.vue'
 import InventoryPanel from './decor/InventoryPanel.vue'
@@ -259,7 +258,7 @@ async function findSouvenir(id) {
   notify('找到' + souvenirs[id][0] + ' · 金币 +' + (island.value.coins - coinsBefore))
 }
 
-async function runLife(type, value = '', extra = '') {
+async function runLife(type, value = '') {
   if (!own.value || busy.value) return false
   const before = island.value
   if (type === 'REVISIT') {
@@ -267,7 +266,7 @@ async function runLife(type, value = '', extra = '') {
     explore(value, '今日已领航行奖励')
     return true
   }
-  if (!(await life(type, value, extra))) {
+  if (!(await life(type, value))) {
     if (error.value && !dialog.value.open) notify(error.value)
     return false
   }
@@ -311,12 +310,6 @@ watch(fishReady, (yes, old) => {
 function resetView() {
   scene.value.reset()
   close()
-}
-
-async function runTodo(type, value, extras) {
-  const ok = await request(type, value, extras)
-  if (ok && type === 'COMPLETE_TODO' && sound.value) chime()
-  return ok
 }
 
 function exitFocus() {
@@ -650,15 +643,6 @@ async function action(type, value, message, stay = false, extras) {
               :run="runLife"
               @open="open"
               @move="startEdit"
-            />
-            <TodoPanel
-              :read-page="readPage"
-              v-else-if="panel === 'todo'"
-              @open="open"
-              :key="username || ''"
-              :island="island"
-              :busy="busy"
-              :run="runTodo"
             />
             <SailingPanel
               v-else-if="panel === 'friends' && own"

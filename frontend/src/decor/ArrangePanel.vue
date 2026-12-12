@@ -103,9 +103,9 @@ async function reset() {
       <Archive :size="32" /><strong>还没有收起的物品</strong>
       <small>把物品收起来，想用时再拿出来。</small>
     </div>
-    <button v-if="island.life.archivedGoals" class="life-row life-cell more" @click="emit('open', 'goals')">
+    <button v-if="island.life.archivedGoals" class="life-row life-cell more" @click="emit('open', 'trees')">
       <TreeDeciduous class="tree" /><span
-        >摆放纪念树<small>已养成 {{ island.life.archivedGoals }} 棵</small></span
+        >摆放纪念树<small>已长成 {{ island.life.archivedGoals }} 棵</small></span
       >
       <ChevronRight :size="18" />
     </button>
