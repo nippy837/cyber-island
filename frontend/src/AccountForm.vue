@@ -61,8 +61,8 @@ defineExpose({ clear })
       <button type="button" :disabled="busy" :aria-pressed="!registering" @click="selectMode(false)">登录</button>
       <button type="button" :disabled="busy" :aria-pressed="registering" @click="selectMode(true)">注册</button>
     </div>
-    <p v-if="registering">一个账号一座小岛。请保存好密码，暂不支持找回。</p>
-    <p v-else>登录后回到自己的小岛，游客进度会单独保留。</p>
+    <p v-if="registering">从 1 级、0 金币开始经营。请保存好密码，暂不支持找回。</p>
+    <p v-else>登录后经营自己的小岛，赚金币、升级和出航。</p>
     <label for="username">账号</label>
     <input
       id="username"
@@ -100,7 +100,7 @@ defineExpose({ clear })
       <span
         >将当前游客小岛转入新账号
         <small>{{
-          importGuest ? '转入后，需用新账号登录这座小岛。' : '保留游客小岛，新账号从空白进度开始。'
+          importGuest ? '转入后，需用新账号登录这座小岛。' : '保留原岛，新账号从 0 金币开始。'
         }}</small>
       </span>
     </label>

@@ -56,7 +56,8 @@ public class AccountService {
         if (input.isImportGuest()) {
             Long revision = input.getRevision();
 
-            if (revision == null || revision <= 0 || islandMapper.moveGuest(guestId, revision, islandId) != 1) {
+            if (guestId == null || revision == null || revision <= 0
+                    || islandMapper.moveGuest(guestId, revision, islandId) != 1) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "游客进度已变化，请重新确认后注册");
             }
         } else {

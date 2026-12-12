@@ -6,11 +6,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -24,6 +26,29 @@ public class IslandService {
 
     // 每日签到发放的金币数
     private static final int DAILY_COINS = 30;
+
+    // 每级所需经验
+    private static final int XP_PER_LEVEL = 50;
+
+    // 出航最低等级
+    private static final int SAILING_LEVEL = 3;
+
+    // 签到、苹果、待办、海鸥分别获得的经验
+    private static final int DAILY_XP = 10;
+    private static final int APPLE_XP = 1;
+    private static final int TODO_XP = 10;
+    private static final int GULL_XP = 3;
+
+    // 海鸥两次领取的间隔
+    private static final long GULL_COOLDOWN_MILLIS = 45_000L;
+
+    // 最近访问的好友上限
+    private static final int MAX_FRIENDS = 20;
+
+    // 去掉容易混淆的 I、O、1、0
+    private static final String INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    private static final int INVITE_LENGTH = 12;
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     // 摘取一颗成熟苹果的金币奖励
     private static final int APPLE_COINS = 3;
@@ -59,17 +84,19 @@ public class IslandService {
             // 成熟所需毫秒数
             long durationMillis,
             // 每次收获的金币数
-            int reward
+            int reward,
+            // 每次收获的经验值
+            int xp
     ) {
     }
 
     private static final Map<String, Flower> FLOWERS = Map.of(
             // 雏菊
-            "daisy", new Flower(10_000L, 10),
+            "daisy", new Flower(10_000L, 10, 5),
             // 郁金香
-            "tulip", new Flower(30_000L, 15),
+            "tulip", new Flower(30_000L, 15, 8),
             // 向日葵
-            "sunflower", new Flower(60_000L, 20)
+            "sunflower", new Flower(60_000L, 20, 12)
     );
 
     private static final Map<String, Integer> PRICES = Map.of(
@@ -85,7 +112,21 @@ public class IslandService {
 
     private final IslandMapper islandMapper;
 
-    // 查询只返回当前状态，首次访问不写库
+    // 游客固定预览，不读取私人内容。仅旧存档版本供注册时确认转入
+    public IslandVO preview(String guestId) {
+        ZonedDateTime now = ZonedDateTime.now(ISLAND_ZONE);
+        IslandEntity preview = new IslandEntity();
+        preview.setCreatedOn(now.toLocalDate());
+        preview.setGullItem("fries");
+
+        if (guestId != null) {
+            preview.setRevision(islandMapper.findGuestRevision(guestId));
+        }
+
+        return toView(preview, now);
+    }
+
+    // 只允许从已登录的服务端会话取账号岛标识
     public IslandVO getIsland(String islandId) {
         ZonedDateTime now = ZonedDateTime.now(ISLAND_ZONE);
 
@@ -118,6 +159,9 @@ public class IslandService {
             case ADD_TODO -> addTodo(island, value, action);
             case COMPLETE_TODO -> completeTodo(island, value, now.toLocalDate());
             case DELETE_TODO -> deleteTodo(island, value);
+            case PICK_GULL -> pickGull(island, now);
+            case RESET_INVITE -> island.setInviteCode(newInviteCode());
+            case REMOVE_FRIEND -> removeFriend(island, value);
         }
 
         //3、用一次带版本约束的写入保存全部变化，避免双击或多窗口重复领取
@@ -126,13 +170,61 @@ public class IslandService {
         return toView(island, now);
     }
 
+    // 访问只更新自己的最近好友列表，返回对方公开场景
+    public VisitVO visit(String islandId, VisitDTO input) {
+        //1、出航前检查本人存档版本、等级和帆船状态
+        require(input.revision() != null && input.revision() > 0, "请刷新小岛后重试");
+        ZonedDateTime now = ZonedDateTime.now(ISLAND_ZONE);
+        IslandEntity home = load(islandId, now);
+
+        if (home.getRevision() != input.revision()) {
+            throw conflict();
+        }
+
+        require(level(home) >= SAILING_LEVEL, "达到 3 级后才能出航");
+        require(home.getOwned().contains("boat"), "请先在商店买下帆船");
+        require(home.getPlaced().contains("boat"), "请先在背包里摆放帆船");
+
+        //2、每次都重新核验目标码，好友列表不提供绕过登岛码的入口
+        String code = normalizeCode(input.code());
+        require(!code.equals(home.getInviteCode()), "这是你自己的登岛码");
+
+        IslandEntity target = islandMapper.findDestination(code);
+        require(target != null, "登岛码无效或已更换，请向好友确认");
+
+        //3、访问过的岛移到首位，只保存本次输入的码和可见岛名
+        List<IslandFriend> friends = home.getFriends();
+        friends.removeIf(friend -> friend.code().equals(code));
+        friends.addFirst(new IslandFriend(code, target.getName()));
+
+        if (friends.size() > MAX_FRIENDS) {
+            friends.removeLast();
+        }
+
+        save(home);
+
+        //4、仅投影场景字段，不向访客返回对方的账号或个人存档
+        long day = ChronoUnit.DAYS.between(target.getCreatedOn(), now.toLocalDate()) + 1;
+        VisitVO.Destination destination = new VisitVO.Destination(target.getName(), day,
+                target.getPlots(), target.getPlaced(), target.getAppleReadyAt(), now.toInstant().toEpochMilli(),
+                level(target));
+
+        return new VisitVO(toView(home, now), destination);
+    }
+
     private IslandEntity load(String islandId, ZonedDateTime now) {
         IslandEntity island = islandMapper.findByIslandId(islandId);
 
-        if (island == null) {
-            island = new IslandEntity();
-            island.setIslandId(islandId);
-            island.setCreatedOn(now.toLocalDate());
+        require(island != null, "账号小岛不存在，请重新登录");
+
+        // 存量岛和新岛首次读取时初始化。并发登录或重置登岛码后以数据库为准
+        if (island.getInviteCode() == null) {
+            islandMapper.initializeSailing(islandId, island.getRevision(), newInviteCode(), nextGullItem());
+            island = islandMapper.findByIslandId(islandId);
+
+            if (island == null || island.getInviteCode() == null) {
+                throw conflict();
+            }
         }
 
         // 查询时隐藏过期记录，在下次用户操作保存时一并清理
@@ -147,21 +239,72 @@ public class IslandService {
         long revision = island.getRevision();
         island.setRevision(revision + 1);
 
-        //2、首次存档由主键约束处理并发创建
-        if (revision == 0) {
-            try {
-                islandMapper.insert(island);
-            } catch (DuplicateKeyException ex) {
+        //2、所有操作共用版本约束，旧页面不能覆盖已重置的登岛码
+        try {
+            if (islandMapper.updateIfUnchanged(island, revision) == 0) {
                 throw conflict();
             }
+        } catch (DuplicateKeyException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "登岛码生成冲突，请重试");
+        }
+    }
 
-            return;
+    private int level(IslandEntity island) {
+        return island.getXp() / XP_PER_LEVEL + 1;
+    }
+
+    private String newInviteCode() {
+        StringBuilder code = new StringBuilder(INVITE_LENGTH);
+
+        for (int i = 0; i < INVITE_LENGTH; i++) {
+            int index = RANDOM.nextInt(INVITE_ALPHABET.length());
+            code.append(INVITE_ALPHABET.charAt(index));
         }
 
-        //3、按原版本更新，旧页面提交的操作不能覆盖新进度
-        if (islandMapper.updateIfUnchanged(island, revision) == 0) {
-            throw conflict();
+        return code.toString();
+    }
+
+    private String normalizeCode(String value) {
+        String code = value == null ? "" : value.strip().toUpperCase(Locale.ROOT);
+
+        require(code.length() == INVITE_LENGTH && code.chars().allMatch(c -> INVITE_ALPHABET.indexOf(c) >= 0),
+                "请填写 12 位登岛码");
+
+        return code;
+    }
+
+    private void removeFriend(IslandEntity island, String value) {
+        String code = normalizeCode(value);
+        boolean removed = island.getFriends().removeIf(friend -> friend.code().equals(code));
+
+        require(removed, "好友列表中没有这座岛");
+    }
+
+    private String nextGullItem() {
+        int roll = RANDOM.nextInt(100);
+
+        // 薯条 40%，面包屑 40%，鱼竿 15%，钻石 5%
+        if (roll < 40) {
+            return "fries";
         }
+
+        if (roll < 80) {
+            return "crumbs";
+        }
+
+        return roll < 95 ? "rod" : "diamond";
+    }
+
+    private void pickGull(IslandEntity island, ZonedDateTime now) {
+        //1、按服务端时间检查本轮物品是否可以领取
+        long timestamp = now.toInstant().toEpochMilli();
+        require(timestamp >= island.getGullReadyAt(), "海鸥还在路上，请稍等");
+
+        //2、只发放存档中的物品和经验，独立抽取下次物品
+        island.getCollection().merge(island.getGullItem(), 1, Integer::sum);
+        island.setXp(island.getXp() + GULL_XP);
+        island.setGullItem(nextGullItem());
+        island.setGullReadyAt(timestamp + GULL_COOLDOWN_MILLIS);
     }
 
     private void rename(IslandEntity island, String name) {
@@ -177,6 +320,7 @@ public class IslandService {
         require(!now.toLocalDate().equals(island.getClaimedOn()), "今天的奖励已经领过了");
 
         island.setCoins(island.getCoins() + DAILY_COINS);
+        island.setXp(island.getXp() + DAILY_XP);
         island.setClaimedOn(now.toLocalDate());
     }
 
@@ -203,7 +347,9 @@ public class IslandService {
         require(now.toInstant().toEpochMilli() >= plot.readyAt(), "花还没开，再等一会儿吧");
 
         //2、发放收益并腾出花圃
-        island.setCoins(island.getCoins() + FLOWERS.get(plot.kind()).reward());
+        Flower flower = FLOWERS.get(plot.kind());
+        island.setCoins(island.getCoins() + flower.reward());
+        island.setXp(island.getXp() + flower.xp());
         island.setHarvests(island.getHarvests() + 1);
         island.getPlots().set(index, null);
     }
@@ -237,6 +383,7 @@ public class IslandService {
 
         //2、在同一次存档中发放金币并记录下次成熟时间
         island.setCoins(island.getCoins() + APPLE_COINS);
+        island.setXp(island.getXp() + APPLE_XP);
         island.getAppleReadyAt().set(index, timestamp + APPLE_GROWTH_MILLIS);
     }
 
@@ -277,6 +424,7 @@ public class IslandService {
         int index = island.getTodos().indexOf(todo);
         island.getTodos().set(index, new IslandEntity.Todo(id, todo.title(), todo.reward(), todo.daily(), today));
         island.setCoins(island.getCoins() + reward);
+        island.setXp(island.getXp() + TODO_XP);
         history.addFirst(new IslandEntity.Completion(today, todo.title(), reward, bonus, days));
 
         // 反复新建和移除时也要限制单条存档的体积
@@ -316,7 +464,9 @@ public class IslandService {
                 .map(entry -> new IslandVO.Completion(entry.date(), entry.title(), entry.reward(), entry.bonus()))
                 .toList();
 
-        return new IslandVO(island.getName(), island.getCoins(), day, island.getRevision(), claimed,
+        return new IslandVO(island.getName(), island.getCoins(), island.getXp(), level(island),
+                island.getGullItem(), island.getGullReadyAt(), island.getCollection(),
+                island.getInviteCode(), island.getFriends(), day, island.getRevision(), claimed,
                 island.getHarvests(), island.getPlots(), island.getOwned(), island.getPlaced(),
                 island.getAppleReadyAt(), todos, history, today, streak(island, now.toLocalDate()),
                 now.toInstant().toEpochMilli());

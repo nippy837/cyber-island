@@ -1,0 +1,29 @@
+package com.nippy.island;
+
+import java.util.List;
+
+public record VisitVO(
+        // 记录此次访问后的个人存档
+        IslandVO home,
+        // 对方允许展示的只读场景
+        Destination destination
+) {
+
+    public record Destination(
+            // 岛名
+            String name,
+            // 岛龄天数
+            long day,
+            // 花圃状态
+            List<Plot> plots,
+            // 当前可见的装饰
+            List<String> placed,
+            // 苹果成熟时间
+            List<Long> appleReadyAt,
+            // 服务端当前毫秒时间戳
+            long serverTime,
+            // 对方小岛的等级
+            int level
+    ) {
+    }
+}

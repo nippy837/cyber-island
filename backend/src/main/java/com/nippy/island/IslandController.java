@@ -22,8 +22,6 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-import static org.springframework.http.HttpStatus.BAD_REQUEST;
-
 @Slf4j
 @RestController
 @RequestMapping("/api/island")
@@ -33,7 +31,7 @@ public class IslandController {
     private static final Pattern GUEST_ID = Pattern.compile(
             "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
 
-    // 游客存档凭据，仅在游客模式、迁移游客岛和退出登录时使用
+    // 旧游客凭据仅用于检查可转入的存档版本和注册转入
     private static final String GUEST_HEADER = "X-Island-Id";
 
     // 防止已切换账号的旧页面提交操作，不作为登录凭据使用
@@ -55,9 +53,12 @@ public class IslandController {
     @GetMapping
     public ResponseEntity<IslandVO> get(HttpServletRequest request) {
         IslandOwner owner = currentOwner(request);
-        String islandId = owner == null ? guestId(request) : owner.islandId();
 
-        return view(owner, islandService.getIsland(islandId));
+        if (owner == null) {
+            return view(null, islandService.preview(guestId(request)));
+        }
+
+        return view(owner, islandService.getIsland(owner.islandId()));
     }
 
     // 注册时由用户选择是否保留游客进度
@@ -80,29 +81,35 @@ public class IslandController {
         return startSession(request, owner);
     }
 
-    // 注销当前会话，恢复当前浏览器的游客岛
+    // 注销当前会话，只返回固定预览
     @PostMapping("/logout")
     public ResponseEntity<IslandVO> logout(HttpServletRequest request, @RequestHeader(CONTEXT_HEADER) String context) {
         IslandOwner owner = checkContext(request, context);
-        String guestId = guestId(request);
 
         if (owner != null) {
             request.getSession(false).invalidate();
         }
 
-        return view(null, islandService.getIsland(guestId));
+        return view(null, islandService.preview(guestId(request)));
+    }
+
+    // 每次访问均按当前会话校验出航条件和目标岛的有效登岛码
+    @PostMapping("/visit")
+    public ResponseEntity<VisitVO> visit(HttpServletRequest request, @RequestBody VisitDTO input) {
+        IslandOwner owner = requireOwner(request);
+        VisitVO result = islandService.visit(owner.islandId(), input);
+
+        return view(owner, result);
     }
 
     @PostMapping("/action")
-    public ResponseEntity<IslandVO> apply(HttpServletRequest request, @RequestHeader(CONTEXT_HEADER) String context,
-                                          @RequestBody IslandActionDTO action) {
-        //1、校验页面对应的身份，再确定本次操作使用的存档
-        IslandOwner owner = checkContext(request, context);
-        String islandId = owner == null ? guestId(request) : owner.islandId();
+    public ResponseEntity<IslandVO> apply(HttpServletRequest request, @RequestBody IslandActionDTO action) {
+        //1、只允许登录用户操作自己的小岛
+        IslandOwner owner = requireOwner(request);
         long start = System.nanoTime();
 
         //2、日志不记录账号、密码、会话或存档凭据
-        IslandVO result = islandService.apply(islandId, action);
+        IslandVO result = islandService.apply(owner.islandId(), action);
         long costMillis = (System.nanoTime() - start) / 1_000_000L;
         log.info("小岛操作完成，type={}，revision={}，costMillis={}", action.type(), result.revision(), costMillis);
 
@@ -138,38 +145,48 @@ public class IslandController {
         return session == null ? null : (IslandOwner) session.getAttribute(OWNER_KEY);
     }
 
-    private IslandOwner checkContext(HttpServletRequest request, String context) {
+    private IslandOwner requireOwner(HttpServletRequest request) {
         IslandOwner owner = currentOwner(request);
-        String expected = owner == null ? GUEST_CONTEXT : owner.context();
 
-        if (!expected.equals(context)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "登录状态已变化，已重新载入小岛");
+        if (owner == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "请先登录自己的小岛");
         }
 
+        verifyContext(owner.context(), request.getHeader(CONTEXT_HEADER));
+
         return owner;
+    }
+
+    private IslandOwner checkContext(HttpServletRequest request, String context) {
+        IslandOwner owner = currentOwner(request);
+        verifyContext(owner == null ? GUEST_CONTEXT : owner.context(), context);
+
+        return owner;
+    }
+
+    private void verifyContext(String expected, String actual) {
+        if (!expected.equals(actual)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "登录状态已变化，已重新载入小岛");
+        }
     }
 
     private String guestId(HttpServletRequest request) {
         String value = request.getHeader(GUEST_HEADER);
         String id = value == null ? "" : value.toLowerCase(Locale.ROOT);
 
-        if (!GUEST_ID.matcher(id).matches()) {
-            throw new ResponseStatusException(BAD_REQUEST, "游客小岛标识无效，请刷新页面");
-        }
-
-        return id;
+        return GUEST_ID.matcher(id).matches() ? id : null;
     }
 
-    private ResponseEntity<IslandVO> view(IslandOwner owner, IslandVO island) {
+    private <T> ResponseEntity<T> view(IslandOwner owner, T result) {
         ResponseEntity.BodyBuilder response = ResponseEntity.ok().cacheControl(CacheControl.noStore());
 
         if (owner == null) {
-            return response.header(CONTEXT_HEADER, GUEST_CONTEXT).body(island);
+            return response.header(CONTEXT_HEADER, GUEST_CONTEXT).body(result);
         }
 
         return response.header("X-Island-Account", owner.username())
                 .header(CONTEXT_HEADER, owner.context())
-                .body(island);
+                .body(result);
     }
 
     @ExceptionHandler(ResponseStatusException.class)

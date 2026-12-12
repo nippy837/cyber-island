@@ -1,9 +1,9 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 
 export const seeds = {
-  daisy: { name: '小雏菊', seconds: 10, reward: 10 },
-  tulip: { name: '郁金香', seconds: 30, reward: 15 },
-  sunflower: { name: '向日葵', seconds: 60, reward: 20 },
+  daisy: { name: '小雏菊', seconds: 10, reward: 10, xp: 5 },
+  tulip: { name: '郁金香', seconds: 30, reward: 15, xp: 8 },
+  sunflower: { name: '向日葵', seconds: 60, reward: 20, xp: 12 },
 }
 export const items = {
   tent: { name: '野餐帐篷', price: 60 },
@@ -12,14 +12,7 @@ export const items = {
   boat: { name: '柠檬号帆船', price: 150 },
 }
 
-function getIdentity() {
-  let id = localStorage.getItem('island-id')
-  if (!id) {
-    id = crypto.randomUUID()
-    localStorage.setItem('island-id', id)
-  }
-  return id
-}
+export const treasures = { fries: '小薯条', crumbs: '面包屑', rod: '小鱼竿', diamond: '小钻石' }
 
 export function useIsland() {
   const island = shallowRef(null)
@@ -50,13 +43,20 @@ export function useIsland() {
     return send(method, { ...credentials, revision: island.value.revision })
   }
 
+  function visit(code) {
+    return send('visit', { code, revision: island.value.revision })
+  }
+
   // 所有写操作携带当前页面的身份标记。切换账号后，旧页面不会误写新账号。
   async function send(method, body) {
     if (busy.value) return false
     busy.value = true
     error.value = ''
     try {
-      const headers = { 'X-Island-Id': getIdentity() }
+      const headers = {}
+      // 只有以前保存过游客岛的浏览器才需要在注册时认领原有进度。
+      const guest = localStorage.getItem('island-id')
+      if (guest && (!username.value || method === 'logout')) headers['X-Island-Id'] = guest
       const options = { headers, cache: 'no-store', signal: AbortSignal.timeout(12000) }
       if (method) {
         headers['Content-Type'] = 'application/json'
@@ -65,13 +65,14 @@ export function useIsland() {
         options.body = JSON.stringify(body)
       }
       const response = await fetch('/api/island' + (method ? '/' + method : ''), options)
-      const data = await response.json()
-      if (response.status === 409) {
+      const payload = await response.json()
+      const data = payload.home ?? payload
+      if (response.status === 409 || (response.status === 401 && username.value)) {
         busy.value = false
         if (await send()) error.value = data.message
         return false
       }
-      if ([400, 401, 429].includes(response.status)) {
+      if ([400, 401, 403, 404, 429].includes(response.status)) {
         error.value = data.message
         return false
       }
@@ -87,14 +88,14 @@ export function useIsland() {
       offline.value = false
       document.title = data.name + ' · 我的赛博小岛'
 
-      if (method === 'register' && body.importGuest) localStorage.setItem('island-id', crypto.randomUUID())
-      if (method && method !== 'action') {
+      if (method === 'register' && body.importGuest) localStorage.removeItem('island-id')
+      if (['register', 'login', 'logout'].includes(method)) {
         // 只通知其他标签页重读会话，不在本地存储账号、密码或登录凭据。
         localStorage.setItem('island-account-change', crypto.randomUUID())
       } else if (changed) {
         identityChange.value++
       }
-      return true
+      return method === 'visit' ? payload.destination : true
     } catch (e) {
       offline.value = true
       error.value = e.name === 'SecurityError' ? '请允许本站存储小岛进度' : '暂时连不上小岛，请重新连接'
@@ -135,5 +136,5 @@ export function useIsland() {
     window.removeEventListener('online', refresh)
     window.removeEventListener('storage', syncAccount)
   })
-  return { island, now, busy, offline, error, plots, ready, request, username, account, identityChange }
+  return { island, now, busy, offline, error, plots, ready, request, username, account, visit, identityChange }
 }

@@ -1,12 +1,27 @@
 package com.nippy.island;
 
 import java.util.List;
+import java.util.Map;
 
 public record IslandVO(
         // 岛名
         String name,
         // 金币余额
         int coins,
+        // 累计经验值
+        int xp,
+        // 小岛当前等级
+        int level,
+        // 海鸥携带的物品编号
+        String gullItem,
+        // 海鸥下次可领取的毫秒时间戳
+        long gullReadyAt,
+        // 海鸥收藏物品数量
+        Map<String, Integer> collection,
+        // 仅在本人登录后返回的登岛码
+        String inviteCode,
+        // 最近访问的好友
+        List<IslandFriend> friends,
         // 登岛第几天
         long day,
         // 保存成功后的版本

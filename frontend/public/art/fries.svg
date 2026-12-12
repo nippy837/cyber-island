@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <defs>
+    <linearGradient id="potato" x2=".96" y2=".12">
+      <stop stop-color="#ffbb2f"/><stop offset=".32" stop-color="#fff08d"/><stop offset=".74" stop-color="#ffcd3a"/><stop offset="1" stop-color="#f39120"/>
+    </linearGradient>
+    <radialGradient id="carton" cx=".32" cy=".08" r=".97">
+      <stop stop-color="#ff9470"/><stop offset=".52" stop-color="#ff5840"/><stop offset=".9" stop-color="#df302d"/><stop offset="1" stop-color="#c42028"/>
+    </radialGradient>
+    <linearGradient id="star" x2=".12" y2="1">
+      <stop stop-color="#fff9b2"/><stop offset=".5" stop-color="#ffd756"/><stop offset="1" stop-color="#ffad1c"/>
+    </linearGradient>
+    <g id="stick">
+      <rect x="-5.5" width="12" height="45" rx="3" fill="#d77e22"/>
+      <rect x="-5.5" width="10.5" height="44" rx="2.5" fill="url(#potato)"/>
+      <rect x="-5.5" width="11" height="4" rx="2" fill="#fff4ad"/>
+      <path d="M-3 6v13" stroke="#fff7bc" stroke-width="1.6" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <g transform="rotate(-6 48 48)">
+    <path d="M12 37q34-16 72 0L71 73H24Z" fill="#ae2a18"/>
+    <use href="#stick" transform="translate(15 22) rotate(-17)"/>
+    <use href="#stick" transform="translate(29 10) rotate(-8)"/>
+    <use href="#stick" transform="translate(44 5) rotate(3)"/>
+    <use href="#stick" transform="translate(59 12) rotate(7)"/>
+    <use href="#stick" transform="translate(76 15) rotate(13)"/>
+    <use href="#stick" transform="translate(29 26) rotate(-14)"/>
+    <use href="#stick" transform="translate(49 20) rotate(2)"/>
+    <use href="#stick" transform="translate(65 27) rotate(9)"/>
+    <path d="M12 37q36 20 72 0l-7 44q-1 9-9 10H28q-8-1-9-10Z" fill="#ac2925"/>
+    <path d="M12 37q0-4 5-2 32 18 62 0 5-2 5 2l-7 42q-2 9-10 9H29q-8 0-10-9Z" fill="url(#carton)"/>
+    <path d="M14 37q34 20 68 0" fill="none" stroke="#ffb67c" stroke-width="3" stroke-linecap="round"/>
+    <path d="M18 44l4 25" stroke="#ffa583" stroke-width="3" stroke-linecap="round"/>
+    <g fill="#c63222"><path id="badge" d="M46 54q2-4 4 0l4 7 8 1q4 1 1 4l-6 6 1 7q1 4-3 2l-7-4-7 4q-4 2-3-2l1-7-6-6q-3-3 1-4l8-1Z"/></g>
+    <use href="#badge" transform="translate(0 -2)" style="fill:url(#star)"/>
+  </g>
+</svg>

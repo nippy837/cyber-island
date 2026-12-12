@@ -39,7 +39,7 @@ async function complete(todo) {
   deleting.value = null
   if (await props.run('COMPLETE_TODO', todo.id)) {
     const entry = props.island.history[0]
-    feedback('完成啦！金币 +' + entry.reward + (entry.bonus ? '，含连续打卡奖励 +' + entry.bonus : ''))
+    feedback('经验 +10 · 金币 +' + entry.reward + (entry.bonus ? '，含连续打卡奖励 +' + entry.bonus : ''))
   }
 }
 

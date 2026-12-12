@@ -12,14 +12,16 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Getter
 @Setter
 @TableName(value = "cyber_island", autoResultMap = true)
 public class IslandEntity {
 
-    // 游客使用 UUID，账号使用服务端分配的独立标识
+    // 游客仅可在注册时转入旧存档，账号岛标识由服务端分配
     @TableId(type = IdType.INPUT)
     private String islandId;
 
@@ -27,7 +29,27 @@ public class IslandEntity {
     private String name = "小满岛";
 
     // 金币余额
-    private int coins = 120;
+    private int coins;
+
+    // 只保存累计经验，等级按照当前规则计算
+    private int xp;
+
+    // 当前海鸥物品在领走前保持不变
+    private String gullItem;
+
+    // 下次可以领取海鸥物品的毫秒时间戳
+    private long gullReadyAt;
+
+    // 各种海鸥物品的累计数量
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private Map<String, Integer> collection = new HashMap<>(Map.of("fries", 0, "crumbs", 0, "rod", 0, "diamond", 0));
+
+    // 自己的登岛码，游客不分配
+    private String inviteCode;
+
+    // 访问过的好友，最近一次在前
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private List<IslandFriend> friends = new ArrayList<>();
 
     // 累计收获次数
     private int harvests;

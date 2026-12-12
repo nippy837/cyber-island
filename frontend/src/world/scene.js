@@ -4,6 +4,7 @@ import { makeIsland, plotX, flower } from './island.js'
 import { makeDecoration } from './decorations.js'
 import { makeSea } from './sea.js'
 import { createGrowth } from './growth.js'
+import { createDelivery } from './gull.js'
 
 const locations = {
   tent: [-2.27, 0.622, 1.12, 0.24],
@@ -60,7 +61,7 @@ function nightLights(scene, positions) {
   return material
 }
 
-function atmosphere(scene, chimney) {
+function atmosphere(scene, chimney, birds) {
   const rng = randomSequence(72)
   const clouds = [
     [-8.6, -7, 1.34],
@@ -92,7 +93,7 @@ function atmosphere(scene, chimney) {
     scene.add(obj)
     return obj
   })
-  const birds = Array.from({ length: 5 }, () => {
+  for (let i = 0; i < 5; i++) {
     const body = group(scene, 0, 0, 0)
     oval(body, 0xfffafa, 0, 0, 0, 0.15, 0.065, 0.072)
     oval(body, 0xffffff, 0.12, 0.055, 0, 0.071)
@@ -103,8 +104,8 @@ function atmosphere(scene, chimney) {
       oval(wing, 0x47627a, -0.03, -0.04, side * 0.347, 0.055, 0.022, 0.136).rotation.x = side * 0.38
     }
     body.userData.part = 'gull'
-    return body
-  })
+    birds.push(body)
+  }
   return (time) => {
     clouds.forEach(({ cloud, x }, i) => {
       cloud.position.x = x + Math.sin(time * 0.075 + i) * 0.85
@@ -133,7 +134,73 @@ function atmosphere(scene, chimney) {
   }
 }
 
-export function createScene(canvas, { reduced, onMove, onGarden, onTalk, onPick, onDrag }) {
+// 只在按钮锚点移动时通知 Vue，避免静止状态反复更新页面。
+function marker(callback) {
+  let previous
+  return (point) => {
+    if (point === previous) return
+    if (point && previous && Math.hypot(point.x - previous.x, point.y - previous.y) < 0.8) return
+    previous = point
+    callback?.(point)
+  }
+}
+
+function createVoyage(scene, boat) {
+  const origin = boat.position.clone()
+  const heading = boat.rotation.y
+  const wake = group(scene, origin.x, 0.028, origin.z, heading)
+  wake.visible = false
+  const foam = new T.MeshBasicMaterial({ color: 0xe3ffff, transparent: true, depthWrite: false })
+  const trail = new T.SphereGeometry(1, 10, 6)
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 5; i++) {
+      const bubble = place(wake, new T.Mesh(trail, foam), 0, 0, side * (0.19 + 0.105 * i), side * 0.25)
+      bubble.scale.set(0.39 - i * 0.035, 0.014, 0.071 - i * 0.01)
+      bubble.raycast = () => {}
+    }
+  }
+  let departure = null
+  return {
+    start() {
+      if (departure === null && boat.visible) departure = performance.now()
+    },
+    reset() {
+      departure = null
+      boat.position.copy(origin)
+      boat.rotation.set(0, heading, 0)
+      wake.visible = false
+    },
+    tick(now, time, still, amount) {
+      const progress = departure === null ? 0 : still ? 1 : T.MathUtils.clamp((now - departure) / 800, 0, 1)
+      boat.visible = amount > 0 && progress < 1
+      wake.visible = boat.visible && progress > 0
+      if (!boat.visible) return
+      const distance = progress * (1.4 + 8.6 * progress)
+      boat.position.x = origin.x + distance * Math.cos(heading)
+      boat.position.z = origin.z - distance * Math.sin(heading)
+      boat.position.y = origin.y + Math.cos(time * 1.72) * 0.049 + 0.079 * Math.sin(progress * Math.PI)
+      boat.rotation.z = Math.sin(time * 1.72) * 0.06 + 0.115 * Math.sin(progress * Math.PI)
+      if (wake.visible) {
+        const stretch = Math.min(1, distance / 2.8)
+        wake.position.set(boat.position.x, 0.025, boat.position.z)
+        wake.scale.setScalar(stretch)
+        foam.opacity = 0.79 * (1 - T.MathUtils.smoothstep(progress, 0.68, 1))
+        wake.children.forEach((bubble, i) => {
+          bubble.position.x = -0.54 - (i % 5) * 0.56 + 0.09 * Math.sin(i + progress * 22)
+        })
+      }
+    },
+    marker(project) {
+      if (!boat.visible || departure !== null || boat.scale.x < 0.99) return null
+      return project(origin.x + 0.08, origin.y + 2.02, origin.z + 0.03)
+    },
+  }
+}
+
+export function createScene(
+  canvas,
+  { reduced, onMove, onGarden, onTalk, onPick, onDrag, onLootMove, onBoatMove },
+) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'low-power' })
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
@@ -158,8 +225,13 @@ export function createScene(canvas, { reduced, onMove, onGarden, onTalk, onPick,
   const growth = createGrowth(scene, apples, renderer, project)
   const ray = new T.Raycaster()
   const glow = nightLights(scene, lamps)
-  const updateAir = atmosphere(scene, chimney)
+  const birds = []
+  const updateAir = atmosphere(scene, chimney, birds)
   const decorations = buildDecorations(scene)
+  const voyage = createVoyage(scene, decorations.find((d) => d.id === 'boat').obj)
+  const delivery = createDelivery(scene)
+  const moveLoot = marker(onLootMove)
+  const moveBoat = marker(onBoatMove)
   const flowers = plotX.map((x, index) => {
     const kinds = {}
     for (const kind of ['daisy', 'tulip', 'sunflower']) {
@@ -259,20 +331,20 @@ export function createScene(canvas, { reduced, onMove, onGarden, onTalk, onPick,
           dirty = true
         }
         if (obj.visible && id === 'windmill') obj.children[0].rotation.z = -time * 0.68
-        if (obj.visible && id === 'boat') {
-          obj.position.y = 0.055 + Math.cos(time * 1.72) * 0.049
-          obj.rotation.z = Math.sin(time * 1.72) * 0.06
-        }
+        if (id === 'boat') voyage.tick(now, time, still, deco.amount)
         if (obj.visible && id === 'balloons') obj.rotation.z = Math.sin(time * 1.3) * 0.08
       }
     }
     if (growth.tick(time, still)) dirty = true
+    if (delivery.tick(time, still)) dirty = true
     if (still && !dirty) return
     dirty = false
     kitten.position.y = 0.62 + 0.41 * Math.sin(Math.PI * Math.min(1, (time - catTime) * 1.84))
     kitten.rotation.y = -0.28 + Math.sin(time * 1.13) * 0.24
     updateSea(time, night)
     updateAir(time)
+    moveLoot(delivery.marker(project))
+    moveBoat(voyage.marker(project))
     renderer.render(scene, camera)
   }
 
@@ -311,10 +383,21 @@ export function createScene(canvas, { reduced, onMove, onGarden, onTalk, onPick,
     ray.setFromCamera({ x: (2 * point.x) / width - 1, y: 1 - (2 * point.y) / height }, camera)
     const hits = ray.intersectObjects(visible, false)
     let part = hits.map(partOfHit).find(Boolean) || 'sea'
+    const radius = e.pointerType === 'touch' ? 23 : 12
+    if (['sand', 'sea', 'starfish', 'grass', 'soil', 'cloud', 'rock'].includes(part)) {
+      if (delivery.near(point, project, radius)) return onTalk('loot', point)
+      if (
+        birds.some(({ position }) => {
+          const p = project(position.x, position.y, position.z)
+          return Math.hypot(point.x - p.x, point.y - p.y) < radius
+        })
+      )
+        return onTalk('gull', point)
+    }
     if (part === 'tree0' || part === 'tree1') {
       part = growth.nearest(part, point, e.pointerType === 'touch' ? 17 : 11)
     }
-    if (part === 'garden') return onGarden()
+    if (part === 'garden') return onGarden(undefined, point)
     if (part.startsWith('flower')) return onGarden(Number(part.slice(6)), point)
     if (part.startsWith('apple')) return onPick(Number(part.slice(5)), point)
     if (part === 'cat') catTime = clock.elapsed
@@ -352,6 +435,7 @@ export function createScene(canvas, { reduced, onMove, onGarden, onTalk, onPick,
     sync(state, serverTime, dark) {
       island = state
       isDark = dark
+      if (delivery.sync(state, serverTime, clock.elapsed)) dirty = true
       if (growth.sync(state, serverTime)) dirty = true
       state.plots.forEach((plot, i) => {
         for (const [kind, obj] of Object.entries(flowers[i])) {
@@ -378,7 +462,13 @@ export function createScene(canvas, { reduced, onMove, onGarden, onTalk, onPick,
     rotate(value) {
       yaw += value
     },
+    sail() {
+      voyage.start()
+      dirty = true
+    },
     reset() {
+      voyage.reset()
+      dirty = true
       yaw = angle - Math.atan2(Math.sin(angle), Math.cos(angle))
       zoom = 1
     },
