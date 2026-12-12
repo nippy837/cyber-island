@@ -107,3 +107,29 @@ CREATE TABLE IF NOT EXISTS cyber_island_visit (
     PRIMARY KEY (id),
     UNIQUE KEY uk_island_visit (island_id, visitor, visited_on, activity)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '到访与互动去重';
+
+CREATE TABLE IF NOT EXISTS cyber_island_goal_archive (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '纪念树编号',
+    island_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '小岛标识',
+    goal_key CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '原目标编号',
+    title VARCHAR(50) NOT NULL COMMENT '完成时的私密标题',
+    category VARCHAR(20) NOT NULL COMMENT '活动分类',
+    days INT UNSIGNED NOT NULL COMMENT '累计打卡天数',
+    planted_on DATE DEFAULT NULL COMMENT '种下日期',
+    completed_on DATE NOT NULL COMMENT '达成日期',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_island_goal (island_id, goal_key),
+    KEY idx_island_trees (island_id, id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '目标树私人纪念册';
+
+CREATE TABLE IF NOT EXISTS cyber_island_album (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '照片编号',
+    island_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '归属岛屿',
+    taken_on DATE NOT NULL COMMENT '北京时间拍摄日',
+    slot TINYINT UNSIGNED NOT NULL COMMENT '0 为每日记录，1 至 12 为手动，20 起为纪念',
+    taken_at BIGINT UNSIGNED NOT NULL COMMENT '拍摄时间戳，毫秒',
+    scene JSON NOT NULL COMMENT '只读的单帧画面，不含历史、余额和任务正文',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_day_slot (island_id, taken_on, slot),
+    KEY idx_album_time (island_id, taken_at, id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '时光相册，一张照片一行';

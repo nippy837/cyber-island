@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { decorations, pines, apples } from '../decor/furnishings.js'
+import { isMemorial } from '../life/goalTree.js'
+import { memorialTree } from './memorial.js'
 
 // 草坪坐标、占地半径和 Java 的 LayoutService 保持一致，保存时再由服务端校验。
 const footprints = {
@@ -11,7 +13,8 @@ const footprints = {
   tree0: 0.47,
   tree1: 0.39,
 }
-const radius = (id) => (pines.includes(id) ? 0.23 : apples.includes(id) ? 0.14 : footprints[id])
+const radius = (id) =>
+  isMemorial(id) ? 0.34 : pines.includes(id) ? 0.23 : apples.includes(id) ? 0.14 : footprints[id]
 const height = 0.62
 
 export function createEditor(root, entries, camera, canvas, change, render) {
@@ -38,13 +41,31 @@ export function createEditor(root, entries, camera, canvas, change, render) {
   root.add(dots, halo)
   const choices = []
   let selected, pose, occupied
+  let template
+
+  function growMemorial(id) {
+    template ??= memorialTree()
+    const obj = template.clone()
+    obj.userData.part = id
+    obj.position.set(-2.84, height, 0.24)
+    root.add(obj)
+    movable.set(id, { id, obj })
+  }
 
   // 枝头苹果跟随果树。移到草地后只改变父节点和位置，仍沿用原来的成熟时间。
   function sync(state) {
     const layout = state.life?.layout ?? {}
+    for (const id of Object.keys(layout)) {
+      if (isMemorial(id) && !movable.has(id)) growMemorial(id)
+    }
     for (const entry of movable.values()) {
       if (selected === entry) continue
       const { id, obj, tree, defaultPose } = entry
+      if (isMemorial(id) && !layout[id]) {
+        root.remove(obj)
+        movable.delete(id)
+        continue
+      }
       const branch = tree && !layout[id] ? movable.get(tree).obj : null
       const parent = branch || root
       if (obj.parent !== parent) parent.add(obj)
@@ -111,6 +132,7 @@ export function createEditor(root, entries, camera, canvas, change, render) {
   }
 
   function begin(id, state) {
+    if (isMemorial(id) && !movable.has(id) && state) growMemorial(id)
     if (!movable.has(id) || !state || (decorations.includes(id) && !state.owned?.includes(id))) return
     if (selected) end(state)
     selected = movable.get(id)

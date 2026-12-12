@@ -11,7 +11,7 @@ import static com.nippy.island.common.Rules.require;
 public final class GullService {
 
     // 每次领取的经验奖励
-    private static final int GULL_XP = 3;
+    public static final int GULL_XP = 3;
 
     // 拾取后至少 2 分钟再来，最长 59 分钟，给接近沙滩和落地留出时间
     private static final long MIN_GULL_DELAY_MILLIS = 2 * 60_000L;

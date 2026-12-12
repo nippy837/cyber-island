@@ -19,14 +19,14 @@ export const trophies = {
 }
 
 export const fishTypes = {
-  puffer: { name: '河豚', hint: '全天可钓', price: 6, color: '#e7ac3c' },
-  bluefish: { name: '蓝鳍鱼', hint: '全天可钓', price: 8, color: '#318ada' },
-  clown: { name: '小丑鱼', hint: '晴朗的白天', price: 10, color: '#f67529' },
-  lantern: { name: '灯笼鱼', hint: '入夜后', price: 10, color: '#5651a1' },
-  snowfish: { name: '雪花鱼', hint: '下雪时', price: 20, color: '#81cbdb' },
-  rainfish: { name: '彩虹鱼', hint: '雨过天晴', price: 25, color: '#e97b98' },
-  jelly: { name: '星光水母', hint: '流星雨期间', price: 30, color: '#b995ec' },
-  koi: { name: '黄金锦鲤', hint: '全天罕见', price: 50, color: '#f69f0d' },
+  puffer: { name: '河豚', hint: '全天可钓', color: '#e7ac3c' },
+  bluefish: { name: '蓝鳍鱼', hint: '全天可钓', color: '#318ada' },
+  clown: { name: '小丑鱼', hint: '晴朗的白天', color: '#f67529' },
+  lantern: { name: '灯笼鱼', hint: '入夜后', color: '#5651a1' },
+  snowfish: { name: '雪花鱼', hint: '下雪时', color: '#81cbdb' },
+  rainfish: { name: '彩虹鱼', hint: '雨过天晴', color: '#e97b98' },
+  jelly: { name: '星光水母', hint: '流星雨期间', color: '#b995ec' },
+  koi: { name: '黄金锦鲤', hint: '全天罕见', color: '#f69f0d' },
 }
 export const fishNames = Object.fromEntries(Object.entries(fishTypes).map(([id, fish]) => [id, fish.name]))
 
@@ -44,8 +44,17 @@ export const wildlife = {
   firefly: ['萤火虫', '暖季的夜晚'],
   snail: ['蜗牛', '湿润的草地'],
   frog: ['青蛙', '雨天的小水坑'],
-  bunny: ['小兔', '偶尔来做客'],
-  fox: ['小狐狸', '等它在岛上安家'],
+  bunny: ['小兔', '建岛第 2 天起入住'],
+  fox: ['小狐狸', '建岛第 8 天起入住'],
+  mushroom: ['红伞菇', '雨停后的草地'],
+  bee: ['蜜蜂', '晴或多云的白天，花圃开花或建好菜园'],
+  otter: ['小水獭', '鱼缸养鱼或建好水下世界'],
+}
+export const keepsakes = {
+  springBlossom: ['樱花签', '春 · 花瓣压成的小书签'],
+  summerStar: ['金海星', '夏 · 潮水送来的星星'],
+  autumnLeaf: ['枫叶', '秋 · 留住一抹晚霞'],
+  winterFlake: ['雪晶', '冬 · 不会融化的雪花'],
 }
 export const wonders = {
   aurora: ['极光', '留意冬夜的天空'],
@@ -62,20 +71,14 @@ export const souvenirs = {
   archipelago: ['海风徽章', '找找松林下的木箱'],
 }
 
-export const homes = [
-  { name: '温馨木屋', level: 1, coins: 0, wood: 0 },
-  { name: '花园小屋', level: 5, coins: 150, wood: 1 },
-  { name: '阁楼海景房', level: 8, coins: 300, wood: 2 },
-  { name: '双层别墅', level: 12, coins: 600, wood: 3 },
-  { name: '玻璃花房庄园', level: 18, coins: 1200, wood: 4 },
-]
-export const areas = {
-  garden: { name: '菜园', level: 8, coins: 180 },
-  aquarium: { name: '水下世界', level: 8, coins: 300, hint: '鱼缸扩到 10 条' },
-  forest: { name: '森林瀑布', level: 15, coins: 450 },
-  spring: { name: '温泉', level: 15, coins: 600, gems: 1 },
-  observatory: { name: '天文台', level: 20, coins: 800, gems: 2, hint: '晴夜也能许愿' },
-  archipelago: { name: '私人群岛', level: 30, coins: 1500, gems: 3, hint: '解锁群岛航线' },
+// 这里仅定义展示顺序与用途，价格和等级由服务器下发。
+export const areaHints = {
+  garden: '',
+  aquarium: '',
+  forest: '',
+  spring: '',
+  observatory: '晴夜也能许愿',
+  archipelago: '解锁群岛航线',
 }
 
 const personalities = {

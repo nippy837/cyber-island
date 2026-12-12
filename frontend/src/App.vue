@@ -1,9 +1,10 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import {
   ChevronLeft,
   X,
   Camera,
+  Armchair,
   Sparkles,
   Flower2,
   Sprout,
@@ -36,6 +37,7 @@ import { portraitIcon } from './social/appearances.js'
 import TravelPanel from './avatar/TravelPanel.vue'
 import { useMusic } from './music/useMusic.js'
 import MusicPanel from './music/MusicPanel.vue'
+import IslandFocus from './album/IslandFocus.vue'
 import SettingsPanel from './shell/SettingsPanel.vue'
 import GuidePanel from './shell/GuidePanel.vue'
 import ProfilePanel from './account/ProfilePanel.vue'
@@ -72,6 +74,8 @@ const {
 } = store
 const fishReady = computed(() => island.value?.life?.biteAt && island.value.life.biteAt <= now.value)
 const destination = ref(null)
+const mode = ref('')
+const replay = shallowRef(null)
 const current = computed(() => destination.value || island.value)
 const own = computed(() => !!username.value && !destination.value)
 const accountLabel = computed(() => username.value || '登录 / 注册')
@@ -122,6 +126,7 @@ const {
   snapshot,
   keyCamera,
 } = useScene({
+  replay,
   island,
   current,
   own,
@@ -136,7 +141,7 @@ const {
   onGarden: (...args) => garden(...args),
   onPick: (...args) => pickApple(...args),
 })
-const { plots, ready, countdown, pickApple, garden, harvest } = useGarden(store, {
+const { plots, chosenPlot, ready, countdown, pickApple, garden, harvest } = useGarden(store, {
   own,
   current,
   destination,
@@ -181,6 +186,7 @@ const {
   souvenirFound,
   cancelPassage,
 } = useVoyage(store, {
+  replay,
   own,
   destination,
   scene,
@@ -198,6 +204,7 @@ const {
   },
 })
 const talk = useEncounters({
+  readPage,
   island,
   now,
   own,
@@ -223,7 +230,7 @@ const talk = useEncounters({
 async function picture() {
   if (dialog.value.open) {
     close()
-    // 弹层期间场景会暂停。先把新上岛的朋友放到码头，再截取合影。
+    // 先把新上岛的朋友放到码头，再截取合影。
     await nextTick()
     await new Promise(requestAnimationFrame)
   }
@@ -277,7 +284,7 @@ async function runLife(type, value = '', extra = '') {
     const xp = after.xp - before.xp
     explore(
       value,
-      '经验 +' + xp + ' · 木材 +' + wood + ' · 贝壳 +' + shells + (gems ? ' · 钻石 +' + gems : ''),
+      '经验 +' + xp + ' · 木材 +' + wood + ' · 贝壳 +' + shells + (gems ? ' · 钻石 +' + gems : '')
     )
   }
   if (type === 'RESET_LAYOUT') {
@@ -312,7 +319,25 @@ async function runTodo(type, value, extras) {
   return ok
 }
 
-function open(id) {
+function exitFocus() {
+  if (!mode.value) return
+  mode.value = ''
+  replay.value = null
+  clearFeedback()
+  scene.value?.focus('')
+  nextTick(() => canvas.value?.focus({ preventScroll: true }))
+}
+
+function open(id, plot = null) {
+  if (id === 'rest' || (id === 'album' && own.value)) {
+    if (!loaded.value) return notify('开启 3D 画面后就能使用')
+    if (id === 'album') previewSky(null)
+    close()
+    clearFeedback()
+    mode.value = id
+    scene.value.focus(id)
+    return
+  }
   bubble.value = null
   if (!island.value && !offline.value) return
   if (offline.value) return request()
@@ -325,11 +350,13 @@ function open(id) {
     id = destination.value ? 'guide' : 'account'
   clearFriendNotice()
   if (id === 'friends') readFriends()
+  if (id === 'grow') chosenPlot.value = plot
 
   show(id)
 }
 
 function changeIsland(message) {
+  exitFocus()
   cancelPassage()
   clearFeedback()
   previewSky(null)
@@ -350,10 +377,10 @@ async function switchAccount(method, credentials) {
   changeIsland(method === 'logout' ? '已退出登录，回到游客小岛' : '欢迎登岛，' + username.value)
 }
 
-async function action(type, value, message, stay = false) {
+async function action(type, value, message, stay = false, extras) {
   const origin = panel.value
   const before = island.value
-  if (!(await request(type, value))) {
+  if (!(await request(type, value, extras))) {
     if (!dialog.value.open && !offline.value && error.value) notify(error.value)
     return
   }
@@ -366,11 +393,19 @@ async function action(type, value, message, stay = false) {
 
 <template>
   <main
-    :class="{ calm, night: isNight, touring: !own, crossing: !!sailing, arranging: !!editing }"
+    :class="{
+      calm,
+      night: isNight,
+      touring: !own,
+      crossing: !!sailing,
+      arranging: !!editing,
+      focused: !!mode,
+    }"
     :inert="!!sailing"
   >
     <canvas
       v-show="!fallback"
+      :inert="!!mode"
       ref="canvas"
       :class="{ loaded }"
       tabindex="0"
@@ -448,7 +483,12 @@ async function action(type, value, message, stay = false) {
     </div>
     <div ref="boatPin" hidden class="pin boat-pin" v-show="own && !moved">
       <button @click="open('friends')" aria-label="乘船拜访">
-        <span><LockKeyhole v-if="island?.level < 3" :size="16" /><Sailboat v-else :size="18" />出航</span>
+        <span
+          ><LockKeyhole v-if="island && island.level < island.rules.sailingLevel" :size="16" /><Sailboat
+            v-else
+            :size="18"
+          />出航</span
+        >
       </button>
     </div>
     <div ref="lootPin" hidden class="pin loot-pin" v-show="own && !moved">
@@ -472,7 +512,16 @@ async function action(type, value, message, stay = false) {
         >
           <Crosshair />
         </button> </Transition
-      ><button class="glass round" title="拍张照片" aria-label="拍张照片" @click="snapshot">
+      ><button
+        v-if="!destination"
+        class="glass round rest-toggle"
+        title="陪伴模式"
+        aria-label="陪伴模式"
+        @click="open('rest')"
+      >
+        <Armchair />
+      </button>
+      <button class="glass round" title="拍张照片" aria-label="拍张照片" @click="snapshot">
         <Camera />
       </button>
       <div class="glass zoom">
@@ -511,6 +560,21 @@ async function action(type, value, message, stay = false) {
       @home="sailHome"
       @souvenir="findSouvenir"
     />
+    <Transition name="fade">
+      <IslandFocus
+        v-if="mode"
+        :album="mode === 'album'"
+        :key="username || 'guest'"
+        :read-page="readPage"
+        :capture="store.capture"
+        :audible="audible"
+        :sound-label="soundLabel"
+        @sound="toggleAudio"
+        @frame="replay = $event"
+        @exit="exitFocus"
+        @download="snapshot"
+      />
+    </Transition>
     <dialog
       ref="dialog"
       aria-labelledby="sheet-title"
@@ -544,6 +608,8 @@ async function action(type, value, message, stay = false) {
         >
           <div class="body" :key="panel">
             <LifePanel
+              :loaded="loaded"
+              @move="startEdit"
               :read-page="readPage"
               v-if="own && lifePages[panel]"
               :page="panel"
@@ -564,6 +630,8 @@ async function action(type, value, message, stay = false) {
             <MusicPanel v-else-if="panel === 'music' && username" :music="music" :sound="sound" />
             <VisitPanel
               v-else-if="panel === 'host' && visiting"
+              :key="username + ':' + destination.username"
+              :username="username"
               :destination="destination"
               :people="people"
               :island="island"
@@ -643,7 +711,13 @@ async function action(type, value, message, stay = false) {
               @preview="previewSky"
             />
 
-            <GuidePanel v-else-if="panel === 'guide'" :own="own" :destination="destination" @open="open" />
+            <GuidePanel
+              v-else-if="panel === 'guide'"
+              :own="own"
+              :rules="island.rules"
+              :destination="destination"
+              @open="open"
+            />
             <RewardPanel
               v-else-if="panel === 'daily'"
               :island="island"
@@ -654,6 +728,7 @@ async function action(type, value, message, stay = false) {
             <WalletPanel v-else-if="panel === 'wallet' && own" :island="island" :read-page="readPage" />
             <GardenPanel
               v-else-if="panel === 'grow'"
+              :initial-plot="chosenPlot"
               :plots="plots"
               :island="island"
               :now="now"

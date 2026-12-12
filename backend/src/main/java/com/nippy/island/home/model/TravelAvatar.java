@@ -14,12 +14,12 @@ public record TravelAvatar(
         Integer color
 ) {
     public static final TravelAvatar CAT = new TravelAvatar("cat", 0, 0, 0);
-    private static final int HUMAN_LEVEL = 5;
+    public static final int HUMAN_LEVEL = 5;
 
     public static void choose(IslandEntity island, TravelAvatar avatar) {
         //1、只允许选择已解锁的形象，等级以当前存档为准
         require(avatar != null && ("cat".equals(avatar.type()) || "human".equals(avatar.type())), "请选择出行形象");
-        require("cat".equals(avatar.type()) || island.level() >= HUMAN_LEVEL, "达到 5 级后才能使用小人形象");
+        require("cat".equals(avatar.type()) || island.level() >= HUMAN_LEVEL, "达到 " + HUMAN_LEVEL + " 级后才能使用小人形象");
 
         //2、只保存画面支持的搭配编号
         require(avatar.skin() != null && avatar.skin() >= 0 && avatar.skin() < 4, "请选择一种肤色");

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { treeStage } from '../life/goalTree.js'
 import { box, cylinder, group, mesh, oval, ring, tau } from './shapes.js'
 import {
   cocoa,
@@ -168,7 +169,8 @@ function createTree(root) {
     const days = life.treeDays || 0
     const ratio = days / (life.treeTarget || 1)
     tree.scale.setScalar(0.34 + Math.min(1, Math.sqrt(ratio)) * 0.69)
-    petals.visible = days >= Math.min(30, Math.ceil(0.3 * life.treeTarget))
+    const stage = treeStage(days, life.treeTarget)
+    petals.visible = stage === 'bloom' || stage === 'grown'
     ribbons.visible = ratio >= 1
   }
 }

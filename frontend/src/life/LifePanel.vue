@@ -1,8 +1,8 @@
 <script setup>
 import CatPanel from './CatPanel.vue'
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
-import { Check, ChevronRight, LockKeyhole } from '@lucide/vue'
-import { catDetails, homes, wonders, fishNames } from './catalog.js'
+import { Check, ChevronRight, Images, LockKeyhole } from '@lucide/vue'
+import { catDetails, areaHints, wonders, fishNames } from './catalog.js'
 import DiaryPanel from '../diary/DiaryPanel.vue'
 import ProgressBar from './ProgressBar.vue'
 import Goals from './Goals.vue'
@@ -19,44 +19,46 @@ const props = defineProps({
   busy: Boolean,
   run: Function,
   readPage: Function,
+  loaded: Boolean,
 })
-const emit = defineEmits(['open', 'equip'])
+const emit = defineEmits(['open', 'equip', 'move'])
 const go = (id) => emit('open', id)
 const life = computed(() => props.island.life)
 const subpages = { goals: Goals, fishing: Fishing, atlas: Atlas, build: Build, explore: Explore }
 const notice = ref('')
 let timer
+const rules = computed(() => props.island.rules)
 const streakHint = computed(() => {
   const { completedToday, streak } = props.island
-  if (completedToday) return streak > 1 ? '今天首项奖励已领取' : '明天首项待办多得 5 金币'
-  return streak ? '今天首项待办多得 5 金币' : '连续打卡，次日首项 +5 金币'
+  const bonus = rules.value.todo.streak
+  if (completedToday) return streak > 1 ? '今天首项奖励已领取' : '明天首项待办多得 ' + bonus + ' 金币'
+  return streak ? '今天首项待办多得 ' + bonus + ' 金币' : '连续打卡，次日首项 +' + bonus + ' 金币'
 })
-const milestone = [
-  [1, '种花、摘果，和猫咪相遇', 'cat'],
-  [2, '码头钓鱼与鱼缸', 'fishing'],
-  [3, '乘船拜访好友', 'friends'],
-  [5, '自定义出行小人', 'avatar'],
-  [5, '升级花园小屋', 'build'],
-  [8, '扩建菜园和水下世界', 'build'],
-  [10, '踏上无人岛', 'explore'],
-  [12, '珊瑚礁与双层别墅', 'explore'],
-  [15, '森林瀑布和温泉', 'build'],
-  [18, '玻璃花房庄园', 'build'],
-  [20, '天文台与晴夜许愿', 'build'],
-  [30, '私人群岛与专属航线', 'build'],
-]
-const nextMilestone = computed(() => milestone.find(([level]) => level > props.island.level))
+const milestone = computed(() => {
+  const { fishingLevel, sailingLevel, humanLevel, houses, areas } = rules.value
+  return [
+    [1, '种花、摘果，和猫咪相遇', 'cat'],
+    [fishingLevel, '码头钓鱼与鱼缸', 'fishing'],
+    [sailingLevel, '乘船拜访好友', 'friends'],
+    [humanLevel, '自定义出行小人', 'avatar'],
+    ...Object.values(houses).slice(1).map((house) => [house.level, '升级' + house.name, 'build']),
+    ...Object.keys(areaHints).map((id) => [areas[id].level, '扩建' + areas[id].name, 'build']),
+    ...Object.values(props.island.routes).map((route) => [route.level, route.name + '航线', 'explore']),
+  ].sort(([a], [b]) => a - b)
+})
+const nextMilestone = computed(() => milestone.value.find(([level]) => level > props.island.level))
 const options = computed(() => {
   const state = life.value
-  const goal = state.goals.find((value) => value.days < value.target)
+  const firstRoute = Math.min(...Object.values(props.island.routes).map((route) => route.level))
+  const goal = state.goals[0]
   return [
     ['cat', state.catName, catDetails(state.personality)[0] + ' · 亲密 ' + state.bond, 'cat.svg'],
-    ['goals', '目标树', goal ? '坚持了 ' + goal.days + ' 天' : '种一棵小树', 'grow.svg'],
+    ['goals', '目标树', goal ? '坚持了 ' + goal.days + ' 天' : state.archivedGoals ? '纪念树 · ' + state.archivedGoals + ' 棵' : '种一棵小树', 'grow.svg'],
     [
       'fishing',
       '码头钓鱼',
-      props.island.level < 2
-        ? '2 级开放'
+      props.island.level < rules.value.fishingLevel
+        ? rules.value.fishingLevel + ' 级开放'
         : state.biteAt
           ? state.biteAt <= props.now
             ? '有鱼上钩'
@@ -70,11 +72,11 @@ const options = computed(() => {
       wonders[state.wonder]?.[0] || '发现 ' + state.discoveries.length + ' 种',
       'butterfly.svg',
     ],
-    ['build', '建设小岛', homes[state.house - 1].name, 'cabin.svg'],
+    ['build', '建设小岛', rules.value.houses[state.house].name, 'cabin.svg'],
     [
       'explore',
       '出海探险',
-      props.island.level < 10 ? '10 级开放' : '已探索 ' + state.expeditions.length + ' 处',
+      props.island.level < firstRoute ? firstRoute + ' 级开放' : '已探索 ' + state.expeditions.length + ' 处',
       'boat.webp',
     ],
   ]
@@ -132,10 +134,18 @@ async function perform(type, value = '', extra = '', message = '') {
         </span>
         <ChevronRight :size="18" />
       </button>
+      <button v-if="loaded" class="life-row life-cell journal" @click="go('album')">
+        <Images :size="30" />
+        <span>
+          <strong>时光相册</strong>
+          <small>每天回岛留一张，连起来看小岛长大</small>
+        </span>
+        <ChevronRight :size="18" />
+      </button>
       <div class="life-row daily">
         <img src="/art/daily.svg" alt="" width="34" height="34" />
         <span>
-          <strong>{{ island.claimed ? '今日已签到' : '签到领 30 金币' }}</strong>
+          <strong>{{ island.claimed ? '今日已签到' : '签到领 ' + rules.daily.coins + ' 金币' }}</strong>
           <small>{{ streakHint }}</small>
         </span>
         <button class="pill" @click="go('daily')">{{ island.claimed ? '已签到' : '去签到' }}</button>
@@ -152,11 +162,11 @@ async function perform(type, value = '', extra = '', message = '') {
       <button class="life-row life-cell rank" @click="go('level')">
         <div>
           <strong>{{ island.level }} 级</strong>
-          <small>{{ island.xp % 50 }}/50 经验</small>
+          <small>{{ island.xp % rules.xpPerLevel }}/{{ rules.xpPerLevel }} 经验</small>
         </div>
         <span>
           <small>{{ nextMilestone ? nextMilestone[0] + ' 级 · ' + nextMilestone[1] : '已解锁全部区域' }}</small>
-          <ProgressBar :value="island.xp % 50" :max="50" aria-label="本级经验" />
+          <ProgressBar :value="island.xp % rules.xpPerLevel" :max="rules.xpPerLevel" aria-label="本级经验" />
         </span>
         <ChevronRight :size="18" />
       </button>
@@ -168,9 +178,9 @@ async function perform(type, value = '', extra = '', message = '') {
           <strong>岛主 {{ island.level }} 级</strong>
           <small>累计 {{ island.xp }} 经验</small>
         </div>
-        <ProgressBar :value="island.xp % 50" :max="50" aria-label="本级经验" />
+        <ProgressBar :value="island.xp % rules.xpPerLevel" :max="rules.xpPerLevel" aria-label="本级经验" />
         <small>
-          再得 {{ 50 - (island.xp % 50) }} 经验升到 {{ island.level + 1 }} 级。完成一件待办可得 15 经验。
+          再得 {{ rules.xpPerLevel - (island.xp % rules.xpPerLevel) }} 经验升到 {{ island.level + 1 }} 级。完成一件待办可得 {{ rules.todo.xp }} 基础经验。
         </small>
       </div>
       <h3>新能力与建造资格</h3>
@@ -199,6 +209,7 @@ async function perform(type, value = '', extra = '', message = '') {
     <component
       v-else
       :is="subpages[page]"
+      v-bind="page === 'goals' ? { readPage, onMove: (id) => emit('move', id) } : {}"
       :island="island"
       :life="life"
       :busy="busy"

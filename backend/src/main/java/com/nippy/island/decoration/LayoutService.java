@@ -16,6 +16,7 @@ import java.util.stream.Stream;
 
 import static com.nippy.island.common.Rules.invalid;
 import static com.nippy.island.common.Rules.require;
+import static com.nippy.island.goal.GoalArchiveService.isTree;
 
 // 布置操作只修改物品位置、放置状态和上一步快照，持久化由小岛事务完成。
 public final class LayoutService {
@@ -27,6 +28,9 @@ public final class LayoutService {
     // 两棵果树共十二颗可独立移动的苹果
     private static final Pattern APPLE = Pattern.compile("apple(?:[0-9]|1[01])");
     private static final double APPLE_RADIUS = 0.14;
+
+    // 纪念树没有固定归位点，首次放回从草坪边缘向附近寻找空位
+    private static final Spot MEMORY_ORIGIN = new Spot(-2.84, 0.24, 0.34);
 
     // 帆船固定在码头，皇冠和斗篷跟随小猫，不占草地
     private static final Set<String> DECORATIONS = Set.of("tent", "balloons", "windmill", "throne");
@@ -107,7 +111,9 @@ public final class LayoutService {
         require(visible(island.getLife(), island.getPlaced(), id), "这件物品已经收起了");
 
         snapshot(island);
-        if (isDecoration(id)) {
+        if (isTree(id)) {
+            island.getLife().getLayout().remove(id);
+        } else if (isDecoration(id)) {
             island.getPlaced().remove(id);
         } else {
             island.getLife().getHidden().add(id);
@@ -124,6 +130,7 @@ public final class LayoutService {
 
     public static void resetItem(IslandEntity island, String id) {
         checkItem(island, id);
+        require(!isTree(id), "纪念树没有初始位置，可以移动或收起");
         Spot origin = DEFAULTS.get(id);
         boolean displayed = visible(island.getLife(), island.getPlaced(), id);
         require(!displayed || origin == null || origin.available(occupied(island, id)), "原处已被占用，请先腾出空间");
@@ -139,7 +146,7 @@ public final class LayoutService {
     }
 
     private static void checkItem(IslandEntity island, String id) {
-        require(DEFAULTS.containsKey(id) || APPLE.matcher(id).matches(), "请选择可布置的物品");
+        require(DEFAULTS.containsKey(id) || APPLE.matcher(id).matches() || isTree(id), "请选择可布置的物品");
         require(!isDecoration(id) || island.getOwned().contains(id), "请先购买这件装饰");
     }
 
@@ -191,6 +198,9 @@ public final class LayoutService {
     }
 
     private static boolean visible(LifeState life, List<String> placed, String id) {
+        if (isTree(id)) {
+            return life.getLayout().containsKey(id);
+        }
         return isDecoration(id) ? placed.contains(id) : !life.getHidden().contains(id);
     }
 
@@ -205,16 +215,16 @@ public final class LayoutService {
     private static List<Spot> occupied(IslandEntity island, String moving) {
         LifeState life = island.getLife();
         Map<String, String> layout = life.getLayout();
-        Stream<String> apples = layout.keySet().stream().filter(id -> APPLE.matcher(id).matches());
+        Stream<String> extras = layout.keySet().stream().filter(id -> APPLE.matcher(id).matches() || isTree(id));
 
-        return Stream.concat(DEFAULTS.keySet().stream(), apples)
+        return Stream.concat(DEFAULTS.keySet().stream(), extras)
                 .filter(id -> !moving.equals(id) && visible(life, island.getPlaced(), id))
                 .map(id -> spot(id, layout.get(id)))
                 .toList();
     }
 
     private static Spot spot(String id, String pose) {
-        Spot origin = DEFAULTS.get(id);
+        Spot origin = isTree(id) ? MEMORY_ORIGIN : DEFAULTS.get(id);
         if (pose == null) {
             return origin;
         }
@@ -233,9 +243,9 @@ public final class LayoutService {
         if (preferred != null) {
             List<Spot> occupied = occupied(island, id);
 
-            if (!preferred.available(occupied)) {
+            if (isTree(id) || !preferred.available(occupied)) {
                 //2、原位被占用时按编辑器的 0.1 单位网格就近安放，保留朝向
-                Spot next = nearest(preferred, occupied);
+                Spot next = preferred.available(occupied) ? preferred : nearest(preferred, occupied);
                 String degrees = pose == null ? initialAngle(id) : pose.split(",")[2];
                 layout.put(id, next.x() + "," + next.z() + "," + degrees);
             }

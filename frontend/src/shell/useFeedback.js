@@ -31,7 +31,7 @@ export function useFeedback(island, username, own) {
   // 只为正在经营的同一座岛提示升级，切换账号不播放升级动效。
   watch([island, username], ([next, player], [previous, lastPlayer]) => {
     if (!own.value || !previous || player !== lastPlayer || next.level <= previous.level) return
-    promotion.value = next.level === 3 ? '升到 3 级，有帆船就能出航啦！' : '升到 ' + next.level + ' 级啦！'
+    promotion.value = next.level === next.rules.sailingLevel ? '升到 ' + next.level + ' 级，有帆船就能出航啦！' : '升到 ' + next.level + ' 级啦！'
     clearTimeout(promotionTimer)
     promotionTimer = setTimeout(() => {
       promotion.value = ''

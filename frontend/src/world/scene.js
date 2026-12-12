@@ -263,6 +263,7 @@ export function createScene(
     return kinds
   })
   const clock = { last: performance.now(), elapsed: 0, gust: 0 }
+  let previousView
   let yaw = 0,
     angle = 0,
     zoom = 1,
@@ -482,7 +483,7 @@ export function createScene(
     if (part === 'tree0' || part === 'tree1') {
       part = growth.nearest(part, point, e.pointerType === 'touch' ? 17 : 11)
     }
-    if (part === 'garden') return onGarden(undefined, point)
+    if (part.startsWith('plot')) return onGarden(Number(part.slice(4)), point)
     if (part.startsWith('flower')) return onGarden(Number(part.slice(6)), point)
     if (part.startsWith('apple')) return onPick(Number(part.slice(5)), point)
     if (part === 'cat') catTime = clock.elapsed
@@ -521,6 +522,19 @@ export function createScene(
 
   return {
     invalidate,
+    focus(mode) {
+      // 固定相册机位，退出后恢复玩家原来的视角。
+      if (mode) {
+        previousView = { yaw, zoom }
+        yaw = angle - Math.atan2(Math.sin(angle), Math.cos(angle)) + (mode === 'rest' ? -0.12 : 0)
+        zoom = mode === 'rest' ? (width < height ? 0.96 : 1.045) : 0.94
+      } else if (previousView) {
+        yaw = previousView.yaw
+        zoom = previousView.zoom
+        previousView = null
+      }
+      invalidate()
+    },
     sync(state, serverTime, dark, conditions, own, seeds) {
       // 减少动态效果时按需绘制。装饰、切岛等存档变化也需要重绘一帧。
       canEdit = own

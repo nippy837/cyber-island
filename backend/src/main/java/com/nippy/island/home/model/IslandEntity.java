@@ -22,7 +22,7 @@ import java.util.Map;
 public class IslandEntity {
 
     // 每升一级所需经验
-    private static final int XP_PER_LEVEL = 50;
+    public static final int XP_PER_LEVEL = 50;
 
     // 游客仅可在注册时转入旧存档，账号岛标识由服务端分配
     @TableId(type = IdType.INPUT)

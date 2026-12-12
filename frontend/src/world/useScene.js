@@ -1,6 +1,8 @@
 import { onMounted, onUnmounted, ref, shallowRef, watch, watchEffect } from 'vue'
+import { climateAt } from '../weather/weather.js'
 
 export function useScene({
+  replay,
   island,
   current,
   own,
@@ -97,15 +99,29 @@ export function useScene({
     }
   })
   watchEffect(() => {
-    if (loaded.value && current.value)
+    if (!loaded.value || !current.value) return
+    // 回放只替换绘制输入，当前存档、网络同步与真实时钟保持运行。
+    const photo = replay.value
+    if (photo) {
+      const hour = new Date(photo.at + 8 * 3600000).getUTCHours()
+      scene.value.sync(
+        photo.scene,
+        photo.at,
+        hour >= 19 || hour < 6,
+        climateAt(photo.at),
+        false,
+        island.value.seeds
+      )
+    } else {
       scene.value.sync(
         current.value,
         now.value,
         sceneNight.value,
         climate.value,
         own.value,
-        island.value.seeds,
+        island.value.seeds
       )
+    }
   })
 
   // 切换减少动态效果时，静止的场景也需要收到一次绘制请求。

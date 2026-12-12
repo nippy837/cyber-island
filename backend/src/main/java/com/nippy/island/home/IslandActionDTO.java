@@ -5,6 +5,8 @@ public record IslandActionDTO(
         Type type,
         // 岛名、种子编号、花圃下标、装饰编号、苹果下标、待办标题、待办编号
         String value,
+        // 指定播种的花圃下标，不指定时使用第一个空位
+        Integer plot,
         // 操作前看到的存档版本
         Long revision,
         // 新增待办时是否每日重复，默认仅一次
@@ -12,7 +14,9 @@ public record IslandActionDTO(
         // 新增待办时的基础奖励，默认 10 枚，完成时另加 5 枚
         Integer reward,
         // 新增待办所属的生活分类
-        String category
+        String category,
+        // 每日待办可选同步种树，计划坚持天数
+        Integer goalDays
 ) {
 
     public enum Type {
@@ -20,7 +24,7 @@ public record IslandActionDTO(
         RENAME,
         // 领取当日奖励
         CHECK_IN,
-        // 在首个空位播种
+        // 在指定空位或首个空位播种
         PLANT,
         // 收获指定花圃
         HARVEST,
@@ -32,6 +36,8 @@ public record IslandActionDTO(
         PICK_APPLE,
         // 新增待办
         ADD_TODO,
+        // 把已有每日待办种成目标树
+        LINK_GOAL,
         // 完成待办并领取金币
         COMPLETE_TODO,
         // 移除待办，保留已完成的记录

@@ -134,6 +134,11 @@ public final class SeaWeather {
         return (timestamp + OFFSET) / DAY;
     }
 
+    // 从春季起每周一换季，天气和季节纪念物使用同一份日历
+    static int season(long timestamp) {
+        return (int) ((day(timestamp) + 3) / 7 % WEIGHTS.length);
+    }
+
     private static List<Period> schedule(long date) {
         List<Period> cached = latest;
         if (!cached.isEmpty() && day(cached.getFirst().start()) == date) {
@@ -141,7 +146,7 @@ public final class SeaWeather {
         }
 
         //1、周一换季，以日期作种子，按需生成一天的天气
-        int season = (int) ((date + 3) / 7 % 4);
+        int season = season(date * DAY - OFFSET);
         Generator random = new Generator(date);
         List<Period> result = new ArrayList<>();
         long midnight = (date + 1) * DAY - OFFSET;

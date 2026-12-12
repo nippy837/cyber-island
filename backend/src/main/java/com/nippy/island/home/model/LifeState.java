@@ -45,8 +45,25 @@ public class LifeState {
     // 本次见面的提示语
     private String catHint = "喵？";
 
+    // 小猫只记住最近一次努力的类别和时间，不复制待办或目标正文
+    private ActivityMemory rememberedActivity;
+
+    // 最近给小猫戴过的装扮，换下后依然记得
+    private String rememberedOutfit = "";
+
+    public record ActivityMemory(
+            // 活动分类
+            String category,
+            // 完成时间，毫秒
+            long at
+    ) {
+    }
+
     // 离开一段时间后的重逢时刻，毫秒
     private long greetAt;
+
+    // 最近一次久别的完整天数，只有岛主能听到这段回忆
+    private long lastAwayDays;
 
     // 最近抚摸日期
     private String petDate = "";
@@ -56,6 +73,13 @@ public class LifeState {
 
     // 长期目标，标题只对岛主可见
     private List<Goal> goals = new ArrayList<>();
+
+    // 只保留纪念树总数，完成的历史单独分页
+    private int archivedGoals;
+
+    // 事务提交时归档，不能进入生活存档或访客响应
+    @JsonIgnore
+    private Goal completedGoal;
 
     // 展示的纪念树已完成天数
     private int treeDays;
@@ -109,6 +133,9 @@ public class LifeState {
     // 已记录的鱼种、生态和天象图鉴
     private List<String> discoveries = new ArrayList<>();
 
+    // 亲手钓到的鱼种，每种只记录一次，好友赠送不占用首钓奖励
+    private List<String> caughtFish = new ArrayList<>();
+
     // 鱼篓中各鱼种的数量
     private Map<String, Integer> fish = new HashMap<>();
 
@@ -142,7 +169,11 @@ public class LifeState {
             // 现实活动分类
             String category,
             // 最近一次完成日期
-            String lastDate
+            String lastDate,
+            // 关联的每日待办，独立树为空
+            String taskKey,
+            // 种下的北京时间日期
+            String plantedOn
     ) {
     }
 

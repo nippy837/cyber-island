@@ -4,10 +4,20 @@ import { computed, ref } from 'vue'
 import { Check, ChevronRight, Plus, Sprout, Trash2, TreeDeciduous } from '@lucide/vue'
 import { categories, trophies } from './catalog.js'
 import ProgressBar from './ProgressBar.vue'
+import TreeArchive from './TreeArchive.vue'
+import { treeLabel, treeStage } from './goalTree.js'
 
-const props = defineProps({ life: Object, island: Object, busy: Boolean, act: Function, now: Number })
-const emit = defineEmits(['open'])
-const creating = ref(!props.life.goals.length)
+const props = defineProps({
+  life: Object,
+  island: Object,
+  busy: Boolean,
+  act: Function,
+  now: Number,
+  readPage: Function,
+})
+const emit = defineEmits(['open', 'move'])
+const creating = ref(!props.life.goals.length && !props.life.archivedGoals)
+const rules = computed(() => props.island.rules.goal)
 const title = ref('')
 const kind = ref('study')
 const target = ref(30)
@@ -33,7 +43,7 @@ async function addGoal() {
 async function remove(id) {
   if (await props.act('REMOVE_GOAL', id, '', '已移除目标')) {
     removing.value = ''
-    creating.value = !props.life.goals.length
+    creating.value = !props.life.goals.length && !props.life.archivedGoals
   }
 }
 </script>
@@ -66,27 +76,36 @@ async function remove(id) {
           />
         </label>
       </div>
-      <small v-if="!target || target < 7 || target > 365 || !Number.isInteger(target)" class="error" role="alert">
+      <small
+        v-if="!target || target < 7 || target > 365 || !Number.isInteger(target)"
+        class="error"
+        role="alert"
+      >
         可以选 7 至 365 天的整数
       </small>
       <button class="primary" :disabled="busy || !valid">
         <Sprout :size="20" />
         种下目标树
       </button>
-      <button v-if="life.goals.length" type="button" class="life-link cancel" @click="creating = false">
+      <button
+        v-if="life.goals.length || life.archivedGoals"
+        type="button"
+        class="life-link cancel"
+        @click="creating = false"
+      >
         取消
       </button>
     </form>
     <template v-else>
       <div class="life-cell target" v-for="goal in life.goals" :key="goal.id">
         <div class="life-row">
-          <TreeDeciduous v-if="goal.days >= goal.target" :size="32" />
+          <TreeDeciduous v-if="treeStage(goal.days, goal.target) === 'bloom'" :size="32" />
           <Sprout v-else :size="30" />
           <span>
             <strong>{{ goal.title }}</strong>
             <small
-              >{{ categories[goal.category] }} · 已坚持 <MovingNumber :value="goal.days" /> /
-              {{ goal.target }} 天</small
+              >{{ goal.taskKey ? '每日待办' : categories[goal.category] }} · 已坚持
+              <MovingNumber :value="goal.days" /> / {{ goal.target }} 天</small
             >
           </span>
           <button
@@ -101,43 +120,63 @@ async function remove(id) {
         </div>
         <ProgressBar :max="goal.target" :aria-label="goal.title" :value="goal.days" />
         <div v-if="removing === goal.id" class="life-row">
-          <small>移除后打卡进度无法恢复。</small>
+          <small>移除后打卡进度无法恢复。{{ goal.taskKey ? '关联的待办会保留。' : '' }}</small>
           <button class="life-link" @click="removing = ''">取消</button>
           <button class="error" :disabled="busy" @click="remove(goal.id)">确认移除</button>
         </div>
         <div v-else class="life-row actions">
-          <small>
-            {{
-              goal.days >= goal.target
-                ? '这棵树长大啦'
-                : goal.days >= 30
-                  ? '小树开花了'
-                  : goal.days >= 7
-                    ? '新叶长出来了'
-                    : '小树正在发芽'
-            }}
-          </small>
-          <b v-if="goal.days >= goal.target">
-            <Check :size="17" />
-            已达成
-          </b>
-          <b v-else-if="goal.lastDate === island.today">
+          <small>{{ treeLabel[treeStage(goal.days, goal.target)] }}</small>
+          <b v-if="goal.lastDate === island.today">
             <Check :size="17" />
             今天已打卡
           </b>
-          <button v-else class="pill" :disabled="busy" @click="act('CHECK_GOAL', goal.id, '', '小树又长大了一点')">
+          <template v-else-if="goal.taskKey">
+            <small v-if="island.todos.some((t) => t.id === goal.taskKey && t.done)">明天开始生长</small>
+            <button v-else class="pill" :disabled="busy" @click="emit('open', 'todo')">去勾选待办</button>
+          </template>
+          <button
+            v-else
+            class="pill"
+            :disabled="busy"
+            @click="
+              act(
+                'CHECK_GOAL',
+                goal.id,
+                '',
+                goal.days + 1 === goal.target ? '已收入纪念册，可以摆到岛上了' : '小树又长大了一点',
+              )
+            "
+          >
             今天完成了
           </button>
         </div>
       </div>
-      <button v-if="life.goals.length < 10" class="life-link add" :disabled="busy" @click="beginGoal">
+      <button
+        v-if="life.goals.length < rules.capacity"
+        class="life-link add"
+        :disabled="busy"
+        @click="beginGoal"
+      >
         <Plus :size="18" />
-        再种一棵
+        {{ life.goals.length ? '再种一棵' : '种下新目标' }}
       </button>
-      <small v-else class="life-note">已种满 10 棵树。</small>
+      <small v-else class="life-note">已种满 {{ rules.capacity }} 棵树，长成后会腾出位置。</small>
     </template>
-    <p>每棵树首周每天得 15 金币和 15 经验。每打卡满 7 天得 1 钻石，此后每天的金币和经验各加 1，最多各 20。休息几天也不会清零。</p>
-    <small>岛上展示进度最高的树，目标内容仅自己可见。</small>
+    <TreeArchive
+      v-if="life.archivedGoals"
+      :key="life.archivedGoals"
+      :life="life"
+      :read-page="readPage"
+      :act="act"
+      :busy="busy"
+      @move="emit('move', $event)"
+    />
+    <p>
+      独立目标每天得 {{ rules.coins }} 金币和
+      {{ rules.xp }} 经验。关联每日待办时，在待办里勾一次，只领一份基础奖励。每满 {{ rules.period }} 天得 1
+      钻石，此后每日金币和经验各加 1，最多各加 {{ rules.maxBonus }}。
+    </p>
+    <small>最近照顾的树在岛上生长，休息几天也不会清零。目标内容仅自己可见。</small>
     <h3>
       成长纪念物
       <small><MovingNumber :value="life.trophies.length" /> / {{ Object.keys(trophies).length }}</small>
@@ -146,7 +185,9 @@ async function remove(id) {
       <div v-for="(label, id) in trophies" :key="id" class="life-row">
         <span>
           {{ label }}
-          <small>{{ id === 'goal' ? '达成一个长期目标' : '完成一次' + categories[id] + '待办或目标打卡' }}</small>
+          <small>{{
+            id === 'goal' ? '达成一个长期目标' : '完成一次' + categories[id] + '待办或目标打卡'
+          }}</small>
         </span>
         <Check v-if="life.trophies.includes(id)" :size="18" aria-label="已获得" />
         <small v-else>待解锁</small>

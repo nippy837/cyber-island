@@ -3,7 +3,9 @@ import { computed, ref } from 'vue'
 import { Droplets, Fish, Flower2, PawPrint, Shell, Send, Camera, Hand } from '@lucide/vue'
 import { fishNames } from '../life/catalog.js'
 import { portraitIcon } from './appearances.js'
+import { useLetter } from './useLetter.js'
 const props = defineProps({
+  username: String,
   destination: Object,
   island: Object,
   now: Number,
@@ -12,7 +14,7 @@ const props = defineProps({
   run: Function,
 })
 const emit = defineEmits(['picture', 'wave'])
-const letter = ref('')
+const letter = useLetter(props.username, props.destination.username)
 const note = ref('')
 const hostHere = computed(() => props.people.find((p) => p.username === props.destination.username))
 const available = computed(() => Object.entries(props.island.life.fish).filter(([, n]) => n > 0))
@@ -46,7 +48,7 @@ async function give(type, value = '') {
       </button>
     </div>
     <form @submit.prevent="give('LETTER', letter.trim())">
-      <label for="letter">写给岛主的信</label>
+      <label for="letter">写给岛主的信<small :class="{ saved: letter }" :aria-hidden="!letter">已暂存草稿</small></label>
       <div class="compose">
         <input id="letter" v-model="letter" placeholder="今天的海风真舒服" maxlength="100" :readonly="busy" />
         <button class="pill" :disabled="busy || !letter.trim()"><Send :size="16" />送信</button>
@@ -83,6 +85,18 @@ async function give(type, value = '') {
 }
 .actions > * {
   flex: 1;
+}
+label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+label small {
+  opacity: 0;
+  transition: opacity var(--motion-change);
+}
+label small.saved {
+  opacity: 1;
 }
 input {
   margin: 0;

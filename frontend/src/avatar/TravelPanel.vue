@@ -11,7 +11,7 @@ const palettes = [
   ['skin', '肤色', skins, ['浅杏', '暖杏', '蜜棕', '深棕']],
   ['color', '衣帽', colors, ['海蓝', '珊瑚橙', '向日葵黄', '薄荷绿', '紫罗兰', '蔷薇粉']],
 ]
-const unlocked = computed(() => props.island.level >= 5)
+const unlocked = computed(() => props.island.level >= props.island.rules.humanLevel)
 const outfit = computed(() => clothes.filter((id) => props.island.placed.includes(id)))
 const saved = computed(() => props.island.life.avatar ?? { type: 'cat', skin: 0, hair: 0, color: 0 })
 const draft = ref({ ...saved.value })
@@ -157,7 +157,7 @@ async function save() {
     </button>
     <button v-if="!unlocked" class="unlock" @click="emit('open', 'todo')">
       <span
-        >5 级解锁小人形象<small>完成待办攒经验，还差 {{ 200 - island.xp }} 经验</small></span
+        >{{ island.rules.humanLevel }} 级解锁小人形象<small>完成待办攒经验，还差 {{ (island.rules.humanLevel - 1) * island.rules.xpPerLevel - island.xp }} 经验</small></span
       >
       <ChevronRight :size="18" />
     </button>

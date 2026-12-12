@@ -9,7 +9,10 @@ const props = defineProps({ island: Object, life: Object, busy: Boolean, now: Nu
 const emit = defineEmits(['open'])
 const inTank = ref(false)
 const release = ref('')
-const capacity = computed(() => (props.life.areas.includes('aquarium') ? 10 : 3))
+const rules = computed(() => props.island.rules)
+const capacity = computed(() =>
+  props.life.areas.includes('aquarium') ? rules.value.aquariumCapacity : rules.value.tankCapacity,
+)
 const wait = computed(() => props.life.biteAt > props.now)
 const basket = computed(() => Object.values(props.life.fish).reduce((sum, n) => sum + n, 0))
 const rows = computed(() => {
@@ -44,8 +47,8 @@ async function handleFish(type, id) {
         <span>
           <strong>
             {{
-              island.level < 2
-                ? '2 级开放钓鱼'
+              island.level < rules.fishingLevel
+                ? rules.fishingLevel + ' 级开放钓鱼'
                 : life.biteAt
                   ? wait
                     ? '浮漂轻轻摇晃着'
@@ -57,8 +60,8 @@ async function handleFish(type, id) {
           </strong>
           <small>
             {{
-              island.level < 2
-                ? '还差 ' + (50 - island.xp) + ' 经验'
+              island.level < rules.fishingLevel
+                ? '还差 ' + ((rules.fishingLevel - 1) * rules.xpPerLevel - island.xp) + ' 经验'
                 : life.biteAt
                   ? '慢慢来，咬钩的鱼会等你。'
                   : island.collection.rod
@@ -68,7 +71,7 @@ async function handleFish(type, id) {
           </small>
         </span>
       </div>
-      <button v-if="island.level < 2" class="primary" @click="emit('open', 'todo')">完成待办攒经验</button>
+      <button v-if="island.level < rules.fishingLevel" class="primary" @click="emit('open', 'todo')">完成待办攒经验</button>
       <button v-else-if="life.biteAt" class="primary" :disabled="busy || wait" @click="reel">
         <Fish :size="20" />
         {{ wait ? '等待咬钩…' : '收竿' }}
@@ -99,7 +102,7 @@ async function handleFish(type, id) {
           <FishArt :id="id" />
           <span>
             <strong>{{ fishNames[id] }} × <MovingNumber :value="count" /></strong>
-            <small>{{ fishTypes[id].hint }}</small>
+            <small>{{ fishTypes[id].hint }} · {{ life.caughtFish.includes(id) ? '已亲钓' : '首钓 +' + rules.catchXp + ' 经验' }}</small>
           </span>
           <button v-if="inTank" class="pill" :disabled="busy" @click="handleFish('UNTANK', id)">放回鱼篓</button>
           <button
@@ -120,14 +123,14 @@ async function handleFish(type, id) {
           <template v-else>
             <button class="life-link" :disabled="busy" @click="release = id">放生</button>
             <button class="life-link" :disabled="busy" @click="handleFish('SELL', id)">
-              卖出一条 · {{ fishTypes[id].price }} 金币
+              卖出一条 · {{ rules.fish[id].price }} 金币
             </button>
           </template>
         </div>
       </div>
     </div>
     <small class="life-note">
-      {{ inTank ? '建成水下世界后鱼缸能养 10 条鱼。' : '拜访时还可以把鱼篓里的鱼送给好友。图鉴会一直保留。' }}
+      {{ inTank ? '建成水下世界后鱼缸能养 ' + rules.aquariumCapacity + ' 条鱼。' : '好友赠鱼也能点亮图鉴，不影响亲手钓到每种鱼时的首次奖励。' }}
     </small>
     <button class="life-link" @click="emit('open', 'atlas')">
       查看自然图鉴

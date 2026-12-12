@@ -1,9 +1,12 @@
 import * as T from 'three'
 import { box, cylinder, group, mesh, oval, ring } from './shapes.js'
 import { cocoa, flame, gold, ink, ivory, model, oak, pool, rod, sides, teal } from './lifeShapes.js'
+import { drift, shore, traces } from './shore.js'
 
 function shell(p, rare) {
-  const colors = rare ? [0xfc7eaa, 0xff8b38, 0xffc42d, 0x7ee493, 0x53d8db, 0x7096fd, 0xb988e9] : [0xff6982, ivory]
+  const colors = rare
+    ? [0xfc7eaa, 0xff8b38, 0xffc42d, 0x7ee493, 0x53d8db, 0x7096fd, 0xb988e9]
+    : [0xff6982, ivory]
   box(p, 0xf98667, 0, 0.031, 0.075, 0.146, 0.052, 0.084, 0.016)
   for (let i = 0; i < 7; i++) {
     const blade = group(p, 0, 0, 0.083, (i - 3) * 0.323)
@@ -106,6 +109,7 @@ function ship(p) {
   }
 }
 const residents = {
+  ...shore,
   shell: [-1.516, 0.236, 3.766, (p) => shell(p, false)],
   rareShell: [-3.347, 0.234, 2.742, (p) => shell(p, true)],
   wood: [3.465, 0.237, 2.527, driftwood, -0.235],
@@ -163,7 +167,16 @@ export function fishModel(p, id) {
   oval(p, ivory, 0.015, -0.044, 0, 0.164, high - 0.031, 0.085)
   if (id === 'clown' || id === 'rainfish') {
     for (let i = 0; i < 3; i++)
-      oval(p, id === 'rainfish' ? [gold, pool, 0x80eb9a][i] : ivory, i * 0.089 - 0.107, 0, 0, 0.026, 0.118, 0.103)
+      oval(
+        p,
+        id === 'rainfish' ? [gold, pool, 0x80eb9a][i] : ivory,
+        i * 0.089 - 0.107,
+        0,
+        0,
+        0.026,
+        0.118,
+        0.103,
+      )
   }
   for (const s of sides) {
     oval(p, ink, 0.13, 0.029, s * 0.077, 0.024)
@@ -215,7 +228,11 @@ function createTank(root) {
     tick(time) {
       fish.forEach((f, i) => {
         const a = time * (0.77 + i * 0.04) + i * 2.47
-        f.position.set(0.316 * Math.sin(a), 0.38 + (i % 3) * 0.139 + Math.cos(a * 2) * 0.035, 0.142 * Math.cos(a))
+        f.position.set(
+          0.316 * Math.sin(a),
+          0.38 + (i % 3) * 0.139 + Math.cos(a * 2) * 0.035,
+          0.142 * Math.cos(a),
+        )
         f.scale.setScalar(fish.length > 6 ? 0.43 : 0.62)
         f.rotation.y = Math.atan2(0.45 * Math.sin(a), Math.cos(a))
       })
@@ -224,7 +241,9 @@ function createTank(root) {
 }
 
 function previewLife(current, sky) {
-  const visible = current.filter((id) => !['ship', 'snail', 'puddle', 'frog', 'snowman'].includes(id))
+  const visible = current.filter(
+    (id) => !['ship', 'snail', 'puddle', 'frog', 'snowman', 'bee', 'mushroom'].includes(id),
+  )
   if (sky === 'fog') visible.push('ship')
   if (sky === 'snow') visible.push('snowman')
   if (sky === 'drizzle') visible.push('puddle', 'snail')
@@ -234,6 +253,7 @@ function previewLife(current, sky) {
 
 export function createHabitat(root) {
   const items = new Map()
+  const keeps = new Map()
   const tank = createTank(root)
   const gutter = group(root, 0.31, 0.62, -0.8, -0.407)
   let eaves = 1.239
@@ -255,7 +275,7 @@ export function createHabitat(root) {
   ripple.raycast = () => {}
   let biting = false
   return {
-    sync(life, preview) {
+    sync(life, preview, visits = []) {
       const current = life.environment || []
       const environment = preview ? previewLife(current, preview) : current
       for (const [id, item] of items) item.visible = environment.includes(id)
@@ -265,6 +285,13 @@ export function createHabitat(root) {
         const result = model(root, 'eco:' + id, x, y, z, build, yaw)
         if (id === 'ship') result.castShadow = false
         items.set(id, result)
+      }
+      // 好友的脚印和礼物独立于生态，切岛、访友、退出登录时立即隐藏。
+      for (const item of keeps.values()) item.visible = false
+      for (const { type } of visits) {
+        if (!traces[type]) continue
+        if (!keeps.has(type)) keeps.set(type, model(root, 'trace:' + type, ...traces[type]))
+        keeps.get(type).visible = true
       }
       gutter.visible = environment.includes('puddle')
       eaves = 1.239 + (life.house >= 4 ? 0.84 : 0)
@@ -277,6 +304,7 @@ export function createHabitat(root) {
       return before !== biting
     },
     tick(time, still) {
+      drift(items, time, still)
       if (gutter.visible)
         drops.forEach((drop, i) => {
           const u = (i * 0.723 + time * 1.16) % 1
@@ -295,7 +323,8 @@ export function createHabitat(root) {
         const item = items.get(id)
         if (item?.visible)
           item.position.y =
-            residents[id][1] + Math.max(0, Math.cos(time * 1.13 + id.length)) ** 31 * (id === 'fox' ? 0.05 : 0.152)
+            residents[id][1] +
+            Math.max(0, Math.cos(time * 1.13 + id.length)) ** 31 * (id === 'fox' ? 0.05 : 0.152)
       }
       tank.tick(time)
     },

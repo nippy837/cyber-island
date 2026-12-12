@@ -10,6 +10,8 @@ export function usePresence({
   sailing,
   harbor,
   request,
+  visit,
+  offline,
   notify,
   leave,
 }) {
@@ -19,11 +21,24 @@ export function usePresence({
   let lastRead = 0
   let polling = false
   let lastScene = ''
+  let resumeHost = ''
   async function sync(wave = false) {
     const trip = destination.value
     if (!username.value || document.hidden || trip?.expedition || busy.value || (polling && !wave)) return
     const requestId = ++version
     polling = true
+    if (resumeHost && trip?.username === resumeHost) {
+      // 离开标签页后停靠可能已过期。沿用登岛流程重验好友、等级与帆船，不回放送信或赠礼。
+      resumeHost = ''
+      const target = await visit(trip.username)
+      if (requestId !== version) return
+      polling = false
+      if (trip !== destination.value || sailing.value) return
+      if (target) destination.value = target
+      else if (offline.value) resumeHost = trip.username
+      else leave()
+      return
+    }
     const data = await harbor(trip?.username, wave)
     if (requestId !== version) return
     polling = false
@@ -61,9 +76,21 @@ export function usePresence({
   function leavePage() {
     if (username.value) harbor(null, false, true)
   }
+  function visibilityChanged() {
+    if (document.hidden) {
+      resumeHost = destination.value?.username ?? ''
+      version++
+      polling = false
+    } else if (resumeHost && !sailing.value) sync()
+  }
+  // 前台恢复时先等主岛响应，确保重新登岛使用的是当前账号和最新版本。
+  watch(busy, (working) => {
+    if (!working && !offline.value && !sailing.value && resumeHost) sync()
+  })
   function reset() {
     version++
     polling = false
+    resumeHost = ''
     people.value = []
     lastScene = ''
     lastRead = Date.now()
@@ -77,10 +104,12 @@ export function usePresence({
       if (!sailing.value) sync()
     }, 4000)
     window.addEventListener('pagehide', leavePage)
+    document.addEventListener('visibilitychange', visibilityChanged)
   })
   onUnmounted(() => {
     clearInterval(timer)
     window.removeEventListener('pagehide', leavePage)
+    document.removeEventListener('visibilitychange', visibilityChanged)
   })
   return { people, wave: () => sync(true) }
 }

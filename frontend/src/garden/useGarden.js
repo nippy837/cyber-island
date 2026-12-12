@@ -1,4 +1,4 @@
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { remaining } from './seeds.js'
 import { chime } from '../shell/sound.js'
 export function useGarden(
@@ -13,6 +13,7 @@ export function useGarden(
     }),
   )
   const ready = computed(() => plots.value.findIndex((p) => p?.left === 0))
+  const chosenPlot = ref(null)
   const countdown = computed(() => Math.min(...plots.value.filter(Boolean).map((p) => p.left)))
   async function pickApple(index, point) {
     if (!island.value || busy.value || index < 0) return
@@ -24,6 +25,7 @@ export function useGarden(
       if (point) say('我还在长，再等 ' + remaining(remain) + '就熟啦。', point)
       return
     }
+    const before = island.value
     if (!(await request('PICK_APPLE', String(index)))) {
       if (!dialog.value.open && error.value) notify(error.value)
       return
@@ -31,8 +33,9 @@ export function useGarden(
     if (dialog.value.open) close()
     gardenScene(index)
     if (sound.value) chime()
-    if (point) say('摘到红苹果，金币 +2 · 经验 +1', point)
-    else notify('摘到红苹果，金币 +2 · 经验 +1')
+    const message = '摘到红苹果，金币 +' + (island.value.coins - before.coins) + ' · 经验 +' + (island.value.xp - before.xp)
+    if (point) say(message, point)
+    else notify(message)
   }
 
   function harvest(index) {
@@ -54,12 +57,13 @@ export function useGarden(
         : '一小块松软的泥土，等一颗种子。'
       return say(destination.value ? label : '登录后，来种下第一朵花吧！', point)
     }
+    // 场景始终只处理点中的地块，只有标为「收获鲜花」的快捷按钮可以代选成熟的花。
+    if (!point && ready.value >= 0 && !offline.value) return harvest(ready.value)
     const plot = point && plots.value[index]
     if (plot?.left) return say('我是' + plot.name + '，还有 ' + remaining(plot.left) + '就开花啦。', point)
     if (plot && !offline.value) return harvest(index)
-    if (ready.value >= 0 && !offline.value) harvest(ready.value)
-    else open('grow')
+    open('grow', point ? index : null)
   }
 
-  return { plots, ready, countdown, pickApple, garden, harvest }
+  return { plots, chosenPlot, ready, countdown, pickApple, garden, harvest }
 }

@@ -1,9 +1,11 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { Apple, Sprout } from '@lucide/vue'
 import { remaining } from './seeds.js'
-const props = defineProps({ island: Object, now: Number, plots: Array, busy: Boolean })
+const props = defineProps({ island: Object, now: Number, plots: Array, initialPlot: Number, busy: Boolean })
 const emit = defineEmits(['harvest', 'action', 'pick'])
+const selected = ref(props.initialPlot ?? props.plots.findIndex((plot) => !plot))
+const available = computed(() => props.plots[selected.value] === null)
 const ripeApples = computed(() => props.island?.appleReadyAt.filter((t) => t <= props.now).length ?? 0)
 const nextApple = computed(() =>
   Math.max(0, Math.ceil((Math.min(...props.island.appleReadyAt) - props.now) / 1000)),
@@ -32,16 +34,26 @@ function revealComparison({ currentTarget: details }) {
 
 <template>
   <div class="plots">
-    <div v-for="(p, i) in plots" :key="i">
+    <div v-for="(p, i) in plots" :key="i" :class="{ vacant: !p }">
       <template v-if="p">
         <img :src="'/art/' + p.kind + '.webp'" :alt="p.name" />
         <span v-if="p.left">{{ remaining(p.left) }}</span>
         <button v-else class="pill" :disabled="busy" @click="emit('harvest', i)">收获</button>
       </template>
-      <template v-else><Sprout :size="28" /><small>空花圃</small></template>
+      <button
+        v-else
+        class="plot"
+        :aria-pressed="selected === i"
+        :disabled="busy"
+        @click="selected = i"
+      >
+        <Sprout :size="28" /><small>第 {{ i + 1 }} 块</small>
+      </button>
     </div>
   </div>
-  <p>{{ full ? '花圃满了，收获后可以继续种。' : '选一颗种子，免费种进空花圃。' }}</p>
+  <p aria-live="polite">
+    {{ full ? '花圃满了，收获后可以继续种。' : available ? '选一颗种子，免费种进第 ' + (selected + 1) + ' 块花圃。' : '选一块空花圃继续种。' }}
+  </p>
   <div class="rows">
     <div v-for="seed in seeds" :key="seed.id">
       <img :src="'/art/' + seed.id + '.webp'" alt="" />
@@ -51,8 +63,8 @@ function revealComparison({ currentTarget: details }) {
       </span>
       <button
         class="pill"
-        :disabled="busy || full"
-        @click="emit('action', 'PLANT', seed.id, seed.name + '已种下，雨水会加快开花')"
+        :disabled="busy || !available"
+        @click="emit('action', 'PLANT', seed.id, seed.name + '已种下，雨水会加快开花', false, { plot: selected })"
       >
         种下
       </button>
@@ -74,7 +86,7 @@ function revealComparison({ currentTarget: details }) {
       <span
         >全岛苹果<small>{{
           ripeApples
-            ? '成熟 ' + ripeApples + ' / 12 · 每颗 +2 金币'
+            ? '成熟 ' + ripeApples + ' / ' + island.appleReadyAt.length + ' · 每颗 +' + island.rules.apple.coins + ' 金币'
             : '再等 ' + remaining(nextApple) + '就有苹果了'
         }}</small></span
       >
@@ -95,6 +107,27 @@ function revealComparison({ currentTarget: details }) {
 </template>
 
 <style scoped>
+.plots > .vacant {
+  padding: 0;
+}
+.plot {
+  width: 100%;
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  border-radius: inherit;
+  transition: background-color var(--motion-press), box-shadow var(--motion-change), scale var(--motion-change) var(--ease-out);
+}
+.plot[aria-pressed='true'] {
+  background: var(--fill-2);
+  box-shadow: inset 0 0 0 2px var(--accent-text);
+}
+.plot[aria-pressed='true'] small {
+  color: var(--accent-text);
+  font-weight: 600;
+}
 .duration {
   display: inline-block;
   margin-left: 4px;

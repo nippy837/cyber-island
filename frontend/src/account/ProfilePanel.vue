@@ -17,8 +17,8 @@ const draft = ref(props.island.name)
     </div>
     <div class="experience">
       <b>累计 {{ island.xp }} 经验</b>
-      <small>再得 {{ 50 - (island.xp % 50) }} 经验升到 {{ island.level + 1 }} 级</small>
-      <progress max="50" :value="island.xp % 50" aria-label="本级经验"></progress>
+      <small>再得 {{ island.rules.xpPerLevel - (island.xp % island.rules.xpPerLevel) }} 经验升到 {{ island.level + 1 }} 级</small>
+      <progress :max="island.rules.xpPerLevel" :value="island.xp % island.rules.xpPerLevel" aria-label="本级经验"></progress>
     </div>
     <button type="button" class="friends-link" @click="emit('open', 'level')">
       <Sparkles :size="18" />成长之路<ChevronRight :size="18" />

@@ -15,13 +15,13 @@ import static com.nippy.island.common.Rules.require;
 public final class FarmingService {
 
     // 采摘一颗苹果的经验奖励
-    private static final int APPLE_XP = 1;
+    public static final int APPLE_XP = 1;
 
     // 摘取一颗成熟苹果的金币奖励
-    private static final int APPLE_COINS = 2;
+    public static final int APPLE_COINS = 2;
 
     // 每颗苹果独立生长 10 分钟
-    private static final long APPLE_GROWTH_MILLIS = 10 * 60_000L;
+    public static final int APPLE_SECONDS = 10 * 60;
 
     // 两棵苹果树在场景中的果实下标为 0 到 11
     private static final Pattern APPLE_INDEX = Pattern.compile("[0-9]|1[01]");
@@ -48,13 +48,15 @@ public final class FarmingService {
     private FarmingService() {
     }
 
-    public static void plant(IslandEntity island, String kind, ZonedDateTime now) {
+    public static void plant(IslandEntity island, String kind, Integer plot, ZonedDateTime now) {
         //1、检查种子和花圃空位
         Flower flower = SEEDS.get(kind);
         require(flower != null, "请选择一种花");
 
-        int index = island.getPlots().indexOf(null);
-        require(index >= 0, "花圃已满，收获后再来种吧");
+        int index = plot == null ? island.getPlots().indexOf(null) : plot;
+        require(index >= 0 && index < island.getPlots().size(),
+                plot == null ? "花圃已满，收获后再来种吧" : "请选择有效的花圃");
+        require(island.getPlots().get(index) == null, "这里已经种了花，请另选空位");
 
         //2、使用服务端时间记录开花时刻
         long readyAt = SeaWeather.readyAt(now.toInstant().toEpochMilli(), TimeUnit.SECONDS.toMillis(flower.seconds()));
@@ -90,6 +92,6 @@ public final class FarmingService {
         //2、在同一次存档中发放金币并记录下次成熟时间
         island.setCoins(island.getCoins() + APPLE_COINS);
         island.setXp(island.getXp() + APPLE_XP);
-        island.getAppleReadyAt().set(index, timestamp + APPLE_GROWTH_MILLIS);
+        island.getAppleReadyAt().set(index, timestamp + TimeUnit.SECONDS.toMillis(APPLE_SECONDS));
     }
 }

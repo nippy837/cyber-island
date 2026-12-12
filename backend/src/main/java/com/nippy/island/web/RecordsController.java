@@ -4,6 +4,7 @@ import com.nippy.island.account.IslandOwner;
 import com.nippy.island.common.Timeline;
 import com.nippy.island.diary.DiaryEntry;
 import com.nippy.island.diary.DiaryService;
+import com.nippy.island.goal.GoalArchiveService;
 import com.nippy.island.todo.TodoService;
 import com.nippy.island.wallet.WalletService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,6 +24,7 @@ import java.time.ZoneId;
 public class RecordsController {
 
     private final DiaryService diaryService;
+    private final GoalArchiveService goalArchiveService;
     private final WalletService walletService;
     private final TodoService todoService;
 
@@ -35,6 +37,14 @@ public class RecordsController {
         IslandOwner owner = SessionSupport.requireOwner(request);
 
         return SessionSupport.view(owner, diaryService.page(owner.islandId(), kind, beforeAt, beforeId));
+    }
+
+    @GetMapping("/goal-archive")
+    public ResponseEntity<Timeline<GoalArchiveService.TreeVO>> trees(HttpServletRequest request,
+            @RequestParam(required = false) Long id, @RequestParam(required = false) Long beforeId) {
+        IslandOwner owner = SessionSupport.requireOwner(request);
+
+        return SessionSupport.view(owner, goalArchiveService.page(owner.islandId(), id, beforeId));
     }
 
     @GetMapping("/wallet")

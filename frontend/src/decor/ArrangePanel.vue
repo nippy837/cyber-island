@@ -11,7 +11,9 @@ const tabs = { home: '家园', pines: '松树', apples: '苹果', saved: '已收
 const homes = computed(() => [...decorations.filter((id) => props.island.owned.includes(id)), ...buildings])
 const saved = computed(() => [...homes.value, ...pines, ...apples].filter((id) => stored(props.island, id)))
 const groups = computed(() => ({ home: homes.value, pines, apples, saved: saved.value }))
-const changed = computed(() => props.island.life.hidden.length || Object.keys(props.island.life.layout).length)
+const changed = computed(
+  () => props.island.life.hidden.length || Object.keys(props.island.life.layout).length,
+)
 const hints = {
   home: '长按岛上的物品就能移动。收起后腾出的位置可以放别的物品。',
   pines: '点「移动」可以在岛上找到对应的松树。取消后会回到原位。',
@@ -54,7 +56,7 @@ async function reset() {
     </div>
     <div v-if="confirming" class="life-cell">
       <strong>恢复初始布局？</strong>
-      <small>小屋、树木和苹果会回到岛上。保留装饰购买记录、小屋等级和生长进度。</small>
+      <small>小屋、树木和苹果会回到岛上。纪念树会收回纪念册，保留装饰购买记录、小屋等级和生长进度。</small>
       <div class="tools-row">
         <button class="life-link" @click="confirming = false">取消</button>
         <button class="pill" :disabled="busy" @click="reset">确认恢复</button>
@@ -101,6 +103,12 @@ async function reset() {
       <Archive :size="32" /><strong>还没有收起的物品</strong>
       <small>把物品收起来，想用时再拿出来。</small>
     </div>
+    <button v-if="island.life.archivedGoals" class="life-row life-cell more" @click="emit('open', 'goals')">
+      <TreeDeciduous class="tree" /><span
+        >摆放纪念树<small>已养成 {{ island.life.archivedGoals }} 棵</small></span
+      >
+      <ChevronRight :size="18" />
+    </button>
     <button v-if="tab === 'home'" class="life-row life-cell more" @click="emit('open', 'shop')">
       <img src="/art/shop.svg" alt="" /> <span>去商店挑选装饰</span> <ChevronRight :size="18" />
     </button>

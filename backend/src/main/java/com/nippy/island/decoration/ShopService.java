@@ -3,13 +3,17 @@ package com.nippy.island.decoration;
 import com.nippy.island.home.model.IslandEntity;
 
 import java.util.Map;
+import java.util.Set;
 
 import static com.nippy.island.common.Rules.require;
 
 // 商品价格、归属和使用状态统一由商店校验。
 public final class ShopService {
 
-    private static final Map<String, Integer> PRICES = Map.of(
+    // 只有穿戴过的物品才会进入小猫的私人记忆
+    private static final Set<String> OUTFITS = Set.of("crown", "garland", "scepter", "cape", "skirt");
+
+    public static final Map<String, Integer> PRICES = Map.of(
             // 帐篷
             "tent", 60,
             // 气球
@@ -70,6 +74,9 @@ public final class ShopService {
 
     // 购买和重新穿戴共用同一个头饰位，换下的头饰留在背包中
     private static void equip(IslandEntity island, String item) {
+        if (OUTFITS.contains(item)) {
+            island.getLife().setRememberedOutfit(item);
+        }
         if ("crown".equals(item)) {
             island.getPlaced().remove("garland");
         } else if ("garland".equals(item)) {

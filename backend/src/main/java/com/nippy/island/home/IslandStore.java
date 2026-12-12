@@ -1,6 +1,7 @@
 package com.nippy.island.home;
 
 import com.nippy.island.diary.DiaryService;
+import com.nippy.island.goal.GoalArchiveService;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.nature.GullService;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,7 @@ public class IslandStore {
 
     private final IslandMapper islandMapper;
     private final DiaryService diaryService;
+    private final GoalArchiveService goalArchiveService;
 
     public IslandEntity load(String islandId) {
         IslandEntity island = islandMapper.findByIslandId(islandId);
@@ -62,6 +64,12 @@ public class IslandStore {
         //2、同步写入离线、目标和拾取事件，任一记录失败回滚整笔操作
         island.getLife().getPendingEntries().forEach(entry -> diaryService.append(island.getIslandId(), entry));
         island.getLife().getPendingEntries().clear();
+
+        //3、将完成的目标从进行中列表移入私密纪念册
+        if (island.getLife().getCompletedGoal() != null) {
+            goalArchiveService.append(island.getIslandId(), island.getLife().getCompletedGoal());
+            island.getLife().setCompletedGoal(null);
+        }
 
         return true;
     }

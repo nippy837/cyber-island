@@ -10,7 +10,7 @@ import static com.nippy.island.common.Rules.require;
 // 建造、升级与房屋外观切换。建造费用只在首次获得时扣除。
 public final class ConstructionService {
 
-    private record Project(
+    public record Project(
             // 建筑名称
             String name,
             // 需要的小岛等级
@@ -24,14 +24,15 @@ public final class ConstructionService {
     ) {
     }
 
-    private static final Map<Integer, Project> HOUSES = Map.of(
+    public static final Map<Integer, Project> HOUSES = Map.of(
+            1, new Project("温馨木屋", 1, 0, 0, 0),
             2, new Project("花园小屋", 5, 150, 1, 0),
             3, new Project("阁楼海景房", 8, 300, 2, 0),
             4, new Project("双层别墅", 12, 600, 3, 0),
             5, new Project("玻璃花房庄园", 18, 1200, 4, 0)
     );
 
-    private static final Map<String, Project> AREAS = Map.of(
+    public static final Map<String, Project> AREAS = Map.of(
             "garden", new Project("菜园", 8, 180, 0, 0),
             "aquarium", new Project("水下世界", 8, 300, 0, 0),
             "forest", new Project("森林瀑布", 15, 450, 0, 0),
@@ -47,7 +48,7 @@ public final class ConstructionService {
     public static void chooseHouse(LifeState life, String value) {
         require(value.length() == 1 && value.charAt(0) >= '1' && value.charAt(0) <= '9', "请先升级小屋");
         int level = Integer.parseInt(value);
-        require(level <= life.getHouseLevel() && (level == 1 || HOUSES.containsKey(level)), "请先升级小屋");
+        require(level <= life.getHouseLevel() && HOUSES.containsKey(level), "请先升级小屋");
 
         life.setHouse(level);
     }

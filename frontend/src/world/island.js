@@ -202,8 +202,9 @@ export function flower(kind) {
   return batch(plant)
 }
 
-function garden(root) {
-  for (const x of plotX) {
+function garden(parent) {
+  for (const [index, x] of plotX.entries()) {
+    const root = partGroup(parent, 'plot' + index)
     box(root, 0xaa6133, x, 0.706, 1.36, 0.725, 0.18, 0.91, 0.055)
     box(root, 0x754127, x, 0.784, 1.36, 0.62, 0.06, 0.78, 0.028)
     for (const side of [-1, 1]) {
@@ -445,7 +446,7 @@ export function makeIsland(scene) {
     }
   }
   pathAndFence(root)
-  garden(partGroup(root, 'garden'))
+  garden(root)
   beach(root)
   jetty(root)
   shadows.push([0.7, 0.01, 5.07, 0.78, 1.14], [-0.47, lawn, 1.39, 0.52, 1.24])

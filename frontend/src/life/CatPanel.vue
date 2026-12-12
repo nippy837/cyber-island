@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue'
-import { Heart, PawPrint, PencilLine } from '@lucide/vue'
+import { Heart, PawPrint, PencilLine, MessageCircle, ChevronRight } from '@lucide/vue'
+import { catMemories } from './memories.js'
 import { clothes, items, wardrobeHint } from '../decor/furnishings.js'
 import MovingNumber from '../shared/MovingNumber.vue'
 import { catDetails } from './catalog.js'
@@ -12,6 +13,9 @@ const petsToday = computed(() => (props.life.petDate === props.island.today ? pr
 const nameField = ref(null)
 const draft = ref('')
 const editing = ref(false)
+const stories = computed(() => catMemories(props.island))
+const storyIndex = ref(0)
+const story = computed(() => stories.value.length && stories.value[storyIndex.value % stories.value.length])
 const invalidName = computed(() => !draft.value.trim() || [...draft.value.trim()].length > 10)
 
 async function editName() {
@@ -57,13 +61,26 @@ async function saveName() {
       </form>
       <p>{{ personality[1] }}</p>
       <div class="cat-says" :key="life.catHint">{{ life.catHint }}</div>
+      <div v-if="story" class="remember">
+        <div class="life-row">
+          <MessageCircle :size="17" />
+          <span>我还记得</span>
+          <button v-if="stories.length > 1" class="life-link" @click="storyIndex++">
+            再听一件<ChevronRight :size="16" />
+          </button>
+        </div>
+        <div aria-live="polite">
+          <span :key="story">{{ story }}</span>
+        </div>
+      </div>
     </div>
     <button class="primary" :disabled="busy" @click="act('PET', '', '', '轻轻摸了摸它')">
       <Heart :size="19" />
       摸摸头
     </button>
     <small class="life-note">
-      今天 <MovingNumber :value="Math.min(petsToday, 3)" />/3 次。每天前三次抚摸增加亲密度，离开再久也不会减少。
+      今天 <MovingNumber :value="Math.min(petsToday, 3)" />/3
+      次。每天前三次抚摸增加亲密度，离开再久也不会减少。
     </small>
     <div class="life-cell life-row">
       <img src="/art/crumbs.svg" width="44" height="44" alt="" />
@@ -71,7 +88,11 @@ async function saveName() {
         <strong>面包屑 × <MovingNumber :value="island.collection.crumbs" /></strong>
         <small>{{ island.collection.crumbs ? '喂一次增加 3 亲密' : '留意叼着面包屑的海鸥' }}</small>
       </span>
-      <button class="pill" :disabled="busy || !island.collection.crumbs" @click="act('FEED', '', '', '吃得好香')">
+      <button
+        class="pill"
+        :disabled="busy || !island.collection.crumbs"
+        @click="act('FEED', '', '', '吃得好香')"
+      >
         <PawPrint :size="17" />
         喂食
       </button>
@@ -89,8 +110,13 @@ async function saveName() {
         <button v-if="island.owned.includes(id)" class="pill" :disabled="busy" @click="emit('equip', id)">
           {{ island.placed.includes(id) ? items[id].remove : items[id].wear }}
         </button>
-        <button v-else class="pill" :disabled="busy || island.coins < items[id].price" @click="emit('equip', id)">
-          {{ items[id].price }} 金币购买
+        <button
+          v-else
+          class="pill"
+          :disabled="busy || island.coins < island.rules.prices[id]"
+          @click="emit('equip', id)"
+        >
+          {{ island.rules.prices[id] }} 金币购买
         </button>
       </div>
     </div>
@@ -111,6 +137,19 @@ async function saveName() {
   font-size: 1rem;
   font-weight: 500;
   line-height: 1.55;
+  animation: life-reveal var(--motion-change) var(--ease-out);
+}
+.remember {
+  margin-top: 10px;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+.remember .life-row {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.remember [aria-live] span {
+  display: block;
   animation: life-reveal var(--motion-change) var(--ease-out);
 }
 

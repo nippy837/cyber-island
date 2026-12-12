@@ -424,3 +424,9 @@ dialog.backward {--enter-x:-12px;--leave-x:18px}
   .profile .level {font-size:min(.75rem,3.5vw)}
 }
 dialog .body:not(.page-leave-active) {min-height:0}
+
+/* 沉浸与回放只隐藏操作层。场景的呼吸、天气、音乐仍用主岛自己的时钟。 */
+.focused > :not(canvas, dialog, .focus-stage) { opacity:0;visibility:hidden;pointer-events:none;transition:opacity var(--motion-change) var(--ease-out),visibility 0s var(--motion-change) }
+@media (max-height:520px), (max-width:360px) and (max-height:720px) {
+  aside .rest-toggle {display:none}
+}

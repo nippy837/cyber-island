@@ -2,6 +2,7 @@ package com.nippy.island.social;
 
 import com.nippy.island.account.AccountService;
 import com.nippy.island.account.IslandOwner;
+import com.nippy.island.album.AlbumService;
 import com.nippy.island.diary.DiaryEntry;
 import com.nippy.island.diary.DiaryService;
 import com.nippy.island.fishing.FishingService;
@@ -35,7 +36,7 @@ import static com.nippy.island.common.Rules.require;
 public class HarborService {
 
     // 只有短时在线状态保存在单实例内存，访问记录、留言和物品保存在 MySQL
-    private static final int SAILING_LEVEL = 3;
+    public static final int SAILING_LEVEL = 3;
     private static final long ONLINE_MILLIS = 16_000L;
     private static final long WAVE_MILLIS = 6_000L;
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
@@ -44,6 +45,7 @@ public class HarborService {
     private final IslandMapper islandMapper;
     private final InventoryService inventoryService;
     private final DiaryService diaryService;
+    private final AlbumService albumService;
     private final VisitMapper visitMapper;
     private final IslandStore store;
     private final IslandService islandService;
@@ -90,6 +92,7 @@ public class HarborService {
         //2、当日首次到访只写独立记录，不改变被访岛的游戏版本
         if (mark(target, owner.username(), "VISIT", now)) {
             write(target, now, owner.username() + " 乘船来过你的岛。");
+            albumService.milestone(target, now, AlbumService.Moment.FRIEND);
         }
 
         return new VisitVO(view, SceneView.of(host, target, now));
@@ -133,7 +136,7 @@ public class HarborService {
 
     private void checkSailing(IslandEntity home) {
         require(home != null, "请重新登录后再出航");
-        require(home.level() >= SAILING_LEVEL, "达到 3 级后才能出航");
+        require(home.level() >= SAILING_LEVEL, "达到 " + SAILING_LEVEL + " 级后才能出航");
         require(home.getOwned().contains("boat"), "请先在商店买下帆船");
         require(home.getPlaced().contains("boat"), "请先在背包里摆放帆船");
     }

@@ -72,7 +72,7 @@ const skyName = computed(() =>
         <strong>{{ current?.name || '小满岛' }} <PencilLine v-if="own" :size="15" /></strong>
         <small v-if="own" class="level"
           ><MovingNumber :value="island.level" /> 级 · <span class="xp-label">经验 </span
-          ><MovingNumber :value="island.xp % 50" />/50</small
+          ><MovingNumber :value="island.xp % island.rules.xpPerLevel" />/{{ island.rules.xpPerLevel }}</small
         >
         <small v-else>{{
           destination?.expedition ? '远航探索中' : visiting ? '拜访中 · ' + destination.level + ' 级' : '游客漫游'

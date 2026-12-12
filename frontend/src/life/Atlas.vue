@@ -25,7 +25,7 @@ import {
   Waves,
 } from '@lucide/vue'
 import { climateAt } from '../weather/weather.js'
-import { fishTypes, wildlife, wonders } from './catalog.js'
+import { fishTypes, wildlife, wonders, keepsakes } from './catalog.js'
 import FishArt from './FishArt.vue'
 
 const props = defineProps({ island: Object, life: Object, busy: Boolean, now: Number, act: Function })
@@ -38,6 +38,13 @@ const icons = {
   frog: Clover,
   bunny: Rabbit,
   fox: PawPrint,
+  bee: Bug,
+  mushroom: Clover,
+  otter: PawPrint,
+  springBlossom: Flower2,
+  summerStar: Star,
+  autumnLeaf: Leaf,
+  winterFlake: Snowflake,
   wildflower: Flower2,
   snowman: Snowflake,
   puddle: Droplets,
@@ -54,14 +61,16 @@ const icons = {
   blue: Sparkles,
   moon: Moon,
 }
-const sections = { wildlife: '海岛', fish: '鱼类', wonders: '奇观' }
+const sections = { wildlife: '海岛', fish: '鱼类', wonders: '奇观', keepsakes: '四季' }
 const page = ref('wildlife')
 const albums = {
+  keepsakes,
   wildlife,
   wonders,
   fish: Object.fromEntries(Object.entries(fishTypes).map(([id, fish]) => [id, [fish.name, fish.hint]])),
 }
 const found = (id) => props.life.discoveries.includes(id)
+const seasonal = computed(() => props.life.environment.find((id) => keepsakes[id]))
 const total = computed(() => Object.keys(albums[page.value]).filter(found).length)
 const tide = ['shell', 'wood', 'chest', 'rareShell']
 const nearby = computed(() =>
@@ -107,6 +116,25 @@ const wish = computed(
         {{ life.wishDate === island.today ? '今天已许愿' : '许愿' }}
       </button>
     </div>
+    <div
+      v-if="seasonal && (page === 'keepsakes' || (page === 'wildlife' && !found(seasonal)))"
+      class="life-cell season life-row"
+    >
+      <component :is="icons[seasonal]" :size="30" />
+      <span>
+        <strong>当季 · {{ keepsakes[seasonal][0] }}</strong>
+        <small>码头旁 · 每周一换季</small>
+      </span>
+      <button
+        v-if="!found(seasonal)"
+        class="pill"
+        :disabled="busy"
+        @click="act('COLLECT', seasonal, '', keepsakes[seasonal][0] + '已收入四季图鉴')"
+      >
+        收藏
+      </button>
+      <small v-else>已收藏</small>
+    </div>
     <template v-if="page === 'wildlife' && nearby.length">
       <h3>就在岛上</h3>
       <div class="nearby">
@@ -127,19 +155,29 @@ const wish = computed(
       <small>已发现 <MovingNumber :value="total" /> / {{ Object.keys(albums[page]).length }}</small>
     </h3>
     <div class="pages" :key="page">
-      <div v-for="([name, hint], id) in albums[page]" :key="id" class="life-cell" :class="{ found: found(id) }">
+      <div
+        v-for="([name, hint], id) in albums[page]"
+        :key="id"
+        class="life-cell"
+        :class="{ found: found(id) }"
+      >
         <FishArt v-if="page === 'fish'" :id="id" />
         <component v-else :is="icons[id]" :size="33" class="symbol" />
         <strong>{{ name }}</strong>
         <small>{{ hint }}</small>
         <b v-if="found(id)">
           <Check :size="16" />
-          已发现
+          {{ page === 'fish' ? (life.caughtFish.includes(id) ? '已亲钓' : '好友赠送') : '已发现' }}
         </b>
         <small v-else>待发现</small>
       </div>
     </div>
-    <small class="life-note">拾取物件、观察生灵、钓到鱼或遇见奇观都会记在图鉴里。天气预览不会改变图鉴。</small>
+    <small v-if="page === 'keepsakes'" class="life-note">
+      纪念物永久保留。错过一季也没关系，下一轮还能遇见。
+    </small>
+    <small v-else class="life-note"
+      >拾取物件、观察生灵、钓到鱼或遇见奇观都会记在图鉴里。天气预览不会改变图鉴。</small
+    >
     <button class="life-link" @click="emit('open', page === 'fish' ? 'fishing' : 'weather')">
       {{ page === 'fish' ? '去码头钓鱼' : '查看岛上天气' }}
     </button>
@@ -147,6 +185,12 @@ const wish = computed(
 </template>
 
 <style scoped>
+.season {
+  margin-top: 10px;
+}
+.season > svg {
+  color: var(--accent-text);
+}
 .nearby {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

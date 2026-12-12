@@ -22,7 +22,7 @@ const emit = defineEmits(['open', 'loot', 'item'])
       </div>
     </div>
     <p class="between">
-      海鸥的礼物 · 每件 +3 经验
+      海鸥的礼物 · 每件 +{{ island.rules.gullXp }} 经验
       <small v-if="gullAway">一小时内随机飞回</small>
       <button v-else class="pill" :disabled="busy" @click="emit('loot')">拾取</button>
     </p>
@@ -45,8 +45,8 @@ const emit = defineEmits(['open', 'loot', 'item'])
           <button v-if="island.owned.includes(id)" class="pill" :disabled="busy" @click="emit('item', id)">
             {{ island.placed.includes(id) ? item.remove || '收起' : item.wear || '摆放' }}
           </button>
-          <button v-else :disabled="busy || island.coins < item.price" class="pill" @click="emit('item', id)">
-            <img src="/art/coin.svg" alt="金币" />{{ item.price }} · 购买
+          <button v-else :disabled="busy || island.coins < island.rules.prices[id]" class="pill" @click="emit('item', id)">
+            <img src="/art/coin.svg" alt="金币" />{{ island.rules.prices[id] }} · 购买
           </button>
         </div>
       </template>
@@ -57,7 +57,7 @@ const emit = defineEmits(['open', 'loot', 'item'])
     <p
       v-if="
         !inBag &&
-        Object.entries(items).some(([id, item]) => !island.owned.includes(id) && island.coins < item.price)
+        Object.keys(items).some((id) => !island.owned.includes(id) && island.coins < island.rules.prices[id])
       "
     >
       签到、完成待办或收获花果都能赚金币。

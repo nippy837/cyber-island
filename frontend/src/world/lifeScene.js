@@ -36,7 +36,7 @@ export function createLifeScene(scene, kitten) {
         expedition.sync(state.expedition)
         wonders.sync(wonder)
         home.sync(life)
-        habitat.sync(life, preview)
+        habitat.sync(life, preview, own ? state.traces : undefined)
         previous = state
         previousWonder = wonder
         previousPreview = preview

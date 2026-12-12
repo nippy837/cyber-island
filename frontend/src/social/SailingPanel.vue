@@ -1,7 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { ChevronRight, Sailboat, UserRoundMinus, UserRoundPlus } from '@lucide/vue'
-import { items } from '../decor/furnishings.js'
 import { portraitIcon } from './appearances.js'
 
 const props = defineProps({
@@ -18,7 +17,7 @@ const entered = ref('')
 const removing = ref('')
 const nickname = computed(() => entered.value.trim().toLowerCase())
 const hasBoat = computed(() => props.island.owned.includes('boat'))
-const ready = computed(() => hasBoat.value && props.island.level >= 3 && props.island.placed.includes('boat'))
+const ready = computed(() => hasBoat.value && props.island.level >= props.island.rules.sailingLevel && props.island.placed.includes('boat'))
 const visitors = computed(() => new Map(props.people.map((person) => [person.username, person])))
 const groups = computed(() => [
   { label: '好友申请', rows: props.friends.filter((friend) => friend.status === 'INCOMING') },
@@ -90,9 +89,9 @@ watch(() => props.username, () => {
     <div v-if="!ready" class="voyage">
       <img src="/art/boat.webp" alt="" />
       <div>
-        <strong>{{ island.level < 3 ? '升到 3 级再出海' : hasBoat ? '帆船还在背包里' : '买艘帆船去拜访' }}</strong>
-        <small v-if="island.level < 3">还差 {{ 100 - island.xp }} 经验</small>
-        <small v-if="!hasBoat">帆船需要 {{ items.boat.price }} 金币</small>
+        <strong>{{ island.level < island.rules.sailingLevel ? '升到 ' + island.rules.sailingLevel + ' 级再出海' : hasBoat ? '帆船还在背包里' : '买艘帆船去拜访' }}</strong>
+        <small v-if="island.level < island.rules.sailingLevel">还差 {{ (island.rules.sailingLevel - 1) * island.rules.xpPerLevel - island.xp }} 经验</small>
+        <small v-if="!hasBoat">帆船需要 {{ island.rules.prices.boat }} 金币</small>
         <small v-else-if="!island.placed.includes('boat')">出海前先摆放帆船</small>
       </div>
       <button v-if="!island.placed.includes('boat')" class="pill" :disabled="busy" @click="emit('open', hasBoat ? 'bag' : 'shop')">

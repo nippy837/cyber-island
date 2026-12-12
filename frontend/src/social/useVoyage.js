@@ -18,7 +18,21 @@ export function useVoyage(
     readFriends,
     updateFriend,
   },
-  { own, destination, scene, calm, sound, panel, dialog, close, previewSky, notify, beforeSail, loaded },
+  {
+    own,
+    destination,
+    scene,
+    calm,
+    sound,
+    panel,
+    dialog,
+    close,
+    previewSky,
+    notify,
+    beforeSail,
+    loaded,
+    replay,
+  }
 ) {
   const sailing = ref('')
   const incoming = computed(() => friends.value.filter((row) => row.status === 'INCOMING').length)
@@ -33,6 +47,8 @@ export function useVoyage(
     sailing,
     harbor,
     request,
+    visit,
+    offline,
     notify,
     leave: () => {
       if (destination.value) {
@@ -48,7 +64,8 @@ export function useVoyage(
   const visiting = computed(() => !!destination.value?.username)
   const company = computed(() => people.value.some((p) => p.username !== username.value))
   watchEffect(() => {
-    if (loaded.value) scene.value.occupants(people.value, destination.value?.username || username.value)
+    if (loaded.value)
+      scene.value.occupants(replay.value ? [] : people.value, destination.value?.username || username.value)
   })
 
   async function greet() {

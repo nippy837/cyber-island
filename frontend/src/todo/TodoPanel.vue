@@ -10,7 +10,18 @@ const emit = defineEmits(['open'])
 const historyOpen = ref(false)
 const title = ref('')
 const daily = ref(false)
-const reward = ref(10)
+const goalDays = ref(30)
+const plant = ref(false)
+const linking = ref(null)
+const canPlant = computed(() => props.island.life.goals.length < props.island.rules.goal.capacity)
+const growing = computed(() => daily.value && plant.value && canPlant.value)
+const linked = computed(
+  () => new Map(props.island.life.goals.filter((g) => g.taskKey).map((g) => [g.taskKey, g])),
+)
+const validDays = computed(
+  () => Number.isInteger(goalDays.value) && goalDays.value >= 7 && goalDays.value <= 365,
+)
+const reward = ref(props.island.rules.todo.choices[0])
 const category = ref('goal')
 const deleting = ref(null)
 const message = ref('')
@@ -28,13 +39,20 @@ function feedback(text) {
 }
 onUnmounted(() => clearTimeout(timer))
 
+function askDelete(id) {
+  deleting.value = id
+  linking.value = null
+}
+
 function dismissDelete(event) {
-  if (!deleting.value) return
+  if (!deleting.value && !linking.value) return
   event.preventDefault()
   deleting.value = null
+  linking.value = null
 }
 
 function showHistory() {
+  linking.value = null
   historyOpen.value = true
   deleting.value = null
   message.value = ''
@@ -42,40 +60,70 @@ function showHistory() {
 
 async function add() {
   if (!title.value.trim() || tooLong.value || props.busy || full.value) return
+  if (growing.value && !validDays.value) return
+  const goal = growing.value ? goalDays.value : null
   if (
     await props.run('ADD_TODO', title.value.trim(), {
       daily: daily.value,
+      goalDays: goal,
       reward: reward.value,
       category: category.value,
     })
   ) {
     title.value = ''
     deleting.value = null
-    feedback('已添加，完成后点圆圈领金币')
+    plant.value = false
+    feedback(goal ? '已种下目标树，勾选待办就能长大' : '已添加，完成后点圆圈领金币')
+  }
+}
+
+function rewardFor(todo) {
+  const { todo: task, goal } = props.island.rules
+  const days = linked.value.get(todo.id)?.days || 0
+  const week = Math.min(goal.maxBonus, Math.floor(days / goal.period))
+  return todo.reward + task.bonus + week
+}
+
+async function link(todo) {
+  if (!validDays.value || props.busy) return
+  if (await props.run('LINK_GOAL', todo.id, { goalDays: goalDays.value })) {
+    linking.value = null
+    feedback(todo.done ? '已种下，明天勾选时开始生长' : '勾选一次，待办和目标树一起完成打卡')
   }
 }
 
 async function complete(todo) {
   if (props.busy || todo.done) return
   deleting.value = null
-  const { coins, xp, life } = props.island
+  linking.value = null
+  const goal = linked.value.get(todo.id)
+  const { coins, xp, life, collection } = props.island
   if (await props.run('COMPLETE_TODO', todo.id)) {
     const next = props.island
     const unlocked = next.life.trophies.find((id) => !life.trophies.includes(id))
+    const milestone = next.collection.diamond > collection.diamond ? ' · 钻石 +1' : ''
+    const growth = !goal
+      ? ''
+      : goal.days + 1 === goal.target
+        ? ' · 纪念树已珍藏'
+        : ' · 小树第 ' + (goal.days + 1) + ' 天'
     feedback(
       '经验 +' +
         (next.xp - xp) +
         ' · 金币 +' +
         (next.coins - coins) +
-        (unlocked ? ' · 获得' + trophies[unlocked] : ''),
+        growth +
+        milestone +
+        (!growth && unlocked ? ' · 获得' + trophies[unlocked] : ''),
     )
   }
 }
 
 async function remove(id) {
+  const keepTree = linked.value.has(id)
   if (await props.run('DELETE_TODO', id)) {
     deleting.value = null
-    feedback('已删除待办，完成记录仍保留')
+    feedback(keepTree ? '目标树已独立生长，打卡进度已保留' : '已删除待办，完成记录仍保留')
   }
 }
 </script>
@@ -97,7 +145,11 @@ async function remove(id) {
             :readonly="busy || full"
             :aria-invalid="tooLong"
           />
-          <button type="submit" aria-label="添加待办" :disabled="busy || !title.trim() || tooLong || full">
+          <button
+            type="submit"
+            aria-label="添加待办"
+            :disabled="busy || !title.trim() || tooLong || full || (growing && !validDays)"
+          >
             <Plus />
           </button>
         </div>
@@ -115,27 +167,48 @@ async function remove(id) {
           <label class="amount">
             <img src="/art/coin.svg" alt="" />
             <select :disabled="busy" v-model.number="reward" aria-label="完成奖励">
-              <option v-for="coins in [10, 15, 20, 25, 30]" :key="coins" :value="coins">
-                +{{ coins + 5 }} 金币
+              <option v-for="coins in island.rules.todo.choices" :key="coins" :value="coins">
+                +{{ coins + island.rules.todo.bonus }} 金币
               </option>
             </select>
             <ChevronDown :size="16" />
           </label>
         </div>
+        <div v-if="daily && canPlant" class="line grow-controls">
+          <label><input type="checkbox" :disabled="busy" v-model="plant" />同时种一棵目标树</label>
+          <label v-if="growing"
+            >坚持<input
+              class="days"
+              type="number"
+              inputmode="numeric"
+              min="7"
+              max="365"
+              aria-label="目标天数"
+              required
+              v-model.number="goalDays"
+            />天</label
+          >
+        </div>
+        <small v-if="growing && !validDays" class="error">请输入 7 至 365 天的整数。</small>
       </form>
       <small v-if="category !== 'goal'"
         >{{ island.life.trophies.includes(category) ? '已解锁' : '完成后解锁' }}{{ trophies[category]
         }}{{ category === 'work' ? '，每次还能收获一份木材' : '' }}。</small
       >
-      <small v-if="daily">每日待办在北京时间零点重置。</small>
+      <small v-if="daily">{{
+        growing ? '勾选一次，小树就会长高。坚持满一周还有钻石。' : '每日待办在北京时间零点重置。'
+      }}</small>
       <button class="goal-link" @click="emit('open', 'goals')">
-        <Sprout :size="19" />长期计划可以种成一棵树<ChevronRight :size="16" />
+        <Sprout :size="19" />{{ island.life.archivedGoals ? '查看目标树和纪念册' : '长期计划可以种成一棵树'
+        }}<ChevronRight :size="16" />
       </button>
       <div class="summary" role="status">
         <Transition name="notify">
           <span v-if="message" :key="message" class="feedback"><Check :size="18" />{{ message }}</span>
           <div v-else class="line">
-            <span>{{ remaining ? remaining + ' 项待完成' : island.todos.length ? '都完成啦' : '今日待办' }}</span>
+            <span>{{
+              remaining ? remaining + ' 项待完成' : island.todos.length ? '都完成啦' : '今日待办'
+            }}</span>
             <span>连续打卡 <MovingNumber :value="island.streak" /> 天</span>
           </div>
         </Transition>
@@ -162,14 +235,27 @@ async function remove(id) {
                 <small
                   >{{ todo.category && todo.category !== 'goal' ? categories[todo.category] + ' · ' : ''
                   }}{{ todo.daily ? '每天' : '一次性' }} ·
-                  {{
-                    todo.done ? (todo.daily ? '今日已完成' : '已完成') : '+' + (todo.reward + 5) + ' 金币'
-                  }}</small
-                >
+                  {{ todo.done ? (todo.daily ? '今日已完成' : '已完成') : '+' + rewardFor(todo) + ' 金币' }}
+                  <span class="linked" v-if="linked.has(todo.id)"
+                    >树苗 · {{ linked.get(todo.id).days }}/{{ linked.get(todo.id).target }} 天</span
+                  >
+                </small>
               </span>
             </button>
+            <button
+              v-if="todo.daily && canPlant && !linked.has(todo.id) && deleting !== todo.id"
+              class="goal-link"
+              :disabled="busy"
+              :aria-label="'为「' + todo.title + '」种树'"
+              :aria-expanded="linking === todo.id"
+              @click="linking = linking === todo.id ? null : todo.id"
+            >
+              <Sprout :size="16" />种树
+            </button>
             <div v-if="deleting === todo.id" class="confirm">
-              <button class="error" :disabled="busy" aria-label="确认删除" @click="remove(todo.id)">删除</button>
+              <button class="error" :disabled="busy" aria-label="确认删除" @click="remove(todo.id)">
+                删除
+              </button>
               <button @click="deleting = null">取消</button>
             </div>
             <button
@@ -177,16 +263,43 @@ async function remove(id) {
               class="trash"
               :aria-label="'删除「' + todo.title + '」'"
               :disabled="busy"
-              @click="deleting = todo.id"
+              @click="askDelete(todo.id)"
             >
               <Trash2 :size="18" />
             </button>
+            <form
+              v-if="linking === todo.id && canPlant && !linked.has(todo.id)"
+              class="line grow-controls inline"
+              @submit.prevent="link(todo)"
+            >
+              <label
+                >坚持<input
+                  class="days"
+                  type="number"
+                  inputmode="numeric"
+                  min="7"
+                  max="365"
+                  required
+                  aria-label="为已有待办设定天数"
+                  v-model.number="goalDays"
+                />天</label
+              >
+              <button class="pill" :disabled="busy || !validDays">种下目标树</button>
+              <small v-if="!validDays" class="error">请输入 7 至 365 天的整数。</small>
+            </form>
           </div>
         </TransitionGroup>
       </div>
     </div>
 
-    <TodoHistory v-else :today="island.today" :streak="island.streak" :read-page="readPage" class="view" />
+    <TodoHistory
+      v-else
+      :bonus="island.rules.todo.streak"
+      :today="island.today"
+      :streak="island.streak"
+      :read-page="readPage"
+      class="view"
+    />
   </div>
 </template>
 
@@ -322,7 +435,33 @@ form .line {
 }
 
 .task {
+  flex-wrap: wrap;
   padding: 4px 6px 4px 13px;
+}
+.linked {
+  display: block;
+  color: var(--accent-text);
+}
+.grow-controls {
+  flex-wrap: wrap;
+  border-top: 1px solid var(--fill-2);
+}
+.grow-controls.inline {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 6px 0;
+  border-radius: 0;
+}
+.grow-controls .days {
+  width: 66px;
+  height: 40px;
+  padding: 4px;
+  text-align: center;
+  font-size: 1rem;
+  background: var(--fill-2);
+}
+.task .goal-link {
+  gap: 3px;
 }
 .task + .task {
   border-top: 1px solid var(--fill-2);

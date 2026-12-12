@@ -2,12 +2,18 @@
 import MovingNumber from '../shared/MovingNumber.vue'
 import { computed, ref } from 'vue'
 import { Check, Cherry, Fish, Logs, Mountain, Paintbrush, Shell, Telescope, Trees, Waves } from '@lucide/vue'
-import { areas, homes } from './catalog.js'
+import { areaHints } from './catalog.js'
 
 const props = defineProps({ life: Object, island: Object, busy: Boolean, act: Function, now: Number })
 const emit = defineEmits(['open'])
 const page = ref('house')
-const nextHouse = computed(() => homes[props.life.houseLevel])
+const homes = computed(() => Object.values(props.island.rules.houses))
+const nextHouse = computed(() => homes.value[props.life.houseLevel])
+const areas = computed(() => Object.keys(areaHints).map((id) => ({
+  id,
+  ...props.island.rules.areas[id],
+  hint: id === 'aquarium' ? '鱼缸扩到 ' + props.island.rules.aquariumCapacity + ' 条' : areaHints[id],
+})))
 const icons = {
   garden: Cherry,
   aquarium: Fish,
@@ -19,11 +25,11 @@ const icons = {
 const canAfford = (item) =>
   props.island.coins >= item.coins &&
   props.life.wood >= (item.wood || 0) &&
-  (props.island.collection.diamond || 0) >= (item.gems || 0)
+  (props.island.collection.diamond || 0) >= (item.diamonds || 0)
 function cost(item) {
   const list = [item.coins + ' 金币']
   if (item.wood) list.push(item.wood + ' 木材')
-  if (item.gems) list.push(item.gems + ' 钻石')
+  if (item.diamonds) list.push(item.diamonds + ' 钻石')
   return list.join(' · ')
 }
 </script>
@@ -112,14 +118,14 @@ function cost(item) {
       </template>
       <template v-else>
         <div class="life-list">
-          <div v-for="(item, id) in areas" :key="id" class="life-row">
-            <component class="area-icon" :is="icons[id]" :size="23" />
+          <div v-for="item in areas" :key="item.id" class="life-row">
+            <component class="area-icon" :is="icons[item.id]" :size="23" />
             <span>
               <strong>{{ item.name }}</strong>
               <small v-if="item.hint">{{ item.hint }}</small>
-              <small v-if="!life.areas.includes(id)">{{ cost(item) }}</small>
+              <small v-if="!life.areas.includes(item.id)">{{ cost(item) }}</small>
             </span>
-            <b v-if="life.areas.includes(id)">
+            <b v-if="life.areas.includes(item.id)">
               <Check :size="17" />
               已建
             </b>
@@ -128,7 +134,7 @@ function cost(item) {
               v-else
               class="pill"
               :disabled="busy || !canAfford(item)"
-              @click="act('BUILD', id, '', item.name + '建好了')"
+              @click="act('BUILD', item.id, '', item.name + '建好了')"
             >
               {{ canAfford(item) ? '建造' : '材料不足' }}
             </button>

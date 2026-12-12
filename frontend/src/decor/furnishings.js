@@ -1,17 +1,19 @@
+import { isMemorial } from '../life/goalTree.js'
+
 export const treasures = { fries: '小薯条', crumbs: '面包屑', rod: '小鱼竿', diamond: '小钻石' }
 
 // 内置物品始终归岛主所有。装饰和猫咪衣物先购买，再切换是否展示。
 export const items = {
-  throne: { name: '国王高背椅', price: 120, art: 'throne.svg', hint: '点椅子邀请小猫入座' },
-  crown: { name: '小皇冠', price: 60, art: 'crown.svg', hint: '猫咪头饰', wear: '戴上', remove: '摘下' },
-  cape: { name: '红斗篷', price: 40, art: 'cape.svg', hint: '猫咪披肩', wear: '穿上', remove: '脱下' },
-  boat: { name: '柠檬号帆船', price: 150, art: 'boat.webp', hint: '3 级后点船拜访好友' },
-  scepter: { name: '国王权杖', price: 90, art: 'scepter.svg', hint: '猫咪手持', wear: '拿起', remove: '放下' },
-  skirt: { name: '桑巴草裙', price: 60, art: 'skirt.svg', hint: '可搭配红斗篷', wear: '穿上', remove: '脱下' },
-  garland: { name: '热带花环', price: 45, art: 'garland.svg', hint: '猫咪头饰', wear: '戴上', remove: '摘下' },
-  tent: { name: '野餐帐篷', price: 60, art: 'tent.webp' },
-  balloons: { name: '彩虹气球', price: 80, art: 'balloons.webp' },
-  windmill: { name: '海风磨坊', price: 120, art: 'windmill.webp' },
+  throne: { name: '国王高背椅', art: 'throne.svg', hint: '点椅子邀请小猫入座' },
+  crown: { name: '小皇冠', art: 'crown.svg', hint: '猫咪头饰', wear: '戴上', remove: '摘下' },
+  cape: { name: '红斗篷', art: 'cape.svg', hint: '猫咪披肩', wear: '穿上', remove: '脱下' },
+  boat: { name: '柠檬号帆船', art: 'boat.webp', hint: '点船拜访好友' },
+  scepter: { name: '国王权杖', art: 'scepter.svg', hint: '猫咪手持', wear: '拿起', remove: '放下' },
+  skirt: { name: '桑巴草裙', art: 'skirt.svg', hint: '可搭配红斗篷', wear: '穿上', remove: '脱下' },
+  garland: { name: '热带花环', art: 'garland.svg', hint: '猫咪头饰', wear: '戴上', remove: '摘下' },
+  tent: { name: '野餐帐篷', art: 'tent.webp' },
+  balloons: { name: '彩虹气球', art: 'balloons.webp' },
+  windmill: { name: '海风磨坊', art: 'windmill.webp' },
 }
 
 export const clothes = Object.keys(items).filter((id) => items[id].wear)
@@ -27,6 +29,7 @@ export const apples = Array.from({ length: 12 }, (_, i) => 'apple' + i)
 export const buildings = ['house', 'tree0', 'tree1']
 export const decorations = Object.keys(items).filter((id) => id !== 'boat' && !items[id].wear)
 export function itemName(id) {
+  if (isMemorial(id)) return '纪念树'
   if (items[id]) return items[id].name
   if (id === 'house') return '小屋'
   if (id === 'tree0') return '大苹果树'
@@ -36,6 +39,7 @@ export function itemName(id) {
 }
 
 export function stored(island, id) {
+  if (isMemorial(id)) return !island.life.layout[id]
   return items[id] ? !island.placed.includes(id) : !!island.life.hidden?.includes(id)
 }
 

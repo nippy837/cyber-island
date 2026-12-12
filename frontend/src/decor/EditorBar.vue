@@ -2,10 +2,13 @@
 import { computed } from 'vue'
 import { Archive, RotateCcw, RotateCw } from '@lucide/vue'
 import { apples, itemName, stored } from './furnishings.js'
+import { isMemorial } from '../life/goalTree.js'
 const props = defineProps({ editing: Object, island: Object, busy: Boolean, error: String })
 const emit = defineEmits(['cancel', 'rotate', 'save'])
 const isApple = computed(() => apples.includes(props.editing?.id))
-const hasOriginal = computed(() => !!props.island?.life.layout[props.editing?.id])
+const hasOriginal = computed(
+  () => !isMemorial(props.editing?.id) && !!props.island?.life.layout[props.editing?.id],
+)
 </script>
 
 <template>
@@ -17,7 +20,11 @@ const hasOriginal = computed(() => !!props.island?.life.layout[props.editing?.id
     </div>
     <small v-if="error" role="alert" class="error">{{ error }}</small>
     <small v-else role="status">{{
-      editing.valid ? (isApple ? '点草地选择苹果的位置' : '拖动或轻点白点附近的位置') : '这里放不下，试试白点附近'
+      editing.valid
+        ? isApple
+          ? '点草地选择苹果的位置'
+          : '拖动或轻点白点附近的位置'
+        : '这里放不下，试试白点附近'
     }}</small>
     <div class="edit-actions">
       <button v-if="!isApple" :disabled="busy" @click="emit('rotate')"><RotateCw :size="17" />旋转</button>

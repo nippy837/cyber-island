@@ -4,7 +4,7 @@ import { Check, ChevronLeft, ChevronRight } from '@lucide/vue'
 import { useRecords } from '../shared/useRecords.js'
 import RecordFooter from '../shared/RecordFooter.vue'
 
-const props = defineProps({ today: String, streak: Number, readPage: Function })
+const props = defineProps({ today: String, streak: Number, bonus: Number, readPage: Function })
 const selected = ref(props.today)
 const query = computed(() => ({ date: selected.value }))
 const { entries, dates, hasMore, pending, error, more } = useRecords(props.readPage, 'history', query)
@@ -59,7 +59,7 @@ watch(
         </button>
       </div>
     </div>
-    <p>从连续打卡第 2 天起，每天完成第一件事多得 5 金币。这里可以查看近 90 天的记录。</p>
+    <p>从连续打卡第 2 天起，每天完成第一件事多得 {{ bonus }} 金币。这里可以查看近 90 天的记录。</p>
     <div class="results" :key="selected" :aria-busy="pending">
       <p v-if="!entries.length && !pending && !error" class="empty">这一天还没有完成记录</p>
       <div v-for="record in entries" :key="record.id" v-memo="[record.id]" class="row record">

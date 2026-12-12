@@ -14,14 +14,17 @@ public final class FishingService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    // 每次首次发现鱼种获得的经验
-    private static final int DISCOVERY_XP = 5;
+    // 首次亲手钓到该鱼种的经验，收礼只点亮图鉴
+    public static final int CATCH_XP = 5;
+
+    // 码头开放等级
+    public static final int FISHING_LEVEL = 2;
 
     // 扩建水下世界前后的展示容量
-    private static final int TANK_CAPACITY = 3;
-    private static final int AQUARIUM_CAPACITY = 10;
+    public static final int TANK_CAPACITY = 3;
+    public static final int AQUARIUM_CAPACITY = 10;
 
-    private static final Map<String, Species> FISH = Map.of(
+    public static final Map<String, Species> FISH = Map.of(
             // 晴朗白天
             "clown", new Species("小丑鱼", 10),
             // 全时段常见
@@ -40,7 +43,7 @@ public final class FishingService {
             "bluefish", new Species("蓝鳍鱼", 8)
     );
 
-    private record Species(
+    public record Species(
             // 鱼种名称
             String name,
             // 每条的出售价格
@@ -58,7 +61,7 @@ public final class FishingService {
 
     public static void cast(IslandEntity island, long now) {
         LifeState life = island.getLife();
-        require(island.level() >= 2, "升到 2 级就能在码头借鱼竿");
+        require(island.level() >= FISHING_LEVEL, "升到 " + FISHING_LEVEL + " 级就能在码头借鱼竿");
         require(life.getBiteAt() == 0, "鱼竿还在海里，请先收竿");
 
         // 借竿等待 4 至 8 秒，海鸥带来的专属鱼竿只需 2 至 4 秒
@@ -78,10 +81,12 @@ public final class FishingService {
         life.setBiteAt(0);
         life.setLastFish(id);
 
-        //2、图鉴记录独立于鱼篓，卖掉、送人或放生都保留
-        if (life.discover(id)) {
-            life.addMemory(now, "第一次钓到了" + fishName(id) + "，图鉴多了一页。");
-            island.setXp(island.getXp() + DISCOVERY_XP);
+        //2、图鉴可以由好友点亮，亲钓记录独立保存，不受卖出、赠送或放生影响
+        life.discover(id);
+        if (!life.getCaughtFish().contains(id)) {
+            life.getCaughtFish().add(id);
+            life.addMemory(now, "第一次亲手钓到了" + fishName(id) + "。");
+            island.setXp(island.getXp() + CATCH_XP);
         }
     }
 

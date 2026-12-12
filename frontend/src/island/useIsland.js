@@ -19,6 +19,16 @@ export function useIsland() {
   let timer
 
   const readPage = createReader(() => context, refresh)
+  async function capture() {
+    const owner = context
+    if (!username.value || !owner) throw new Error('请先登录')
+    const { response, payload } = await exchange('album', {}, owner, username.value)
+    if (owner !== context) throw new DOMException('账号已切换', 'AbortError')
+    if (response.status === 401 || response.status === 409) refresh()
+    if (!response.ok || response.headers.get('X-Island-Context') !== owner || !payload.scene)
+      throw new Error(payload.message || '暂时没能保存，再试一次吧')
+    return payload
+  }
   const harbor = createHarbor(() => context, refresh)
   const { readFriends, replace, friends, friendsLoaded, friendsUnavailable } = useFriends(username, readPage)
 
@@ -150,6 +160,7 @@ export function useIsland() {
     window.removeEventListener('storage', syncAccount)
   })
   return {
+    capture,
     island,
     now,
     busy,

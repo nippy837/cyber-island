@@ -1,4 +1,5 @@
 import { computed, nextTick } from 'vue'
+import { isMemorial } from '../life/goalTree.js'
 import { chime } from '../shell/sound.js'
 import { apples, appleTree, items, itemName, stored, treasures } from './furnishings.js'
 export function useDecor(
@@ -22,7 +23,10 @@ export function useDecor(
     await nextTick()
     scene.value.edit(null)
     if (sound.value) chime()
-    if (type === 'STOW') return notify(itemName(id) + '已收起，可在布置里放回')
+    if (type === 'STOW')
+      return notify(
+        isMemorial(id) ? '已收起，在目标树纪念册里可以放回' : itemName(id) + '已收起，可在布置里放回',
+      )
     if (type === 'RESET_ITEM' && apples.includes(id))
       return notify(stored(island.value, appleTree(id)) ? '已挂回原树，放回树后可见' : '苹果已挂回原树')
     notify(type === 'RESET_ITEM' ? '已放回原位' : '摆放已保存，可以在布置里撤销')
@@ -55,7 +59,7 @@ export function useDecor(
     }
     if (dialog.value.open) close()
     if (sound.value) chime()
-    const message = treasures[item] + '收入背包，经验 +3'
+    const message = treasures[item] + '收入背包，经验 +' + island.value.rules.gullXp
     if (point) say(message, point)
     else notify(message)
   }

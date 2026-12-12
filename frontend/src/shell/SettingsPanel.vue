@@ -23,6 +23,10 @@ const emit = defineEmits(['open', 'sound', 'motion', 'reset'])
       ><ChevronRight :size="19" />
     </button>
     <button @click="emit('open', 'guide')">玩法说明<ChevronRight :size="19" /></button>
+    <button v-if="loaded && !destination" @click="emit('open', 'rest')">
+      陪伴模式<ChevronRight :size="19" />
+    </button>
+    <button v-if="loaded && own" @click="emit('open', 'album')">时光相册<ChevronRight :size="19" /></button>
     <button @click="emit('open', 'weather')">
       岛上天气<span class="account-name"
         >{{ seasons[weatherNow.season] }}季 · {{ skies[weatherNow.weather].name }}</span

@@ -5,6 +5,7 @@ import com.nippy.island.exploration.ExplorationService;
 import com.nippy.island.farming.FarmingService;
 import com.nippy.island.home.model.LifeState;
 import com.nippy.island.home.model.Plot;
+import com.nippy.island.social.VisitTrace;
 import com.nippy.island.todo.TodoVO;
 
 import java.util.List;
@@ -55,6 +56,10 @@ public record IslandVO(
         Map<String, FarmingService.Flower> seeds,
         // 出航条件和奖励，按海域编号索引
         Map<String, ExplorationService.Route> routes,
+        // 展示和结算共用的物价、奖励和解锁条件
+        IslandRules rules,
+        // 今日或昨日到访者留在本人岛上的痕迹
+        List<VisitTrace> traces,
         // 服务端当前时间，Unix 毫秒时间戳
         long serverTime
 ) {
