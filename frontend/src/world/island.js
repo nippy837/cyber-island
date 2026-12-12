@@ -13,6 +13,7 @@ import {
   ring,
   tau,
 } from './shapes.js'
+import { makeKitten } from './companion.js'
 import { makeCottage } from './cottage.js'
 import { coast } from './sea.js'
 
@@ -334,24 +335,6 @@ function jetty(root) {
   }
 }
 
-function cat() {
-  const animal = new T.Group()
-  const fur = 0xffaf48
-  oval(animal, fur, 0, 0.226, 0, 0.197, 0.244, 0.18)
-  oval(animal, white, 0, 0.213, 0.09, 0.147, 0.186, 0.11)
-  oval(animal, fur, 0, 0.48, 0.03, 0.252, 0.212, 0.226)
-  oval(animal, white, 0, 0.415, 0.115, 0.223, 0.139, 0.164)
-  for (const side of [-1, 1]) {
-    oval(animal, white, side * 0.105, 0.071, 0.117, 0.08, 0.067, 0.103)
-    cylinder(animal, fur, side * 0.157, 0.635, 0.037, 0.016, 0.115, 0.213, 4).rotation.z = -side * 0.19
-    oval(animal, ink, side * 0.098, 0.494, 0.248, 0.026, 0.033, 0.025)
-    oval(animal, 0xff8964, side * 0.152, 0.447, 0.224, 0.035, 0.018, 0.026)
-  }
-  oval(animal, 0x904124, 0, 0.44, 0.276, 0.026, 0.016, 0.016)
-  oval(animal, fur, 0.248, 0.146, -0.043, 0.158, 0.057, 0.066).rotation.z = 0.38
-  return batch(animal)
-}
-
 export function makeIsland(scene) {
   const root = new T.Group()
   const rand = randomSequence(42)
@@ -495,7 +478,7 @@ export function makeIsland(scene) {
   garden(partGroup(root, 'garden'))
   beach(root)
   jetty(root)
-  shadows.push([0.39, lawn, 1.67, 0.38], [0.7, 0.01, 5.07, 0.78, 1.14], [-0.47, lawn, 1.39, 0.52, 1.24])
+  shadows.push([0.7, 0.01, 5.07, 0.78, 1.14], [-0.47, lawn, 1.39, 0.52, 1.24])
   const sand = partGroup(root, 'sand')
   for (let i = 0; i < 128; i++) {
     const a = rand() * tau,
@@ -506,9 +489,16 @@ export function makeIsland(scene) {
     const s = 0.018 + rand() * 0.025
     oval(sand, i % 2 ? 0xe8ae63 : 0xffedc4, x, 0.231, z, s * 1.21, 0.018, s, true)
   }
-  scene.add(batch(root))
+  const terrain = batch(root)
+  terrain.name = 'islandTerrain'
+  // 屋顶与烟囱一起升起。合并后仍保留阁楼顶点的独立编号，交互统一视为小屋。
+  const attic = terrain.userData.parts.indexOf('attic')
+  terrain.userData.parts[attic] = 'house'
+  terrain.userData.attic = attic
+  terrain.userData.chimney = chimney
+  scene.add(terrain)
   contactShadows(scene, shadows)
-  const kitten = place(scene, cat(), 0.39, lawn, 1.67, -0.28)
+  const kitten = place(scene, makeKitten(), 0.39, lawn, 1.67, -0.28)
   kitten.userData.part = 'cat'
   return { chimney, kitten, lamps, apples }
 }

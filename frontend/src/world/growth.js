@@ -1,6 +1,6 @@
 import * as T from 'three'
 
-const fruitCycle = 60000
+const fruitCycle = 600000
 const lawn = 0.62
 const green = new T.Color(0xadd836)
 const yellow = new T.Color(0xffae23)
@@ -8,7 +8,7 @@ const red = new T.Color(0xff4925)
 
 // 缓存顶点原高，每次都从原值计算，切换账号后不会叠加上一座岛的生长量。
 function vegetation(scene) {
-  const terrain = scene.children.find((obj) => obj.userData.parts?.includes('pine'))
+  const terrain = scene.getObjectByName('islandTerrain')
   const vertices = []
   if (terrain) {
     const { position, part } = terrain.geometry.attributes
@@ -76,6 +76,7 @@ export function createGrowth(scene, apples, renderer, project) {
   const fruit = apples.map(makeFruit)
   const ages = []
   function sync(state, now) {
+    if (state.expedition) return false
     const fraction = ((now + 28800000) % 86400000) / 86400000
     const days = Math.min(7, state.day - 1 + fraction)
     const size = 0.86 + (0.14 * Math.floor(days * 1440)) / (7 * 1440)

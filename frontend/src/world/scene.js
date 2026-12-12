@@ -6,6 +6,9 @@ import { makeSea } from './sea.js'
 import { createGrowth } from './growth.js'
 import { createClimate } from './climate.js'
 import { createDelivery } from './gull.js'
+import { createLifeScene } from './lifeScene.js'
+import { createHarbor } from './harbor.js'
+import { createEditor } from './layout.js'
 
 const locations = {
   tent: [-2.27, 0.622, 1.12, 0.24],
@@ -28,7 +31,7 @@ function buildDecorations(scene) {
     }
     obj.visible = false
     obj.userData.part = id
-    return { id, obj, amount: 0 }
+    return { id, obj, amount: 0, defaultPose: [position[0], position[2], T.MathUtils.radToDeg(position[3])] }
   })
 }
 
@@ -54,6 +57,7 @@ function nightLights(scene, positions) {
   positions.forEach((pos, i) => {
     const lamp = new T.Sprite(material)
     lamp.position.copy(pos)
+    if (i === positions.length - 1) lamp.name = 'atticLamp'
     if (i === 0) lamp.position.z += 0.36
     lamp.scale.setScalar(i === 0 ? 2.6 : 1.23)
     scene.add(lamp)
@@ -107,11 +111,12 @@ function atmosphere(scene, chimney, birds) {
     body.userData.part = 'gull'
     birds.push(body)
   }
-  return (time, wind, breeze) => {
+  return (time, wind, breeze, homeVisible) => {
     clouds.forEach(({ cloud, x }, i) => {
       cloud.position.x = x + Math.sin(breeze * 0.075 + i) * 0.85
     })
     smoke.forEach((obj, i) => {
+      obj.visible = homeVisible
       const step = (time * 0.285 + i / 5) % 1
       obj.position.copy(chimney)
       obj.position.y += step * 1.26
@@ -200,7 +205,7 @@ function createVoyage(scene, boat) {
 
 export function createScene(
   canvas,
-  { reduced, onMove, onGarden, onTalk, onPick, onDrag, onLootMove, onBoatMove },
+  { reduced, onMove, onGarden, onTalk, onPick, onDrag, onLootMove, onBoatMove, onEdit, onFishMove },
 ) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'low-power' })
   renderer.shadowMap.enabled = true
@@ -222,22 +227,31 @@ export function createScene(
   rim.position.set(4, 3, -5)
   scene.add(hemi, sun, rim)
   const updateSea = makeSea(scene)
-  const { chimney, kitten, lamps, apples } = makeIsland(scene)
+  const home = new T.Group()
+  scene.add(home)
+  const { chimney, kitten, lamps, apples } = makeIsland(home)
   const growth = createGrowth(scene, apples, renderer, project)
   const ray = new T.Raycaster()
-  const glow = nightLights(scene, lamps)
+  const glow = nightLights(home, lamps)
   const birds = []
   const updateAir = atmosphere(scene, chimney, birds)
-  const decorations = buildDecorations(scene)
-  const voyage = createVoyage(scene, decorations.find((d) => d.id === 'boat').obj)
-  const delivery = createDelivery(scene, birds)
+  const decorations = buildDecorations(home)
+  const voyage = createVoyage(home, decorations.find((d) => d.id === 'boat').obj)
+  const delivery = createDelivery(home, birds)
   const climate = createClimate(scene, hemi, sun, rim, glow)
+  const lifeScene = createLifeScene(scene, kitten)
+  const harbor = createHarbor(home)
+  const editor = createEditor(home, decorations, camera, canvas, onEdit, () => {
+    dirty = true
+    renderer.shadowMap.needsUpdate = true
+  })
+  const moveFish = marker(onFishMove)
   const moveLoot = marker(onLootMove)
   const moveBoat = marker(onBoatMove)
   const flowers = plotX.map((x, index) => {
     const kinds = {}
     for (const kind of ['daisy', 'tulip', 'sunflower']) {
-      const plant = place(scene, flower(kind), x, 0.806, 1.36)
+      const plant = place(home, flower(kind), x, 0.806, 1.36)
       plant.userData.part = 'flower' + index
       plant.visible = false
       kinds[kind] = plant
@@ -254,7 +268,9 @@ export function createScene(
     frame,
     island,
     night = 0,
-    catTime = -2
+    catTime = -2,
+    canEdit = false,
+    hold
   let pointer,
     pinchDistance,
     moved = false,
@@ -342,14 +358,15 @@ export function createScene(
       }
     }
     growth.tick(time, still)
-    updateAir(time, wind, breeze)
+    updateAir(time, wind, breeze, home.visible)
     delivery.tick(time, still)
     dirty = false
-    kitten.position.y = 0.62 + 0.41 * Math.sin(Math.PI * Math.min(1, (time - catTime) * 1.84))
-    kitten.rotation.y = -0.28 + Math.sin(time * 1.13) * 0.24
+    lifeScene.tick(time, dt, still, catTime)
+    harbor.tick(time, still)
     updateSea(breeze, night, cloud, wind, snow)
-    moveLoot(delivery.marker(project))
-    moveBoat(voyage.marker(project))
+    moveLoot(home.visible ? delivery.marker(project) : null)
+    moveFish(home.visible && island?.life?.biteAt ? project(0.71, 1.22, 4.87) : null)
+    moveBoat(home.visible ? voyage.marker(project) : null)
     renderer.render(scene, camera)
   }
 
@@ -362,9 +379,31 @@ export function createScene(
     pointer = { x: e.clientX, y: e.clientY, yaw: angle }
     moved = false
     canvas.setPointerCapture(e.pointerId)
+    if (canEdit && !editor.active()) {
+      ray.setFromCamera({ x: (2 * e.clientX) / width - 1, y: 1 - (2 * e.clientY) / height }, camera)
+      const hit = ray.intersectObjects(
+        decorations.filter((d) => d.obj.visible && d.id !== 'boat').map((d) => d.obj),
+        true,
+      )[0]
+      const part = hit && partOfHit(hit)
+      if (part)
+        hold = setTimeout(() => {
+          if (!moved && pointer && canEdit) {
+            editor.begin(part, island)
+            moved = true
+          }
+        }, 480)
+    }
   })
   listen('pointermove', (e) => {
     if (!pointer || !e.isPrimary) return
+    if (editor.active()) {
+      if (Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y) > 4) {
+        moved = true
+        editor.move(e)
+      }
+      return
+    }
     const dx = e.clientX - pointer.x
     if (!moved && Math.hypot(dx, e.clientY - pointer.y) > 5) {
       moved = true
@@ -373,12 +412,15 @@ export function createScene(
     if (moved) yaw = pointer.yaw - (dx * 4) / width
   })
   listen('pointercancel', () => {
+    clearTimeout(hold)
     pointer = null
   })
   listen('pointerup', (e) => {
     if (!e.isPrimary || !pointer) return
     pointer = null
+    clearTimeout(hold)
     if (moved) return
+    if (editor.active()) return editor.move(e)
     // 只在点击结束时对实际可见模型求交。按深度取最近物件，旋转、缩放后仍能点准。
     const point = { x: e.clientX, y: e.clientY }
     const visible = []
@@ -389,7 +431,7 @@ export function createScene(
     const hits = ray.intersectObjects(visible, false)
     let part = hits.map(partOfHit).find(Boolean) || 'sea'
     const radius = e.pointerType === 'touch' ? 23 : 12
-    if (['sand', 'sea', 'starfish', 'grass', 'soil', 'cloud', 'rock'].includes(part)) {
+    if (home.visible && ['sand', 'sea', 'starfish', 'grass', 'soil', 'cloud', 'rock'].includes(part)) {
       if (delivery.near(point, project, radius)) return onTalk('loot', point)
       if (
         birds.some(({ position }) => {
@@ -414,6 +456,7 @@ export function createScene(
   }
   listen('touchstart', (e) => {
     if (e.touches.length !== 2) return
+    clearTimeout(hold)
     pointer = null
     pinchDistance = distance(e.touches)
   })
@@ -439,12 +482,23 @@ export function createScene(
   return {
     sync(state, serverTime, dark, conditions, own) {
       // 减少动态效果时按需绘制。装饰、切岛等存档变化也需要重绘一帧。
-      if (island !== state) dirty = true
+      canEdit = own
+      if (island !== state) {
+        if (editor.active() && (!own || !state.placed.length)) editor.end(state)
+        if (!editor.active()) editor.sync(state)
+        home.visible = !state.expedition
+        dirty = true
+        renderer.shadowMap.needsUpdate = true
+      }
+      if (lifeScene.sync(state, serverTime, dark, conditions, own)) {
+        renderer.shadowMap.needsUpdate = true
+        dirty = true
+      }
       if (climate.sync(conditions)) dirty = true
       island = state
       isDark = dark
       if (delivery.sync(state, serverTime, clock.elapsed, own)) dirty = true
-      if (growth.sync(state, serverTime)) dirty = true
+      if (home.visible && growth.sync(state, serverTime)) dirty = true
       state.plots.forEach((plot, i) => {
         for (const [kind, obj] of Object.entries(flowers[i])) {
           const visible = kind === plot?.kind
@@ -454,7 +508,7 @@ export function createScene(
             dirty = true
           }
           if (!visible) continue
-          const duration = { daisy: 10000, tulip: 30000, sunflower: 60000 }[kind]
+          const duration = { daisy: 180000, tulip: 600000, sunflower: 1800000 }[kind]
           const scale = 1 - 0.77 * T.MathUtils.clamp((plot.readyAt - serverTime) / duration, 0, 1)
           if (obj.scale.x !== scale) {
             obj.scale.setScalar(scale)
@@ -463,6 +517,15 @@ export function createScene(
         }
       })
     },
+    occupants(people, host) {
+      harbor.sync(people, host, clock.elapsed)
+      dirty = true
+    },
+    edit(id) {
+      if (!id) editor.end(island)
+      else if (canEdit) editor.begin(id, island)
+    },
+    rotateItem: editor.rotate,
     dropApple(index) {
       return growth.drop(index, clock.elapsed, reduced())
     },
@@ -485,6 +548,7 @@ export function createScene(
       return canvas.toDataURL('image/png')
     },
     dispose() {
+      clearTimeout(hold)
       cancelAnimationFrame(frame)
       observer.disconnect()
       events.abort()

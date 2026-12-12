@@ -9,8 +9,10 @@ public record IslandActionDTO(
         Long revision,
         // 新增待办时是否每日重复，默认仅一次
         Boolean daily,
-        // 新增待办时的金币奖励，默认 10 枚
-        Integer reward
+        // 新增待办时的基础奖励，默认 10 枚，完成时另加 5 枚
+        Integer reward,
+        // 新增待办所属的生活分类
+        String category
 ) {
 
     public enum Type {

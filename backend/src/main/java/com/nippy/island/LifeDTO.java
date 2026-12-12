@@ -1,0 +1,60 @@
+package com.nippy.island;
+
+public record LifeDTO(
+        // 本次生活操作，服务端只处理明确支持的指令
+        Type type,
+        // 操作对象，如目标编号、鱼种或装饰布局
+        String value,
+        // 种下目标树时传入分类和目标天数
+        String extra,
+        // 操作前看到的小岛版本
+        Long revision
+) {
+
+    public enum Type {
+        // 给猫咪取名
+        NAME_CAT,
+        // 抚摸猫咪
+        PET,
+        // 用面包屑喂猫
+        FEED,
+        // 观察生物或拾取物品
+        COLLECT,
+        // 雪天堆雪人
+        SNOWMAN,
+        // 对流星或晴夜星空许愿
+        WISH,
+        // 在码头抛竿
+        CAST,
+        // 收竿并结算渔获
+        REEL,
+        // 卖出一条鱼
+        SELL,
+        // 放生一条鱼
+        RELEASE,
+        // 从鱼篓放入鱼缸
+        TANK,
+        // 从鱼缸放回鱼篓
+        UNTANK,
+        // 种下一棵目标树
+        ADD_GOAL,
+        // 为指定目标打卡
+        CHECK_GOAL,
+        // 移除指定目标
+        REMOVE_GOAL,
+        // 升级小屋
+        UPGRADE,
+        // 切换已解锁的外观
+        HOUSE,
+        // 扩建一片区域
+        BUILD,
+        // 当日首次前往指定海域
+        EXPLORE,
+        // 收藏航线纪念物
+        SOUVENIR,
+        // 保存一件装饰的坐标和朝向
+        LAYOUT,
+        // 撤销上次布局调整
+        UNDO_LAYOUT
+    }
+}

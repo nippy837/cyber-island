@@ -4,6 +4,9 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 // Local +Z faces the path. All the parts are static, including the glazing.
 export function makeCottage() {
   const house = new THREE.Group()
+  const attic = new THREE.Group()
+  attic.userData.part = 'attic'
+  house.add(attic)
   const paints = new Map()
   const wood = 0x884831,
     oak = 0xbd6d38,
@@ -58,7 +61,7 @@ export function makeCottage() {
     const roof = new THREE.Group()
     roof.position.y = 2.445
     roof.rotation.z = -side * pitch
-    house.add(roof)
+    attic.add(roof)
 
     box(roof, wood, (side * slope) / 2, 0, 0, slope + 0.03, 0.144, 2.28)
     for (const end of [-1, 1]) {
@@ -76,15 +79,15 @@ export function makeCottage() {
     }
   }
   for (let i = 0; i < 10; i++) {
-    disc(house, clay[(i % 2) + 1], 0, 2.545, (i - 4.5) * 0.237, 0.117, 0.238)
+    disc(attic, clay[(i % 2) + 1], 0, 2.545, (i - 4.5) * 0.237, 0.117, 0.238)
   }
 
   // Chimney opening at (0.68, 2.68, -0.43).
-  box(house, cream, 0.68, 2.16, -0.43, 0.34, 0.88, 0.345, 0.03)
-  box(house, wood, 0.68, 2.615, -0.43, 0.43, 0.124, 0.43, 0.026)
-  box(house, 0x412927, 0.68, 2.67, -0.43, 0.27, 0.02, 0.26)
-  box(house, 0xd68352, 0.62, 2.37, -0.252, 0.15, 0.077, 0.035)
-  box(house, 0xd68352, 0.74, 2.28, -0.252, 0.115, 0.077, 0.035)
+  box(attic, cream, 0.68, 2.16, -0.43, 0.34, 0.88, 0.345, 0.03)
+  box(attic, wood, 0.68, 2.615, -0.43, 0.43, 0.124, 0.43, 0.026)
+  box(attic, 0x412927, 0.68, 2.67, -0.43, 0.27, 0.02, 0.26)
+  box(attic, 0xd68352, 0.62, 2.37, -0.252, 0.15, 0.077, 0.035)
+  box(attic, 0xd68352, 0.74, 2.28, -0.252, 0.115, 0.077, 0.035)
 
   function arch(radius, color, z) {
     const door = new THREE.Shape()
@@ -108,11 +111,11 @@ export function makeCottage() {
   box(house, 0xe5b58a, 0, 0.055, 1.14, 0.97, 0.115, 0.48, 0.039)
   box(house, 0xffdfb4, 0, 0.154, 1.09, 0.81, 0.1, 0.305, 0.031)
 
-  disc(house, wood, 0, 1.72, 0.972, 0.251, 0.071)
-  disc(house, cream, 0, 1.72, 1.01, 0.213, 0.043)
-  disc(house, glass, 0, 1.72, 1.032, 0.176, 0.02)
-  box(house, cream, 0, 1.72, 1.051, 0.036, 0.373, 0.034)
-  box(house, cream, 0, 1.72, 1.051, 0.373, 0.036, 0.034)
+  disc(attic, wood, 0, 1.72, 0.972, 0.251, 0.071)
+  disc(attic, cream, 0, 1.72, 1.01, 0.213, 0.043)
+  disc(attic, glass, 0, 1.72, 1.032, 0.176, 0.02)
+  box(attic, cream, 0, 1.72, 1.051, 0.036, 0.373, 0.034)
+  box(attic, cream, 0, 1.72, 1.051, 0.373, 0.036, 0.034)
 
   function windowBox(x, z, angle, width) {
     const frame = new THREE.Group()

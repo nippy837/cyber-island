@@ -1,6 +1,6 @@
 <script setup>
-import { seasons, skies } from './weather.js'
-import { Cloud, CloudDrizzle, CloudRain, CloudRainWind, CloudSnow, Moon, Sun } from '@lucide/vue'
+import { seasons, skies, wonders } from './weather.js'
+import { Cloud, CloudDrizzle, CloudRain, CloudRainWind, CloudSnow, CloudFog, Moon, Sun } from '@lucide/vue'
 
 defineProps({ current: Object, night: Boolean, previewing: Boolean, loaded: Boolean })
 defineEmits(['preview'])
@@ -13,6 +13,7 @@ const samples = [
   ['spring', 'rain', CloudRain],
   ['summer', 'storm', CloudRainWind],
   ['winter', 'snow', CloudSnow],
+  ['autumn', 'fog', CloudFog],
 ]
 </script>
 
@@ -44,7 +45,19 @@ const samples = [
           {{ seasons[season] }} · {{ skies[weather].name }}
         </button>
       </div>
-      <p>点选后可体验 30 秒。点天气旁的「×」就能提前结束，好友看到的天气不变。</p>
+      <h3>自然奇观</h3>
+      <div class="samples">
+        <button
+          v-for="(name, id) in wonders"
+          :key="id"
+          @click="
+            $emit('preview', { season: id === 'aurora' ? 'winter' : 'summer', weather: 'clear', wonder: id })
+          "
+        >
+          {{ name }}
+        </button>
+      </div>
+      <p>点选后可体验 30 秒。点天气旁的「×」就能提前结束，预览不会改变存档、收获或图鉴。</p>
       <button class="primary" v-if="previewing" @click="$emit('preview', null)">结束预览</button>
     </template>
     <p v-else>开启浏览器硬件加速后可以体验雨雪和四季。</p>

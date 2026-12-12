@@ -43,6 +43,7 @@ public class IslandController {
     private final AccountService accountService;
     private final FriendService friendService;
     private final LoginLimiter loginLimiter;
+    private final HarborService harborService;
 
     public record ErrorVO(
             // 可以直接展示给岛主的错误提示
@@ -88,6 +89,7 @@ public class IslandController {
         IslandOwner owner = checkContext(request, context);
 
         if (owner != null) {
+            harborService.depart(owner);
             request.getSession(false).invalidate();
         }
 
@@ -118,7 +120,37 @@ public class IslandController {
     @PostMapping("/visit")
     public ResponseEntity<VisitVO> visit(HttpServletRequest request, @RequestBody VisitDTO input) {
         IslandOwner owner = requireOwner(request);
-        VisitVO result = islandService.visit(owner, input);
+        VisitVO result = harborService.arrive(owner, input);
+        harborService.dock(owner, result.destination().username());
+
+        return view(owner, result);
+    }
+
+    // 互动只接受好友昵称和明确的动作，不接受对方存档
+    @PostMapping("/interact")
+    public ResponseEntity<VisitVO> interact(HttpServletRequest request, @RequestBody HarborService.Interaction input) {
+        IslandOwner owner = requireOwner(request);
+        VisitVO result = harborService.interact(owner, input);
+        log.info("好友互动完成，type={}，revision={}", input.type(), result.home().revision());
+
+        return view(owner, result);
+    }
+
+    // 仅同步同岛角色和公共景色
+    @PostMapping("/harbor")
+    public ResponseEntity<HarborService.Harbor> harbor(HttpServletRequest request, @RequestBody HarborService.Pulse input) {
+        IslandOwner owner = requireOwner(request);
+        return view(owner, harborService.sync(owner, input));
+    }
+
+    // 岛主生活、装饰、钓鱼和探索操作共用小岛版本
+    @PostMapping("/life")
+    public ResponseEntity<IslandVO> life(HttpServletRequest request, @RequestBody LifeDTO input) {
+        IslandOwner owner = requireOwner(request);
+        long start = System.nanoTime();
+        IslandVO result = islandService.life(owner.islandId(), input);
+        long costMillis = (System.nanoTime() - start) / 1_000_000L;
+        log.info("岛上生活操作完成，type={}，revision={}，costMillis={}", input.type(), result.revision(), costMillis);
 
         return view(owner, result);
     }

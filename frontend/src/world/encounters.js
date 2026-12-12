@@ -14,10 +14,18 @@ const choose = (places) => places[Math.floor(Math.random() * places.length)]
 function encounter(root, duration, pause, start, animate, first = [1, 4]) {
   root.visible = false
   let next
-  return (time, enabled) => {
+  return (time, enabled, still = false) => {
     if (!enabled) {
       root.visible = false
       next = undefined
+      return
+    }
+    // 减少动态效果时，停在最容易辨认和点选的位置，保留昆虫图鉴入口。
+    if (still) {
+      if (!root.visible) start?.()
+      root.visible = true
+      next = time - duration * 0.4
+      animate(duration * 0.4)
       return
     }
     if (next === undefined) next = time + random(...first)
@@ -234,11 +242,11 @@ export function createEncounters(scene) {
   const glow = fireflies(scene)
   const letter = driftBottle(scene)
   return (time, weather, season, dark, still) => {
-    const quiet = !still && (weather === 'clear' || weather === 'cloudy')
+    const quiet = weather === 'clear' || weather === 'cloudy'
     const warm = quiet && season !== 'winter'
-    fish(time, quiet)
-    flutter(time, warm && !dark && weather === 'clear')
-    glow(time, warm && dark)
+    fish(time, quiet && !still)
+    flutter(time, warm && !dark && weather === 'clear', still)
+    glow(time, warm && dark, still)
     letter(time, !still)
   }
 }

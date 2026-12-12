@@ -5,7 +5,7 @@ import { createEncounters } from './encounters.js'
 
 // 把季节和积雪影响范围烘焙进合并网格。切换时只改变着色器参数，保留原有明暗和拾取信息。
 function seasonTint(scene, weights) {
-  const terrain = scene.children.find((obj) => obj.userData.parts?.includes('pine'))
+  const terrain = scene.getObjectByName('islandTerrain')
   const { part, color, normal, position } = terrain.geometry.attributes
   const masks = new Uint8Array(part.count * 4)
   const foliage = new Set(['pine', 'tree0', 'tree1', 'bush', 'grass', 'wildflower'])
@@ -63,6 +63,9 @@ export function createClimate(scene, hemi, sun, rim, glow) {
   const overcast = new T.Color(0xaccced)
   const clouds = scene.children.filter((obj) => obj.userData.part === 'cloud')
   seasonTint(scene, tint)
+  scene.fog = new T.FogExp2(0xc4e4ee, 0)
+  const mist = new T.Color(0xc4e4ee)
+  const nightMist = new T.Color(0x658598)
   let season,
     weather,
     drifting = false
@@ -95,6 +98,9 @@ export function createClimate(scene, hemi, sun, rim, glow) {
         drifting = false
       }
     }
+    const density = weather === 'fog' ? 0.028 : 0
+    scene.fog.density = T.MathUtils.lerp(scene.fog.density, density, still ? 1 : 1 - Math.exp(-dt * 2.2))
+    scene.fog.color.copy(mist).lerp(nightMist, night)
     const { x: cloud, y: wind, z: rain, w: snow } = sky
     hemi.color.set(0xfffcff).lerp(dusk, night)
     hemi.intensity = (1.93 - night * 0.63) * (1 - cloud * 0.23)

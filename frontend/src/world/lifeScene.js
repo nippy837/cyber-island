@@ -1,0 +1,55 @@
+import { group } from './shapes.js'
+import { createCompanion } from './companion.js'
+import { createHomestead } from './homestead.js'
+import { createHabitat } from './habitat.js'
+import { createWonders } from './wonders.js'
+import { createExpeditions } from './expeditions.js'
+
+// 存档驱动建设、目标树和可收集物。逐帧更新只负责运动，不产生离线收益。
+export function createLifeScene(scene, kitten) {
+  // 天气、海鸟等仍各自更新，在水下统一隐藏，返航时直接恢复当前时刻的状态。
+  const surface = group(scene, 0, 0, 0)
+  const tags = ['sea', 'cloud', 'gull', 'rock', 'buoy', 'fish', 'butterfly', 'firefly', 'letter']
+  for (const node of [...scene.children]) {
+    if (tags.includes(node.userData.part) || node.isInstancedMesh || node.geometry?.isInstancedBufferGeometry) {
+      surface.add(node)
+    }
+  }
+  const root = group(scene, 0, 0, 0)
+  root.visible = false
+  const cat = createCompanion(root, kitten)
+  const home = createHomestead(scene, root)
+  const habitat = createHabitat(root)
+  const wonders = createWonders(scene)
+  const expedition = createExpeditions(scene)
+  let previous, previousWonder, previousPreview
+  return {
+    sync(state, now, dark, conditions, own) {
+      const life = state.life || {}
+      const preview = conditions.end ? null : conditions.weather
+      const wonder = state.expedition === 'reef' ? null : (conditions.wonder ?? (preview ? null : life.wonder))
+      const changed = previous !== state || previousWonder !== wonder || previousPreview !== preview
+      if (changed) {
+        root.visible = !state.expedition
+        surface.visible = state.expedition !== 'reef'
+        expedition.sync(state.expedition)
+        wonders.sync(wonder)
+        home.sync(life)
+        habitat.sync(life, preview)
+        previous = state
+        previousWonder = wonder
+        previousPreview = preview
+      }
+      cat.sync(state, now, dark, conditions, own)
+      return habitat.bite(life, now) || changed
+    },
+    tick(time, dt, still, catTime) {
+      if (root.visible) {
+        cat.tick(time, dt, still, catTime)
+        home.tick(time)
+        habitat.tick(time, still)
+      } else expedition.tick(time)
+      wonders.tick(time)
+    },
+  }
+}

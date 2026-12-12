@@ -47,6 +47,10 @@ public class IslandEntity {
     @TableField(typeHandler = JacksonTypeHandler.class)
     private Map<String, Integer> collection = new HashMap<>(Map.of("fries", 0, "crumbs", 0, "rod", 0, "diamond", 0));
 
+    // 生活进度与岛主其他数据共用乐观锁版本
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private LifeState life = new LifeState();
+
     // 累计收获次数
     private int harvests;
 
@@ -98,7 +102,9 @@ public class IslandEntity {
             // 每日重复或仅一次
             boolean daily,
             // 最近完成的北京时间日期，未完成时为空
-            String completedOn
+            String completedOn,
+            // 对应的活动分类
+            String category
     ) {
         public boolean done(String today) {
             return completedOn != null && (!daily || today.equals(completedOn));

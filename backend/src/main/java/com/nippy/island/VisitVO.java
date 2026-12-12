@@ -25,7 +25,9 @@ public record VisitVO(
             // 服务端当前毫秒时间戳
             long serverTime,
             // 对方小岛的等级
-            int level
+            int level,
+            // 去除日记、个人背包和目标文字的公开生活场景
+            LifeState.Scene life
     ) {
     }
 }

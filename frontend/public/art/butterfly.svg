@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <defs>
+    <radialGradient id="wing" cx=".33" cy=".23" r=".87"><stop stop-color="#d4fcfc"/><stop offset=".48" stop-color="#58d7ee"/><stop offset=".8" stop-color="#4e9ae6"/><stop offset="1" stop-color="#765acd"/></radialGradient>
+    <linearGradient id="thorax" x1="0" x2="1" y2=".2"><stop stop-color="#79407c"/><stop offset=".32" stop-color="#d689c2"/><stop offset="1" stop-color="#564498"/></linearGradient>
+    <g id="side">
+      <path d="M47 53 C11 36 5 82 27 85 Q40 88 47 61Z" fill="url(#wing)" stroke="#634bb8" stroke-width="3.5"/>
+      <path d="M46 49C39 9-1-1 6 34Q12 64 45 57Z" fill="url(#wing)" stroke="#2856ae" stroke-width="4"/>
+      <path d="M13 26q2-13 15-3" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="25" cy="41" r="7" fill="#5947a7"/><circle cx="25" cy="41" r="4" fill="#ffce60"/>
+      <circle cx="29" cy="71" r="4.5" fill="#fff0a5"/>
+      <path d="M47 35q-1-15-11-18" stroke="#59397a" fill="none" stroke-width="3"/>
+      <circle cx="35" cy="17" r="4" fill="#b35faf"/>
+    </g>
+  </defs>
+  <g transform="rotate(12 48 48)">
+    <use href="#side"/><use href="#side" transform="translate(96 0)scale(-1 1)"/>
+    <ellipse cx="48" cy="54" rx="7" ry="25" fill="url(#thorax)"/>
+    <circle cx="48" cy="38" r="8" fill="url(#thorax)"/>
+  </g>
+</svg>

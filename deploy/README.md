@@ -12,12 +12,13 @@
 
 **在发布新版 Jar 之前**，先核对应用当前表结构。
 
-- 已有账号、海鸥和出航功能的实例仅需运行 [friends.sql](../backend/friends.sql)，给应用账号授予上文的好友表权限。好友表的外键引用账号表的小写昵称。原存档中的 `invite_code` 和 `friends` 列无需删除，新版不再读写。旧的访问记录不代表对方同意成为好友。
+- 已经支持昵称好友的实例，检查 `cyber_island` 是否有 `life` 字段。没有该字段时运行一次 [life.sql](../backend/life.sql)，为已有存档新增默认空对象的 JSON 列。首次读取后才初始化日记和自然环境。无需新表或额外表权限。
+- 已有账号、海鸥和出航功能但缺少好友表的实例，还需运行 [friends.sql](../backend/friends.sql)，给应用账号授予上文的好友表权限。好友表的外键引用账号表的小写昵称。原存档中的 `invite_code` 和 `friends` 列无需删除，新版不再读写。旧的访问记录不代表对方同意成为好友。
 - 更早的版本若缺少账号表，先运行 [account.sql](../backend/account.sql)。若缺少 `apple_ready_at`、`todos`、`history`，执行 [growth.sql](../backend/growth.sql)。若缺少 `xp`、`gull_item`、`gull_ready_at` 和 `collection`，执行 [sailing.sql](../backend/sailing.sql)。这两个 ALTER 脚本无法重复执行，已有部分字段时只补缺失的列。
 
 ## 更新现有实例
 
-会话保存在当前实例内，重新发布后用户需要重新登录。生产保持默认 Secure Cookie，反向代理应覆盖客户端地址和协议信息。只在本地 HTTP 开发环境设置 `COOKIE_SECURE=false`。
+登录会话和临时停靠信息保存在当前实例内，重新发布后用户需要重新登录。正式服采用单实例，同岛多人依赖同一进程，不能直接扩为多副本。生产保持默认 Secure Cookie，反向代理应覆盖客户端地址和协议信息。只在本地 HTTP 开发环境设置 `COOKIE_SECURE=false`。
 
 在项目根目录运行，替换 SSH 目标。发布脚本只更新 Jar，校验 SHA-256 后重建应用容器。启动时有数秒短暂中断。
 
@@ -31,7 +32,7 @@
 ## 首次安装到同类主机
 
 1. 安装 Docker Compose、Java 21 JRE 镜像、rsync 和支持短期 IP 证书的 Caddy。确认 80 和 443 空闲且公网可达。
-2. 新库依次执行 [schema.sql](../backend/schema.sql)、[account.sql](../backend/account.sql) 和 [friends.sql](../backend/friends.sql)，跳过 `growth.sql` 和 `sailing.sql`。创建专用账号并限制到应用网段和上文列出的表权限。根据实际环境修改 [compose.yaml](compose.yaml) 的网络、库名、主机和账号。
+2. 新库依次执行 [schema.sql](../backend/schema.sql)、[account.sql](../backend/account.sql) 和 [friends.sql](../backend/friends.sql)，跳过 `growth.sql`、`sailing.sql` 和 `life.sql`。创建专用账号并限制到应用网段和上文列出的表权限。根据实际环境修改 [compose.yaml](compose.yaml) 的网络、库名、主机和账号。
 3. 将 compose.yaml 放在 `/opt/cyber-island`，目录权限设为 700。通过服务器密钥管理或同目录权限 600 的 `.env` 注入 `DB_PASSWORD`。运行上方更新命令。
 4. 将 [Caddyfile](Caddyfile) 放在 `/etc/cyber-island`，同目录新建 `host`，内容为 `ISLAND_HOST=你的公网IP`。将 [服务文件](cyber-island-web.service) 装到 `/etc/systemd/system`，运行 `sudo systemctl daemon-reload` 和 `sudo systemctl enable --now cyber-island-web`。使用已有反向代理时，直接将独立站点反代至本机 18083，跳过独立 Caddy 服务。
 

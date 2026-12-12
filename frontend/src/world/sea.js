@@ -14,6 +14,7 @@ export function makeSea(scene) {
       cloud: { value: 0 },
       wind: { value: 0 },
       snow: { value: 0 },
+      mist: { value: 0 },
     },
     vertexShader: `
       varying vec2 world;
@@ -23,7 +24,7 @@ export function makeSea(scene) {
         gl_Position = projectionMatrix * viewMatrix * p;
       }`,
     fragmentShader: `
-      uniform float time, night, cloud, wind, snow;
+      uniform float time, night, cloud, wind, snow, mist;
       varying vec2 world;
       float hash(vec2 p) {
         vec3 p3 = fract(vec3(p.xyx) * .1031);
@@ -62,7 +63,9 @@ export function makeSea(scene) {
         foam += (1.-smoothstep(.016,.042,abs(waterline-.74-wave*.26)))*smoothstep(.62,.79,strip);
         col = mix(col,vec3(.98,1.,.985),min(1.,foam*(.82-.3*cloud)));
         vec3 moon = col*vec3(.24,.42,.59) + vec3(.012,.018,.108);
-        gl_FragColor = vec4(mix(col, moon, night), 1.);
+        vec3 fog = mix(vec3(.77,.89,.94),vec3(.31,.45,.55),night);
+        float veil = .34 + smoothstep(3.,10.,length(world))*.43 + noise(world*.49+t*.17)*.19;
+        gl_FragColor = vec4(mix(mix(col, moon, night), fog, mist*veil), 1.);
       }`,
   })
   const sea = new T.Mesh(new T.PlaneGeometry(120, 120), material)
@@ -120,6 +123,7 @@ export function makeSea(scene) {
     return buoy
   })
   return (time, night, cloud, wind, snow) => {
+    material.uniforms.mist.value = (scene.fog?.density ?? 0) / 0.028
     material.uniforms.cloud.value = cloud
     material.uniforms.wind.value = wind
     material.uniforms.snow.value = snow

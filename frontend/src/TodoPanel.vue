@@ -1,12 +1,15 @@
 <script setup>
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Circle, CircleCheck, Plus, Trash2 } from '@lucide/vue'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Circle, CircleCheck, Plus, Sprout, Trash2 } from '@lucide/vue'
+import { categories, trophies } from './lifeCatalog.js'
 
 const props = defineProps({ island: Object, busy: Boolean, run: Function })
+const emit = defineEmits(['open'])
 const historyOpen = ref(false)
 const title = ref('')
 const daily = ref(false)
 const reward = ref(10)
+const category = ref('goal')
 const deleting = ref(null)
 const message = ref('')
 let timer
@@ -28,7 +31,7 @@ function showHistory() {
 
 async function add() {
   if (!title.value.trim() || tooLong.value || props.busy) return
-  if (await props.run('ADD_TODO', title.value.trim(), { daily: daily.value, reward: reward.value })) {
+  if (await props.run('ADD_TODO', title.value.trim(), { daily: daily.value, reward: reward.value, category: category.value })) {
     title.value = ''
     deleting.value = null
     feedback('已添加，完成后点圆圈领金币')
@@ -37,9 +40,11 @@ async function add() {
 
 async function complete(todo) {
   deleting.value = null
+  const { coins, xp, life } = props.island
   if (await props.run('COMPLETE_TODO', todo.id)) {
-    const entry = props.island.history[0]
-    feedback('经验 +10 · 金币 +' + entry.reward + (entry.bonus ? '，含连续打卡奖励 +' + entry.bonus : ''))
+    const next = props.island
+    const unlocked = next.life.trophies.find(id => !life.trophies.includes(id))
+    feedback('经验 +' + (next.xp - xp) + ' · 金币 +' + (next.coins - coins) + (unlocked ? ' · 获得' + trophies[unlocked] : ''))
   }
 }
 
@@ -81,17 +86,25 @@ function changeWeek(direction) {
         </div>
         <small v-if="tooLong" class="error" role="alert">待办最多写 50 个字</small>
         <div class="line">
+          <label class="amount kind">
+            <select v-model="category" aria-label="待办分类">
+              <option v-for="(name,id) in categories" :key="id" :value="id">{{ id === 'goal' ? '分类' : name }}</option>
+            </select>
+            <ChevronDown :size="16" />
+          </label>
           <label><input type="checkbox" v-model="daily" />每天重复</label>
           <label class="amount">
             <img src="/art/coin.svg" alt="" />
             <select v-model.number="reward" aria-label="完成奖励">
-              <option v-for="coins in [10,15,20,25,30]" :key="coins" :value="coins">+{{coins}} 金币</option>
+              <option v-for="coins in [10,15,20,25,30]" :key="coins" :value="coins">+{{coins + 5}} 金币</option>
             </select>
             <ChevronDown :size="16" />
           </label>
         </div>
       </form>
+      <small v-if="category !== 'goal'">{{ island.life.trophies.includes(category) ? '已解锁' : '完成后解锁' }}{{ trophies[category] }}{{ category === 'work' ? '，每次还能收获一份木材' : '' }}。</small>
       <small v-if="daily">每日待办在北京时间零点重置。</small>
+      <button class="goal-link" @click="emit('open','goals')"><Sprout :size="19" />长期计划可以种成一棵树<ChevronRight :size="16" /></button>
       <div class="summary" role="status">
         <Transition name="notify" mode="out-in">
           <span v-if="message" :key="message" class="feedback"><Check :size="18" />{{ message }}</span>
@@ -113,7 +126,7 @@ function changeWeek(direction) {
             <CircleCheck v-if="todo.done" :size="23" class="checked" />
             <Circle v-else :size="23" />
             <span><strong>{{ todo.title }}</strong>
-              <small>{{todo.daily ? '每天' : '一次性'}} · {{ todo.done ? (todo.daily ? '今日已完成' : '已完成') : '+' + todo.reward + ' 金币' }}</small>
+              <small>{{ todo.category && todo.category !== 'goal' ? categories[todo.category] + ' · ' : '' }}{{todo.daily ? '每天' : '一次性'}} · {{ todo.done ? (todo.daily ? '今日已完成' : '已完成') : '+' + (todo.reward + 5) + ' 金币' }}</small>
             </span>
           </button>
           <template v-if="deleting === todo.id">
@@ -176,6 +189,14 @@ label input { width:20px; height:20px; margin:0; accent-color:var(--accent-fill)
 .amount svg { right:3px }
 .amount img,.record img { width:22px;height:22px }
 select { border:none; appearance:none; color:inherit; font:inherit; background:var(--bg-cell); height:44px; padding:0 22px 0 30px; cursor:pointer }
+.kind select { padding-left:0 }
+.goal-link { color:var(--accent-text); font-size:.875rem; gap:6px; padding:0 4px }
+form .line { flex-wrap:wrap; gap:0 3px }
+@media(max-width:370px) {
+  label { margin-left:1px; font-size:.8125rem }
+  select { padding:0 18px 0 24px }
+  .amount img { left:0 }
+}
 .summary { padding:0 4px; min-height:46px; color:var(--label-2); font-size:.875rem; font-weight:600 }
 .summary button,.finish svg,.record b { color:var(--accent-text) }
 .summary button:disabled { background:none }

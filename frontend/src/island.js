@@ -1,9 +1,9 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 
 export const seeds = {
-  daisy: { name: '小雏菊', seconds: 10, reward: 10, xp: 5 },
-  tulip: { name: '郁金香', seconds: 30, reward: 15, xp: 8 },
-  sunflower: { name: '向日葵', seconds: 60, reward: 20, xp: 12 },
+  daisy: { name: '小雏菊', seconds: 180, reward: 5, xp: 1 },
+  tulip: { name: '郁金香', seconds: 600, reward: 10, xp: 2 },
+  sunflower: { name: '向日葵', seconds: 1800, reward: 18, xp: 4 },
 }
 export const items = {
   tent: { name: '野餐帐篷', price: 60 },
@@ -45,6 +45,36 @@ export function useIsland() {
 
   function account(method, credentials = {}) {
     return send(method, { ...credentials, revision: island.value.revision })
+  }
+
+  function life(type, value = '', extra = '') {
+    return send('life', { type, value, extra, revision: island.value.revision })
+  }
+
+  function interact(username, type, value = '') {
+    return send('interact', { username, type, value, revision: island.value.revision })
+  }
+
+  // 心跳独立于存档写操作，不会阻塞拾取、抚摸或移动装饰。
+  async function harbor(host, wave = false, leave = false) {
+    const identity = context
+    if (!username.value) return
+    try {
+      const response = await fetch('/api/island/harbor', {
+        method: 'POST',
+        cache: 'no-store',
+        keepalive: leave,
+        headers: { 'Content-Type': 'application/json', 'X-Island-Context': identity },
+        body: JSON.stringify({ host, wave, leave }),
+        signal: AbortSignal.timeout(7000),
+      })
+      const result = await response.json()
+      if (identity !== context) return
+      if (response.status === 401 || response.status === 409) return refresh()
+      if (response.status === 400 || response.ok) return result
+    } catch {
+      // 瞬时网络问题由下一次心跳恢复，避免打断正在编辑的内容。
+    }
   }
 
   function visit(username) {
@@ -149,7 +179,7 @@ export function useIsland() {
       } else if (changed) {
         identityChange.value++
       }
-      return method === 'visit' ? payload.destination : true
+      return payload.destination ?? true
     } catch (e) {
       offline.value = true
       error.value = e.name === 'SecurityError' ? '请允许本站存储小岛进度' : '暂时连不上小岛，请重新连接'
@@ -204,6 +234,9 @@ export function useIsland() {
     account,
     visit,
     identityChange,
+    life,
+    interact,
+    harbor,
     friends,
     friendsLoaded,
     friendsUnavailable,

@@ -19,15 +19,24 @@ public interface IslandMapper extends BaseMapper<IslandEntity> {
         return selectOne(query);
     }
 
-    // 游客预览只查旧存档版本，以便注册时核对，其他字段一律不读取
-    default long findGuestRevision(String guestId) {
+    // 轻量查询版本，供游客转入校验和在线同步使用
+    default long findRevision(String islandId) {
         LambdaQueryWrapper<IslandEntity> query = Wrappers.lambdaQuery();
         query.select(IslandEntity::getRevision);
-        query.eq(IslandEntity::getIslandId, guestId);
+        query.eq(IslandEntity::getIslandId, islandId);
 
-        IslandEntity guest = selectOne(query);
+        IslandEntity island = selectOne(query);
 
-        return guest == null ? 0L : guest.getRevision();
+        return island == null ? 0L : island.getRevision();
+    }
+
+    // 访客心跳仅核对当前出航条件和存档版本
+    default IslandEntity findSailingStatus(String islandId) {
+        LambdaQueryWrapper<IslandEntity> query = Wrappers.lambdaQuery();
+        query.select(IslandEntity::getRevision, IslandEntity::getXp, IslandEntity::getOwned, IslandEntity::getPlaced);
+        query.eq(IslandEntity::getIslandId, islandId);
+
+        return selectOne(query);
     }
 
     // 首次读取账号岛时生成海鸥礼物，并发请求保留先写入的结果
@@ -54,7 +63,8 @@ public interface IslandMapper extends BaseMapper<IslandEntity> {
     default IslandEntity findDestination(String islandId) {
         LambdaQueryWrapper<IslandEntity> query = Wrappers.lambdaQuery();
         query.select(IslandEntity::getName, IslandEntity::getCreatedOn, IslandEntity::getPlots,
-                IslandEntity::getPlaced, IslandEntity::getAppleReadyAt, IslandEntity::getXp);
+                IslandEntity::getPlaced, IslandEntity::getAppleReadyAt, IslandEntity::getXp,
+                IslandEntity::getLife);
         query.eq(IslandEntity::getIslandId, islandId);
 
         return selectOne(query);

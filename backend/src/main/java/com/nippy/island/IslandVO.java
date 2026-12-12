@@ -18,6 +18,8 @@ public record IslandVO(
         long gullReadyAt,
         // 海鸥收藏物品数量
         Map<String, Integer> collection,
+        // 私人生活记录、伙伴与探索进度
+        LifeState life,
         // 登岛第几天
         long day,
         // 保存成功后的版本
@@ -56,7 +58,9 @@ public record IslandVO(
             // 是否每日重复
             boolean daily,
             // 当前是否已完成
-            boolean done
+            boolean done,
+            // 待办所属的生活分类
+            String category
     ) {
     }
 

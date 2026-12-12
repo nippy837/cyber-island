@@ -23,14 +23,32 @@ export const skies = {
     snow: 1,
     hint: '雪轻轻落在树梢和屋顶上，海湾安静了下来。',
   },
+  fog: {
+    name: '大雾',
+    cloud: 0.86,
+    wind: 0.06,
+    rain: 0,
+    snow: 0,
+    hint: '灯塔在雾中闪着光。留意海面上慢慢靠近的船影。',
+  },
 }
 
-// 依次为晴、多云、小雨、大雨、暴雨、雪的相对权重。
+export const wonders = {
+  aurora: '极光',
+  meteor: '流星雨',
+  rainbow: '雨后彩虹',
+  doubleRainbow: '双彩虹',
+  whale: '鲸鱼过境',
+  blue: '荧光海',
+  moon: '超级月亮',
+}
+
+// 依次为晴、多云、小雨、大雨、暴雨、雪、雾的相对权重。
 const weights = {
-  spring: [39, 23, 25, 10, 3, 0],
-  summer: [43, 16, 10, 19, 12, 0],
-  autumn: [50, 26, 15, 7, 2, 0],
-  winter: [30, 21, 8, 3, 1, 37],
+  spring: [35, 22, 25, 10, 3, 0, 5],
+  summer: [41, 15, 10, 19, 12, 0, 3],
+  autumn: [44, 24, 15, 7, 2, 0, 8],
+  winter: [26, 20, 8, 3, 1, 37, 5],
 }
 
 function forecast(date) {

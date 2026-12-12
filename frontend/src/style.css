@@ -346,3 +346,23 @@ header,aside,.bottom,.pin { transition:opacity .26s ease }
 @media (max-height:620px) and (orientation:landscape) {
   .weather.previewing { display:flex; top:62px; left:auto; right:0; translate:0; padding:0 9px }
 }
+
+/* 进入布置模式时，只保留场景与可单手操作的工具。 */
+.arranging :is(header,aside,.bottom,.pin,.speech,.promotion) { visibility:hidden }
+.edit-bar { position:absolute; bottom:var(--bottom); left:50%; translate:-50% 0; padding:12px; width:min(360px,94vw); text-align:center; border-radius:26px }
+.edit-bar>div { display:flex; gap:7px; margin-top:9px }
+.edit-bar button { flex:1; padding:0 9px }
+.edit-bar button:last-child:not(:disabled) { background:var(--accent-fill); color:white }
+.edit-bar .error {margin-top:6px}
+.title .back { margin:-2px 10px -2px -7px }
+.title h2 { margin-right:auto; min-width:0 }
+.operation-error { position:sticky; bottom:0; background:var(--bg-grouped); padding:10px 4px }
+.fish-pin button span {color:var(--accent-text);background:var(--bg-cell)}
+.mooring .host {background:var(--bg-cell);color:var(--accent-text)}
+.mooring .long-label {margin-left:-6px}
+@media(max-width:560px) {
+  .mooring:has(.host) img,.mooring .long-label {display:none}
+  .mooring:has(.host) .pill {padding:0 10px}
+  .mooring:has(.host) strong {display:block;max-width:34vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .mooring:has(.host) small {max-width:34vw}
+}

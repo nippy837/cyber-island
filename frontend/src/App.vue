@@ -8,6 +8,12 @@ import {
   CloudRain,
   CloudRainWind,
   CloudSnow,
+  CloudFog,
+  ChevronLeft,
+  Fish,
+  Hand,
+  RotateCw,
+  Undo2,
   UsersRound,
   LockKeyhole,
   Sailboat,
@@ -30,11 +36,15 @@ import {
 } from '@lucide/vue'
 import { useIsland, seeds, items, treasures } from './island.js'
 import WeatherPanel from './WeatherPanel.vue'
-import { climateAt, seasons, skies } from './weather.js'
+import { climateAt, seasons, skies, wonders } from './weather.js'
 import { chime, setSound, setRain } from './sound.js'
 import AccountForm from './AccountForm.vue'
 import SailingPanel from './SailingPanel.vue'
 import TodoPanel from './TodoPanel.vue'
+import LifePanel from './LifePanel.vue'
+import VisitPanel from './VisitPanel.vue'
+import { usePresence } from './presence.js'
+import { wildlife, areas, souvenirs, fishNames } from './lifeCatalog.js'
 import { lineFor } from './world/lines.js'
 
 const {
@@ -49,6 +59,9 @@ const {
   username,
   account,
   visit,
+  life,
+  interact,
+  harbor,
   identityChange,
   friends,
   friendsLoaded,
@@ -56,8 +69,23 @@ const {
   readFriends,
   updateFriend,
 } = useIsland()
-const dock = { daily: '签到', todo: '待办', grow: '种植', shop: '商店', bag: '背包', friends: '好友' }
+const dock = { life: '生活', todo: '待办', grow: '种植', shop: '商店', bag: '背包', friends: '好友' }
+const lifePages = {
+  life: '岛上生活',
+  diary: '小岛日记',
+  cat: '猫咪伙伴',
+  goals: '我的目标树',
+  fishing: '码头钓鱼',
+  atlas: '自然图鉴',
+  build: '建设小岛',
+  explore: '出海探险',
+  level: '成长之路',
+}
+const destinations = { wild: '无人岛', reef: '珊瑚礁', archipelago: '私人群岛' }
 const titles = {
+  ...lifePages,
+  edit: '摆放装饰',
+  host: '拜访好友',
   daily: '每日签到',
   grow: '花圃与果树',
   todo: '我的待办',
@@ -74,6 +102,9 @@ const canvas = ref(null)
 const marker = ref(null)
 const boatPin = ref(null)
 const lootPin = ref(null)
+const fishPin = ref(null)
+const editing = ref(null)
+const fishReady = computed(() => island.value?.life?.biteAt && island.value.life.biteAt <= now.value)
 const destination = ref(null)
 const current = computed(() => destination.value || island.value)
 const own = computed(() => !!username.value && !destination.value)
@@ -108,7 +139,7 @@ const nextApple = computed(() =>
 const flash = ref(false)
 const calm = computed(() => reduced.value || noMotion.value)
 const isNight = computed(() => {
-  const hour = new Date(now.value).getHours()
+  const hour = new Date(now.value + 8 * 3600000).getUTCHours()
   return hour >= 19 || hour < 6
 })
 const weatherIcons = {
@@ -118,15 +149,23 @@ const weatherIcons = {
   rain: CloudRain,
   storm: CloudRainWind,
   snow: CloudSnow,
+  fog: CloudFog,
 }
 const preview = ref(null)
 const weatherNow = computed(() => climateAt(now.value))
 const climate = computed(() => preview.value ?? weatherNow.value)
+const sceneNight = computed(() =>
+  preview.value?.wonder ? ['blue', 'moon', 'meteor', 'aurora'].includes(preview.value.wonder) : isNight.value,
+)
 const skyIcon = computed(() =>
-  climate.value.weather === 'clear' && isNight.value ? Moon : weatherIcons[climate.value.weather],
+  climate.value.weather === 'clear' && sceneNight.value ? Moon : weatherIcons[climate.value.weather],
 )
 const skyName = computed(() =>
-  climate.value.weather === 'clear' && isNight.value ? '晴夜' : skies[climate.value.weather].name,
+  preview.value?.wonder
+    ? wonders[preview.value.wonder]
+    : climate.value.weather === 'clear' && sceneNight.value
+      ? '晴夜'
+      : skies[climate.value.weather].name,
 )
 let previewTimer
 
@@ -143,11 +182,148 @@ watchEffect(() => {
   if (sound.value) setRain(skies[climate.value.weather].rain)
 })
 
-const hhmm = computed(() => new Date(now.value).toTimeString().slice(0, 5))
+const hhmm = computed(() => new Date(now.value + 8 * 3600000).toISOString().slice(11, 16))
 const countdown = computed(() => Math.min(...plots.value.filter(Boolean).map((p) => p.left)))
 const full = computed(() => plots.value.every(Boolean))
 const inBag = computed(() => panel.value === 'bag')
 let scene, timer, touchStart, bubbleTimer
+const { people, wave } = usePresence({
+  username,
+  island,
+  now,
+  busy,
+  destination,
+  sailing,
+  harbor,
+  request,
+  notify,
+  leave: () => {
+    if (destination.value) {
+      close()
+      destination.value = null
+      scene?.reset()
+      notify('停靠已结束，欢迎回家')
+      request()
+    }
+  },
+})
+const souvenirFound = computed(() => island.value?.life.souvenirs.includes(destination.value?.expedition))
+const visiting = computed(() => !!destination.value?.username)
+const company = computed(() => people.value.some((p) => p.username !== username.value))
+watchEffect(() => {
+  if (loaded.value) scene.occupants(people.value, destination.value?.username || username.value)
+})
+
+function remaining(seconds) {
+  if (seconds < 60) return seconds + ' 秒'
+  return Math.ceil(seconds / 60) + ' 分钟'
+}
+
+async function greet() {
+  if (dialog.value.open) close()
+  if (await wave()) notify('挥了挥手')
+}
+function picture() {
+  if (dialog.value.open) close()
+  if (!loaded.value) return notify('开启 3D 画面后就能拍照')
+  snapshot()
+}
+async function give(type, value) {
+  if (!visiting.value || busy.value) return false
+  const target = await interact(destination.value.username, type, value)
+  if (!target) return false
+  destination.value = target
+  if (sound.value) chime()
+  return true
+}
+
+function startEdit(id) {
+  if (!loaded.value) return notify('请先开启 3D 画面')
+  close()
+  scene.reset()
+  scene.edit(id)
+}
+
+async function saveLayout() {
+  if (!editing.value?.valid || busy.value) return
+  const { id, x, z, degrees } = editing.value
+  if (!(await life('LAYOUT', id + ':' + [x, z, degrees].join(',')))) return notify(error.value)
+  await nextTick()
+  scene.edit(null)
+  notify('摆放已保存，可以在建设里撤销')
+}
+
+function explore(id, summary) {
+  crossSea({
+    name: destinations[id],
+    expedition: id,
+    placed: [],
+    plots: [null, null, null],
+    appleReadyAt: [],
+    life: {},
+    day: 1,
+    summary,
+  })
+}
+
+async function findSouvenir(id) {
+  if (busy.value || destination.value?.expedition !== id) return
+  if (souvenirFound.value) return notify('已收藏 · ' + souvenirs[id][0])
+  if (!(await life('SOUVENIR', id))) return notify(error.value)
+  if (sound.value) chime()
+  notify('找到' + souvenirs[id][0] + ' · 金币 +15')
+}
+
+async function runLife(type, value = '', extra = '') {
+  if (!own.value || busy.value) return false
+  const before = island.value
+  if (type === 'REVISIT') {
+    if (before.life.exploredOn[value] !== before.today || !before.placed.includes('boat')) return false
+    explore(value, '今日已领航行奖励')
+    return true
+  }
+  if (!(await life(type, value, extra))) {
+    if (error.value && !dialog.value.open) notify(error.value)
+    return false
+  }
+  if (sound.value) chime()
+  const after = island.value
+  if (type === 'CAST' && loaded.value) {
+    close()
+    notify('已抛竿，等浮漂动了再收竿')
+  }
+  if (type === 'EXPLORE') {
+    const wood = after.life.wood - before.life.wood
+    const shells = after.life.shells - before.life.shells
+    const gems = after.collection.diamond - before.collection.diamond
+    explore(value, '木材 +' + wood + ' · 贝壳 +' + shells + (gems ? ' · 钻石 +1' : ''))
+  }
+  if (type === 'UNDO_LAYOUT') {
+    close()
+    notify('已撤销上次调整')
+  }
+  return true
+}
+
+async function fishAtPier() {
+  if (!fishReady.value) return open('fishing')
+  if (await runLife('REEL')) {
+    open('fishing')
+  }
+}
+async function discover(id, point) {
+  if (!own.value || preview.value || !island.value.life.environment.includes(id))
+    return say(wildlife[id]?.[0] || '海边的小访客', point)
+  const before = island.value.life
+  if (await runLife('COLLECT', id)) {
+    const after = island.value.life
+    const entry = after.diary[0]
+    say(entry && entry.at !== before.diary[0]?.at ? entry.text : '你又遇见了' + wildlife[id][0] + '。', point)
+  }
+}
+watch(fishReady, (yes, old) => {
+  if (yes && !old && own.value && !dialog.value?.open) notify('浮漂动了，点码头收竿')
+})
 
 function resetView() {
   scene.reset()
@@ -188,9 +364,42 @@ function say(text, point) {
 
 function talk(part, point) {
   if (!current.value) return
+  const [kind, id] = part.split(':')
+  if (kind === 'souvenir') return findSouvenir(id)
+  if (kind === 'reefFish') return say('一条' + fishNames[id] + '从珊瑚间游过。', point)
+  if (kind === 'castle') return say('塔楼的窗边，正好能望见西边松林下的宝箱。', point)
+  if (kind === 'person') {
+    const who = people.value.find((p) => p.username === id)
+    if (who) return say(id + (who.waving ? ' 正在挥手！' : ' 正在海边看浪。'), point)
+  }
+  if (kind === 'explore')
+    return say(
+      {
+        wild: '林间有新鲜的脚印，海风吹得树叶沙沙响。',
+        reef: '珊瑚在清澈的海水里慢慢生长。',
+        archipelago: '这一片小岛，都是你的家。',
+      }[id] || '在陌生的海湾发现了新的风景。',
+      point,
+    )
+  if (kind === 'eco') return discover(id, point)
+  if (kind === 'wonder') return say('遇见了' + (wonders[id] || '海上的奇景') + '，拍张照片留念吧。', point)
+  if (['butterfly', 'firefly'].includes(part) && current.value.life?.environment?.includes(part))
+    return discover(part, point)
+  if (kind === 'area')
+    return own.value
+      ? open(id === 'observatory' ? 'atlas' : id === 'aquarium' ? 'fishing' : 'build')
+      : say(areas[id]?.name || '岛主扩建的角落。', point)
+  if (own.value) {
+    if (part === 'cat') return open('cat')
+    if (part === 'mailbox') return open(incoming.value ? 'friends' : 'diary')
+    if (part === 'house') return open('build')
+    if (part === 'goalTree' || part === 'trophy') return open('goals')
+    if (part === 'bobber' || part === 'jetty' || part === 'tank') return fishAtPier()
+    if (part === 'lighthouse') return open('explore')
+  }
+  if (visiting.value && ['cat', 'mailbox'].includes(part)) return open('host')
   if (part === 'boat') return destination.value ? sailHome() : open('friends')
   if (part === 'loot') return pickLoot(point)
-  if (part === 'mailbox' && own.value && incoming.value) return open('friends')
   if (part === 'mailbox' && !own.value) {
     return say(destination.value ? '嘘，岛主的信要留给自己拆。' : '登录后，我会提醒你还有几件待办。', point)
   }
@@ -220,10 +429,12 @@ function crossSea(target) {
   toast.value = ''
   coins.value.replaceChildren()
   const arrive = () => {
+    if (target?.expedition) harbor(null, false, true)
     destination.value = target
     scene?.reset()
     if (sound.value) chime()
     if (!target) request()
+    else if (target.expedition) notify(target.summary)
   }
   if (calm.value || !loaded.value) return arrive()
   sailing.value = target ? '前往' + target.name : '返航回家'
@@ -332,7 +543,7 @@ async function pickApple(index, point) {
   }
   const remain = Math.ceil((island.value.appleReadyAt[index] - now.value) / 1000)
   if (remain > 0) {
-    if (point) say('我还在长，再等 ' + remain + ' 秒就熟啦。', point)
+    if (point) say('我还在长，再等 ' + remaining(remain) + '就熟啦。', point)
     return
   }
   if (!(await request('PICK_APPLE', String(index)))) {
@@ -343,15 +554,19 @@ async function pickApple(index, point) {
   const start = scene?.dropApple(index)
   flyCoin(start)
   if (sound.value) chime()
-  if (point) say('摘到红苹果，金币 +3 · 经验 +1', point)
-  else notify('摘到红苹果，金币 +3 · 经验 +1')
+  if (point) say('摘到红苹果，金币 +2 · 经验 +1', point)
+  else notify('摘到红苹果，金币 +2 · 经验 +1')
 }
 
 function open(id) {
   bubble.value = null
   if (!island.value && !offline.value) return
   if (offline.value) return request()
-  if (!own.value && !['account', 'guide', 'settings', 'weather'].includes(id))
+  if (
+    !own.value &&
+    !(id === 'host' && visiting.value) &&
+    !['account', 'guide', 'settings', 'weather'].includes(id)
+  )
     id = destination.value ? 'guide' : 'account'
   clearFriendNotice()
   if (id === 'friends') {
@@ -380,6 +595,7 @@ function cancelPassage() {
 
 function changeIsland(message) {
   cancelPassage()
+  if (editing.value) scene?.edit(null)
   destination.value = null
   sailing.value = ''
   if (dialog.value.open) close()
@@ -431,7 +647,7 @@ function garden(index, point) {
     return say(destination.value ? label : '登录后，来种下第一朵花吧！', point)
   }
   const plot = point && plots.value[index]
-  if (plot?.left) return say('我是' + plot.name + '，还有 ' + plot.left + ' 秒就开花啦。', point)
+  if (plot?.left) return say('我是' + plot.name + '，还有 ' + remaining(plot.left) + '就开花啦。', point)
   if (plot && !offline.value) return harvest(index)
   if (ready.value >= 0 && !offline.value) harvest(ready.value)
   else open('grow')
@@ -451,7 +667,7 @@ async function toggleSound() {
 function snapshot() {
   const save = document.createElement('a')
   save.href = scene.photo()
-  save.download = (island.value?.name || '小满岛') + '.png'
+  save.download = (current.value?.name || '小满岛') + '.png'
   save.click()
   flash.value = true
   setTimeout(() => {
@@ -462,6 +678,7 @@ function snapshot() {
 
 function keyCamera(e) {
   if (!scene) return
+  if (editing.value && e.key === 'Escape') return scene.edit(null)
   const actions = {
     ArrowLeft: () => scene.rotate(-0.32),
     ArrowRight: () => scene.rotate(0.32),
@@ -497,6 +714,10 @@ onMounted(async () => {
     scene = createScene(canvas.value, {
       reduced: () => calm.value,
       onMove: placeMarker,
+      onEdit: (pose) => {
+        editing.value = pose
+      },
+      onFishMove: (point) => placePin(fishPin.value, point),
       onLootMove: (point) => placePin(lootPin.value, point),
       onBoatMove: (point) => placePin(boatPin.value, point),
       onGarden: garden,
@@ -513,7 +734,8 @@ onMounted(async () => {
   }
 })
 watchEffect(() => {
-  if (loaded.value && current.value) scene.sync(current.value, now.value, isNight.value, climate.value, own.value)
+  if (loaded.value && current.value)
+    scene.sync(current.value, now.value, sceneNight.value, climate.value, own.value)
 })
 onUnmounted(() => {
   cancelPassage()
@@ -526,7 +748,10 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <main :class="{ calm, night: isNight, touring: !own, crossing: !!sailing }" :inert="!!sailing">
+  <main
+    :class="{ calm, night: isNight, touring: !own, crossing: !!sailing, arranging: !!editing }"
+    :inert="!!sailing"
+  >
     <canvas
       v-show="!fallback"
       ref="canvas"
@@ -570,7 +795,13 @@ onUnmounted(() => {
           <small v-if="own" class="level" :key="island.xp"
             >{{ island.level }} 级 · <span>经验 </span>{{ island.xp % 50 }}/50</small
           >
-          <small v-else>{{ destination ? '拜访中 · ' + destination.level + ' 级' : '游客漫游' }}</small>
+          <small v-else>{{
+            destination?.expedition
+              ? '远航探索中'
+              : visiting
+                ? '拜访中 · ' + destination.level + ' 级'
+                : '游客漫游'
+          }}</small>
         </span>
       </button>
       <button v-if="own" class="glass account-entry" :disabled="!island" @click="open('account')">
@@ -631,12 +862,19 @@ onUnmounted(() => {
       <button @click="garden" :aria-label="ready >= 0 ? '收获鲜花' : '打开花圃'" :disabled="busy">
         <span :class="{ ripe: ready >= 0 }">
           <template v-if="ready >= 0"><Flower2 :size="19" />收获</template>
-          <template v-else-if="Number.isFinite(countdown)"><Sprout :size="18" />{{ countdown }} 秒</template>
+          <template v-else-if="Number.isFinite(countdown)"
+            ><Sprout :size="18" />{{ remaining(countdown) }}</template
+          >
           <template v-else><Sprout :size="24" fill="#a6e557" /></template>
         </span>
       </button>
     </div>
 
+    <div ref="fishPin" hidden class="pin fish-pin" v-show="own && !moved && island?.life.biteAt">
+      <button :disabled="busy || !fishReady" @click="fishAtPier">
+        <span><Fish :size="18" />{{ fishReady ? '收竿' : '等鱼' }}</span>
+      </button>
+    </div>
     <div ref="boatPin" hidden class="pin boat-pin" v-show="own && !moved">
       <button @click="open('friends')" aria-label="乘船拜访">
         <span><LockKeyhole v-if="island?.level < 3" :size="16" /><Sailboat v-else :size="18" />出航</span>
@@ -649,6 +887,9 @@ onUnmounted(() => {
     </div>
 
     <aside v-if="loaded" aria-label="视角">
+      <button v-if="company" class="glass round" @click="greet" aria-label="挥挥手" title="挥挥手">
+        <Hand />
+      </button>
       <button v-if="moved" class="glass round" title="恢复视角" aria-label="恢复视角" @click="scene.reset()">
         <Crosshair />
       </button>
@@ -659,6 +900,18 @@ onUnmounted(() => {
         <button aria-label="缩小" title="缩小" @click="scene.zoom(1 / 1.2)"><Minus /></button>
       </div>
     </aside>
+    <div v-if="editing" class="edit-bar glass">
+      <small role="status"
+        >{{ items[editing.id].name }} ·
+        {{ editing.valid ? '拖动或点选草地上的位置' : '这里放不下，试试白点附近' }}</small
+      >
+      <div>
+        <button class="pill" :disabled="busy" @click="scene.edit(null)">取消</button>
+        <button class="pill" :disabled="busy" @click="scene.rotateItem()"><RotateCw :size="17" />旋转</button>
+        <button class="pill" :disabled="busy || !editing.valid" @click="saveLayout">保存</button>
+      </div>
+      <small v-if="error" role="alert" class="error">{{ error }}</small>
+    </div>
     <div class="bottom">
       <Transition name="notify">
         <button v-if="offline" class="glass notice" @click="request()" :disabled="busy">
@@ -679,7 +932,7 @@ onUnmounted(() => {
             <i
               v-if="
                 island &&
-                ((id === 'daily' && !island.claimed) ||
+                ((id === 'life' && !island.claimed) ||
                   (id === 'grow' && ready >= 0) ||
                   (id === 'friends' && incoming))
               "
@@ -690,7 +943,15 @@ onUnmounted(() => {
       </nav>
       <div v-else-if="island" class="glass mooring">
         <img src="/art/boat.webp" alt="" />
-        <div v-if="destination">
+        <div v-if="destination?.expedition">
+          <strong>{{ destination.name }}</strong>
+          <small v-if="souvenirFound">已收藏 · {{ souvenirs[destination.expedition][0] }}</small>
+          <button v-else-if="fallback" class="pill" @click="findSouvenir(destination.expedition)">
+            搜寻纪念物
+          </button>
+          <small v-else>{{ souvenirs[destination.expedition][1] }}</small>
+        </div>
+        <div v-else-if="visiting">
           <strong>{{ destination.username }}</strong>
           <small>{{ destination.name }} · 第 {{ destination.day }} 天</small>
         </div>
@@ -698,7 +959,10 @@ onUnmounted(() => {
           <strong>想拥有自己的小岛？</strong>
           <small>种花、攒金币，开船去看朋友</small>
         </div>
-        <button v-if="destination" class="pill" @click="sailHome"><Sailboat :size="18" />返航回家</button>
+        <button v-if="visiting" class="pill host" @click="open('host')">互动</button>
+        <button v-if="destination" class="pill" @click="sailHome" aria-label="返航回家">
+          <Sailboat :size="18" />返航<span class="long-label">回家</span>
+        </button>
         <button v-else class="pill" @click="open('account')">登录 / 注册</button>
       </div>
     </div>
@@ -709,11 +973,73 @@ onUnmounted(() => {
           @touchstart="touchStart = $event.touches[0].clientY"
           @touchend="$event.changedTouches[0].clientY - touchStart > 55 && close()"
         >
+          <button
+            v-if="panel === 'edit' || (panel !== 'life' && lifePages[panel])"
+            class="round back"
+            aria-label="返回"
+            @click="open(panel === 'edit' ? 'build' : 'life')"
+          >
+            <ChevronLeft :size="21" />
+          </button>
           <h2 id="sheet-title">{{ titles[panel] }}</h2>
           <button class="round" aria-label="关闭" @click="close"><X :size="20" /></button>
         </div>
         <div class="body">
-          <TodoPanel v-if="panel === 'todo'" :key="username || ''" :island="island" :busy="busy" :run="runTodo" />
+          <LifePanel
+            v-if="own && lifePages[panel]"
+            :page="panel"
+            :island="island"
+            :now="now"
+            :busy="busy"
+            :run="runLife"
+            @open="open"
+          />
+          <VisitPanel
+            v-else-if="panel === 'host' && visiting"
+            :destination="destination"
+            :people="people"
+            :island="island"
+            :busy="busy"
+            :now="now"
+            :run="give"
+            @wave="greet"
+            @picture="picture"
+          />
+          <template v-else-if="panel === 'edit' && own">
+            <p v-if="!loaded">开启 3D 画面后就可以拖动装饰。</p>
+            <template v-else>
+              <p>长按岛上的装饰，或在这里选一件。轻点草地换个位置，也可以拖动或旋转。帆船留在码头旁。</p>
+              <div class="rows">
+                <div v-for="id in island.placed.filter((id) => id !== 'boat')" :key="id">
+                  <img :src="'/art/' + id + '.webp'" alt="" /><span>{{ items[id].name }}</span>
+                  <button class="pill" @click="startEdit(id)">移动</button>
+                </div>
+              </div>
+              <button
+                v-if="island.life.previousLayout"
+                class="primary"
+                :disabled="busy"
+                @click="runLife('UNDO_LAYOUT')"
+              >
+                <Undo2 :size="19" />撤销上次调整
+              </button>
+              <button
+                v-if="!island.placed.some((id) => id !== 'boat')"
+                class="primary"
+                @click="open(island.owned.some((id) => id !== 'boat') ? 'bag' : 'shop')"
+              >
+                去挑一件装饰
+              </button>
+            </template>
+          </template>
+          <TodoPanel
+            v-else-if="panel === 'todo'"
+            @open="open"
+            :key="username || ''"
+            :island="island"
+            :busy="busy"
+            :run="runTodo"
+          />
           <SailingPanel
             v-else-if="panel === 'friends' && own"
             :key="friendSheet"
@@ -778,7 +1104,7 @@ onUnmounted(() => {
                 <img src="/art/todo.svg" alt="" />
                 <span
                   >完成现实待办<small
-                    >添加一次性或每日待办，完成后勾选领取金币和 10 经验。连续打卡从第二天起，每天第一项多得 5
+                    >添加一次性或每日待办，完成后勾选领取金币和 15 经验。连续打卡从第二天起，每天第一项多得 5
                     金币。</small
                   ></span
                 >
@@ -787,15 +1113,15 @@ onUnmounted(() => {
                 <Apple :size="40" color="#e44b32" />
                 <span
                   >摘红苹果<small
-                    >点树上的红苹果，每颗得 3 金币和 1 经验。60
-                    秒后重新长熟，离线也会长。试试点点灯塔、信箱和海鸥。</small
+                    >点树上的红苹果，每颗得 2 金币和 1 经验。10
+                    分钟后重新长熟，离线也会长。试试点点灯塔、信箱和海鸥。</small
                   ></span
                 >
               </div>
               <div>
                 <img src="/art/grow.svg" alt="" /><span
                   >种花赚金币<small
-                    >点「种植」免费播种。小雏菊 10 秒开花，点「收获」得 10
+                    >点「种植」免费播种。小雏菊通常 3 分钟开花，下雨时更快。点「收获」得 5
                     金币。三个花圃可以一起种，离线时也会生长。</small
                   ></span
                 >
@@ -817,6 +1143,9 @@ onUnmounted(() => {
                 >
               </div>
             </div>
+            <p>
+              点底栏「生活」看日记、养猫和种目标树。点信箱读日记，点码头钓鱼，点小屋升级或布置，点灯塔选择探险航线。好友来访时可以互相挥手、合影，访客点「互动」还能浇花、留言和送礼。
+            </p>
             <p>登岛的前七天，松树、苹果树、灌木和野花会慢慢长高。小屋和灯塔会在夜里点灯。</p>
             <p>点天气可以预览四季。留心跃出海面的小鱼和花丛里的蝴蝶，遇到漂流瓶记得点开读信。</p>
             <button v-if="own" class="primary" @click="open('grow')">去种花</button>
@@ -843,7 +1172,7 @@ onUnmounted(() => {
               <div v-for="(p, i) in plots" :key="i">
                 <template v-if="p">
                   <img :src="'/art/' + p.kind + '.webp'" :alt="p.name" />
-                  <span v-if="p.left">{{ p.left }} 秒</span>
+                  <span v-if="p.left">{{ remaining(p.left) }}</span>
                   <button v-else class="pill" :disabled="busy" @click="harvest(i)">收获</button>
                 </template>
                 <template v-else><Sprout :size="28" /><small>空花圃</small></template>
@@ -855,12 +1184,14 @@ onUnmounted(() => {
                 <img :src="'/art/' + id + '.webp'" alt="" />
                 <span
                   >{{ seed.name
-                  }}<small>{{ seed.seconds }} 秒开花 · +{{ seed.reward }} 金币 · +{{ seed.xp }} 经验</small></span
+                  }}<small
+                    >{{ remaining(seed.seconds) }}开花 · +{{ seed.reward }} 金币 · +{{ seed.xp }} 经验</small
+                  ></span
                 >
                 <button
                   class="pill"
                   :disabled="busy || full"
-                  @click="action('PLANT', id, seed.name + '已种下，' + seed.seconds + ' 秒后开花')"
+                  @click="action('PLANT', id, seed.name + '已种下，雨水会加快开花')"
                 >
                   种下
                 </button>
@@ -872,8 +1203,8 @@ onUnmounted(() => {
                 <span
                   >苹果树<small>{{
                     ripeApples
-                      ? '成熟 ' + ripeApples + ' / 12 · 每颗 +3 金币'
-                      : '再等 ' + nextApple + ' 秒就有苹果了'
+                      ? '成熟 ' + ripeApples + ' / 12 · 每颗 +2 金币'
+                      : '再等 ' + remaining(nextApple) + '就有苹果了'
                   }}</small></span
                 >
                 <button
@@ -888,6 +1219,9 @@ onUnmounted(() => {
           </template>
           <template v-else-if="panel === 'shop' || inBag">
             <template v-if="inBag">
+              <button class="friends-link" @click="open('build')">
+                建设小岛 · 木材 {{ island.life.wood }} · 贝壳 {{ island.life.shells }}<ChevronRight :size="18" />
+              </button>
               <div class="collection">
                 <div v-for="(name, key) in treasures" :key="key">
                   <img :src="'/art/' + key + '.svg'" alt="" />
@@ -964,6 +1298,9 @@ onUnmounted(() => {
               <small>再得 {{ 50 - (island.xp % 50) }} 经验升到 {{ island.level + 1 }} 级</small>
               <progress max="50" :value="island.xp % 50" aria-label="本级经验"></progress>
             </div>
+            <button type="button" class="friends-link" @click="open('level')">
+              <Sparkles :size="18" />成长之路<ChevronRight :size="18" />
+            </button>
             <button type="button" class="friends-link" @click="open('friends')">
               <UsersRound :size="20" />我的好友<span v-if="incoming">{{ incoming }} 条申请</span
               ><ChevronRight :size="18" />
@@ -997,6 +1334,7 @@ onUnmounted(() => {
                   >{{ seasons[weatherNow.season] }}季 · {{ skies[weatherNow.weather].name }}</span
                 ><ChevronRight :size="19" />
               </button>
+              <button v-if="own" @click="open('life')">岛上生活<ChevronRight :size="19" /></button>
               <button v-if="own" @click="open('friends')">我的好友<ChevronRight :size="19" /></button>
               <button v-if="own" @click="open('profile')">修改岛名<ChevronRight :size="19" /></button>
               <button role="switch" :aria-checked="sound" @click="toggleSound">自然声和提示音<i></i></button>
@@ -1009,7 +1347,11 @@ onUnmounted(() => {
             <p v-else>当前使用静态预览。开启浏览器硬件加速后刷新，可查看 3D 装饰和动效。</p>
             <p>昼夜跟随当地时间，签到和四季按北京时间更新。</p>
           </template>
-          <p v-if="error && panel !== 'friends' && (panel !== 'account' || username)" class="error" role="alert">
+          <p
+            v-if="error && panel !== 'friends' && (panel !== 'account' || username)"
+            class="error operation-error"
+            role="alert"
+          >
             {{ error }}
           </p>
           <button v-if="offline" class="primary" :disabled="busy" @click="request()">重新连接</button>

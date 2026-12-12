@@ -1,0 +1,161 @@
+<script setup>
+import { computed, ref } from 'vue'
+import {
+  Bird,
+  Bug,
+  Check,
+  Clover,
+  Droplets,
+  Flower2,
+  Gem,
+  Leaf,
+  Logs,
+  Moon,
+  PackageOpen,
+  PawPrint,
+  Rabbit,
+  Rainbow,
+  Shell,
+  Ship,
+  Snail,
+  Snowflake,
+  Sparkles,
+  Star,
+  Waves,
+} from '@lucide/vue'
+import { climateAt } from '../weather.js'
+import { fishTypes, wildlife, wonders } from '../lifeCatalog.js'
+import FishArt from './FishArt.vue'
+
+const props = defineProps({ island: Object, life: Object, busy: Boolean, now: Number, act: Function })
+const emit = defineEmits(['open'])
+const icons = {
+  shell: Shell,
+  wood: Logs,
+  chest: PackageOpen,
+  snail: Snail,
+  frog: Clover,
+  bunny: Rabbit,
+  fox: PawPrint,
+  wildflower: Flower2,
+  snowman: Snowflake,
+  puddle: Droplets,
+  butterfly: Bug,
+  firefly: Sparkles,
+  ship: Ship,
+  rareShell: Gem,
+  gull: Bird,
+  aurora: Waves,
+  meteor: Star,
+  rainbow: Rainbow,
+  doubleRainbow: Rainbow,
+  whale: Waves,
+  blue: Sparkles,
+  moon: Moon,
+}
+const sections = { wildlife: '海岛', fish: '鱼类', wonders: '奇观' }
+const page = ref('wildlife')
+const albums = {
+  wildlife,
+  wonders,
+  fish: Object.fromEntries(Object.entries(fishTypes).map(([id, fish]) => [id, [fish.name, fish.hint]])),
+}
+const found = (id) => props.life.discoveries.includes(id)
+const total = computed(() => Object.keys(albums[page.value]).filter(found).length)
+const tide = ['shell', 'wood', 'chest', 'rareShell']
+const nearby = computed(() =>
+  props.life.environment.filter((id) => wildlife[id] && (tide.includes(id) || !found(id))),
+)
+const sky = computed(() => climateAt(props.now).weather)
+const night = computed(() => {
+  const hour = new Date(props.now + 28800000).getUTCHours()
+  return hour >= 19 || hour < 6
+})
+const snow = computed(() => sky.value === 'snow' && !props.life.environment.includes('snowman'))
+const wish = computed(
+  () =>
+    props.life.wonder === 'meteor' ||
+    (props.life.areas.includes('observatory') && night.value && sky.value === 'clear'),
+)
+</script>
+
+<template>
+  <div class="atlas">
+    <div class="life-tabs" role="group" aria-label="图鉴分类">
+      <button v-for="(name, id) in sections" :key="id" :aria-pressed="page === id" @click="page = id">
+        {{ name }}
+      </button>
+    </div>
+    <div v-if="life.wonder || snow || wish" class="life-cell weather-actions">
+      <div v-if="life.wonder" class="life-row">
+        <Sparkles :size="22" />
+        <span>正在发生 · {{ wonders[life.wonder]?.[0] }}</span>
+      </div>
+      <div v-else class="life-row">{{ snow ? '雪积得正好' : '天文台的星光好亮' }}</div>
+      <button v-if="snow" class="pill" :disabled="busy" @click="act('SNOWMAN', '', '', '雪人堆好了')">
+        <Snowflake :size="17" />
+        堆雪人
+      </button>
+      <button
+        v-if="wish"
+        class="pill"
+        :disabled="busy || life.wishDate === island.today"
+        @click="act('WISH', '', '', '星星收下你的心愿了')"
+      >
+        <Star :size="17" />
+        {{ life.wishDate === island.today ? '今天已许愿' : '许愿' }}
+      </button>
+    </div>
+    <template v-if="page === 'wildlife' && nearby.length">
+      <h3>就在岛上</h3>
+      <div class="nearby">
+        <button
+          v-for="id in nearby"
+          :key="id"
+          class="life-cell"
+          :disabled="busy"
+          @click="act('COLLECT', id, '', wildlife[id][0] + (tide.includes(id) ? '已拾取' : '已记入图鉴'))"
+        >
+          <component :is="icons[id] || Leaf" :size="17" />
+          {{ tide.includes(id) ? '拾取' : '观察' }}{{ wildlife[id][0] }}
+        </button>
+      </div>
+    </template>
+    <h3>
+      {{ sections[page] }}图鉴
+      <small>已发现 {{ total }} / {{ Object.keys(albums[page]).length }}</small>
+    </h3>
+    <div class="pages">
+      <div v-for="([name, hint], id) in albums[page]" :key="id" class="life-cell" :class="{ found: found(id) }">
+        <FishArt v-if="page === 'fish'" :id="id" />
+        <component v-else :is="icons[id]" :size="33" class="symbol" />
+        <strong>{{ name }}</strong>
+        <small>{{ hint }}</small>
+        <b v-if="found(id)">
+          <Check :size="16" />
+          已发现
+        </b>
+        <small v-else>待发现</small>
+      </div>
+    </div>
+    <small class="life-note">拾取物件、观察生灵、钓到鱼或遇见奇观都会记在图鉴里。天气预览不会改变图鉴。</small>
+    <button class="life-link" @click="emit('open', page === 'fish' ? 'fishing' : 'weather')">
+      {{ page === 'fish' ? '去码头钓鱼' : '查看岛上天气' }}
+    </button>
+  </div>
+</template>
+
+<style scoped>
+.nearby { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+.nearby button { justify-content:flex-start; color:var(--accent-text); font-size:.875rem; padding:10px 12px; border-radius:16px }
+.weather-actions { display:flex; align-items:center; gap:7px; flex-wrap:wrap; font-size:.9375rem }
+.weather-actions .life-row { flex:1; min-width:110px; gap:7px }
+.weather-actions svg,.pages b,.pages .symbol { color:var(--accent-text) }
+.pages { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px }
+.pages .life-cell { display:grid; align-content:start; justify-items:center; margin:0; padding:12px 6px; gap:3px; text-align:center; grid-template-rows:42px auto 1fr auto }
+.pages .life-cell:not(.found) .symbol,.pages .life-cell:not(.found) .fish-art { opacity:.45; filter:grayscale(1) }
+.pages b { display:flex; gap:3px; align-items:center; font-size:.8125rem; line-height:1.55 }
+.pages strong { font-size:.9375rem }
+.atlas>.life-link { width:100% }
+@media(max-width:360px) { .pages { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+</style>
