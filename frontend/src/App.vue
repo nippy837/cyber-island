@@ -80,8 +80,8 @@ const coins = ref(null)
 
 const header = ref(null)
 const { toast, bubble, promotion, say, notify, clearFeedback } = useFeedback(island, username, own)
-const { sound, noMotion, calm, changeMotion, toggleSound } = usePreferences(notify)
 const music = useMusic(store.musicApi, store.musicSession)
+const { sound, noMotion, calm, changeMotion, toggleSound } = usePreferences(notify, store, music)
 const audible = computed(() => sound.value || music.playing)
 const soundLabel = computed(() => {
   if (audible.value) return '静音'
@@ -92,7 +92,7 @@ function toggleAudio() {
   if (music.playing || (!sound.value && music.track?.version)) music.toggle()
   if (sound.value || !music.track?.version) toggleSound()
 }
-const { dialog, panel, visible, instance, parent, backward, show, close, startDrag, moveDrag, endDrag } =
+const { dialog, panel, instance, parent, backward, show, close, startDrag, moveDrag, endDrag } =
   useSheet(calm)
 const { previewSky, preview, weatherNow, climate, isNight, sceneNight, hhmm } = useWeather(now, sound, close)
 
@@ -117,7 +117,6 @@ const {
   sceneNight,
   climate,
   calm,
-  visible,
   error,
   bubble,
   notify,
@@ -541,7 +540,7 @@ async function action(type, value, message, stay = false) {
               :run="runLife"
               @open="open"
             />
-            <MusicPanel v-else-if="panel === 'music' && username" :music="music" />
+            <MusicPanel v-else-if="panel === 'music' && username" :music="music" :sound="sound" />
             <VisitPanel
               v-else-if="panel === 'host' && visiting"
               :destination="destination"

@@ -1,42 +1,88 @@
-import { computed, onUnmounted, ref } from 'vue'
-import { setSound, chime } from './sound.js'
+import { computed, onUnmounted, ref, watch } from 'vue'
+import { setSound, chime, disposeSound } from './sound.js'
 
-export function usePreferences(notify) {
-  const sound = ref(false)
+export function usePreferences(notify, { island, username }, music) {
   const reduced = ref(false)
   const systemMotion = matchMedia('(prefers-reduced-motion: reduce)')
   const noMotion = ref(systemMotion.matches)
   const calm = computed(() => reduced.value || noMotion.value)
-  function changeMotion() {
-    reduced.value = !reduced.value
+  const muted = ref(false)
+  const mix = ref(false)
+  const selected = computed(() => music.track?.version)
+  const sound = computed(() => {
+    // 先等账号和曲目确认。已选歌时暂停音乐也保持安静，除非主动打开了自然声。
+    if (selected.value) return mix.value
+    return !!island.value && (!username.value || !!music.track) && !muted.value
+  })
+
+  try {
+    reduced.value = localStorage.getItem('calm-island') === '1'
+    muted.value = localStorage.getItem('island-nature-muted') === '1'
+  } catch {
+    // 受限环境仍跟随系统减少动态的偏好。
+  }
+
+  function remember(key, value) {
     try {
-      localStorage.setItem('calm-island', reduced.value ? '1' : '0')
+      localStorage.setItem(key, value ? '1' : '0')
     } catch {
       notify('本次设置只在当前页面生效')
     }
+  }
+
+  function changeMotion() {
+    reduced.value = !reduced.value
+    remember('calm-island', reduced.value)
   }
 
   const motionChanged = () => {
     noMotion.value = systemMotion.matches
   }
 
-  async function toggleSound() {
+  // 浏览器需要用户手势才能启动声音。第一次点击或键盘操作即可，无需专门点喇叭。
+  let interacted = false
+  function activate() {
+    if (interacted) return
+    interacted = true
+    if (sound.value) applySound(true)
+  }
+
+  async function applySound(enabled) {
     try {
-      await setSound(!sound.value)
-      sound.value = !sound.value
-      if (sound.value) chime()
-      notify(sound.value ? '已开启自然声' : '已关闭自然声')
+      await setSound(enabled)
     } catch {
-      notify('当前浏览器无法播放声音')
+      if (!sound.value) return
+      if (selected.value) mix.value = false
+      else muted.value = true
+      notify('当前浏览器无法播放自然声')
     }
   }
 
-  try {
-    reduced.value = localStorage.getItem('calm-island') === '1'
-  } catch {
-    // 受限环境仍跟随系统减少动态的偏好。
+  function toggleSound() {
+    const enable = !sound.value
+    if (selected.value) mix.value = enable
+    else {
+      muted.value = !enable
+      remember('island-nature-muted', muted.value)
+    }
+    if (enable) chime()
+    notify(enable ? '已开启自然声' : '已关闭自然声')
   }
-  systemMotion.addEventListener('change', motionChanged)
-  onUnmounted(() => systemMotion.removeEventListener('change', motionChanged))
+
+  watch(selected, () => {
+    mix.value = false
+  })
+  watch(sound, (enabled) => {
+    if (interacted) applySound(enabled)
+  })
+  const events = new AbortController()
+  const options = { signal: events.signal }
+  systemMotion.addEventListener('change', motionChanged, options)
+  window.addEventListener('click', activate, { ...options, once: true })
+  window.addEventListener('keydown', activate, { ...options, once: true })
+  onUnmounted(() => {
+    events.abort()
+    disposeSound()
+  })
   return { calm, noMotion, sound, changeMotion, toggleSound }
 }

@@ -262,7 +262,7 @@ export function createScene(
     }
     return kinds
   })
-  const clock = { last: performance.now(), elapsed: 0, gust: 0, still: false }
+  const clock = { last: performance.now(), elapsed: 0, gust: 0 }
   let yaw = 0,
     angle = 0,
     zoom = 1,
@@ -270,7 +270,6 @@ export function createScene(
     width = 0,
     height = 0,
     frame = null,
-    paused = false,
     island,
     night = 0,
     catTime = -2,
@@ -313,13 +312,11 @@ export function createScene(
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(4200000 / (width * height))))
     renderer.setSize(width, height, false)
     invalidate()
-    // 旋转屏幕时 canvas 缓冲区被清空，弹层背后也补画一帧。
-    if (paused) draw(performance.now())
   }
 
   // 同一帧内合并多个编辑、缩放或同步请求。静态模式不空转。
   function schedule() {
-    if (!paused && frame === null) frame = requestAnimationFrame(draw)
+    if (!document.hidden && frame === null) frame = requestAnimationFrame(draw)
   }
 
   function invalidate() {
@@ -329,13 +326,9 @@ export function createScene(
 
   function draw(now) {
     frame = null
-    const dt = Math.min(0.05, (now - clock.last) / 1000)
+    const dt = T.MathUtils.clamp((now - clock.last) / 1000, 0, 0.05)
     const still = reduced()
     if (!still) schedule()
-    if (clock.still !== still) {
-      clock.still = still
-      dirty = true
-    }
     const ease = still ? 1 : 1 - Math.exp(-dt * 11)
     if (!still) clock.elapsed += dt
     const time = clock.elapsed
@@ -389,6 +382,20 @@ export function createScene(
   }
 
   const events = new AbortController()
+  // 面板只接管输入。整个页面不可见时才暂停，回来时不快进角色动作。
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (document.hidden) {
+        cancelAnimationFrame(frame)
+        frame = null
+      } else {
+        clock.last = performance.now()
+        invalidate()
+      }
+    },
+    { signal: events.signal },
+  )
   function listen(type, handler) {
     canvas.addEventListener(type, handler, { signal: events.signal })
   }
@@ -513,18 +520,7 @@ export function createScene(
   resize()
 
   return {
-    // 弹层打开后将渲染预算留给滚动。关闭时按最新存档重绘，离线成长仍用服务端时间。
-    pause(covered, calm) {
-      if (paused === covered && calm === clock.still) return
-      paused = covered
-      if (covered) {
-        cancelAnimationFrame(frame)
-        frame = null
-      } else {
-        clock.last = performance.now()
-        invalidate()
-      }
-    },
+    invalidate,
     sync(state, serverTime, dark, conditions, own) {
       // 减少动态效果时按需绘制。装饰、切岛等存档变化也需要重绘一帧。
       canEdit = own

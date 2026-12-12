@@ -1,4 +1,4 @@
-import { onMounted, onUnmounted, ref, shallowRef, watchEffect } from 'vue'
+import { onMounted, onUnmounted, ref, shallowRef, watch, watchEffect } from 'vue'
 
 export function useScene({
   current,
@@ -7,7 +7,6 @@ export function useScene({
   sceneNight,
   climate,
   calm,
-  visible,
   error,
   bubble,
   notify,
@@ -99,7 +98,8 @@ export function useScene({
       scene.value.sync(current.value, now.value, sceneNight.value, climate.value, own.value)
   })
 
-  watchEffect(() => scene.value?.pause(visible.value, calm.value))
+  // 切换减少动态效果时，静止的场景也需要收到一次绘制请求。
+  watch(calm, () => scene.value?.invalidate())
   onUnmounted(() => {
     clearTimeout(flashTimer)
     scene.value?.dispose()

@@ -1,6 +1,9 @@
 // 一段滤波后的循环白噪声，用两种速度的音量变化模拟潮汐。首次点击才创建音频。
-let ctx, master, rain
+let ctx, master, rain, suspendTimer
+let rainfall = 0
 export async function setSound(enabled) {
+  clearTimeout(suspendTimer)
+  if (!enabled && !ctx) return
   if (!ctx) {
     ctx = new AudioContext()
     master = ctx.createGain()
@@ -24,7 +27,7 @@ export async function setSound(enabled) {
     mist.frequency.value = 2700
     mist.Q.value = 0.65
     rain = ctx.createGain()
-    rain.gain.value = 0
+    rain.gain.value = rainfall
     wave.connect(mist).connect(rain).connect(master)
     for (const hz of [0.115, 0.173]) {
       const lfo = ctx.createOscillator()
@@ -36,12 +39,26 @@ export async function setSound(enabled) {
     }
     wave.start()
   }
-  if (enabled) await ctx.resume()
+  // 先设置目标音量，避免较慢的 resume 在用户已静音后再次开声。
   master.gain.setTargetAtTime(enabled ? 0.54 : 0, ctx.currentTime, 0.095)
+  if (enabled) {
+    if (ctx.state !== 'running') await ctx.resume()
+  } else {
+    // 让淡出完成再停掉白噪声和振荡器。快速重新打开时沿用当前音量。
+    suspendTimer = setTimeout(() => ctx.suspend(), 600)
+  }
 }
 
 export function setRain(amount) {
-  if (rain) rain.gain.setTargetAtTime(0.15 * Math.sqrt(amount), ctx.currentTime, 0.35)
+  rainfall = 0.15 * Math.sqrt(amount)
+  if (rain) rain.gain.setTargetAtTime(rainfall, ctx.currentTime, 0.35)
+}
+
+export function disposeSound() {
+  clearTimeout(suspendTimer)
+  ctx?.close()
+  ctx = master = rain = null
+  rainfall = 0
 }
 
 export function chime() {

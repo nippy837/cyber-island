@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { AudioLines, Music2, Pause, Play, Repeat2, Trash2, Upload, Volume1, VolumeX } from '@lucide/vue'
 
-const props = defineProps({ music: Object })
+const props = defineProps({ music: Object, sound: Boolean })
 const picker = ref(null)
 const replacement = ref(null)
 const removing = ref(false)
@@ -10,6 +10,12 @@ const problem = ref('')
 const song = computed(() => props.music.track?.name)
 const pending = computed(() => !!props.music.task)
 const actions = { load: '正在读取音乐…', upload: '正在上传…', download: '正在准备播放…', remove: '正在移除…' }
+
+const playbackLabel = computed(() => {
+  if (actions[props.music.task]) return actions[props.music.task]
+  if (!song.value) return props.sound ? '海浪与雨声' : '自然声已关闭'
+  return props.music.playing ? '循环播放中' : props.music.status
+})
 
 function cancel() {
   replacement.value = null
@@ -68,9 +74,7 @@ function confirm() {
               <AudioLines v-if="music.playing" :size="16" />
               <Music2 v-else :size="16" /> </Transition
           ></span>
-          {{
-            actions[music.task] || (song ? (music.playing ? '循环播放中' : music.status) : '选一首喜欢的歌')
-          }}
+          {{ playbackLabel }}
         </small>
       </div>
       <button
@@ -101,7 +105,7 @@ function confirm() {
       />
       <output>{{ music.volume }}%</output>
     </label>
-    <p>仅自己能听到，换设备登录也能继续听。每个账号可保存一首 MP3 或 PCM WAV，最大 12 MB。</p>
+    <p>未选歌时默认播放自然声。上传的音乐仅自己能听到，每个账号可保存一首 MP3 或 PCM WAV，最大 12 MB。</p>
     <Transition name="fade" mode="out-in">
       <div v-if="removing || replacement" class="confirm">
         <b v-if="replacement">用「{{ replacement.name }}」替换当前音乐？</b>

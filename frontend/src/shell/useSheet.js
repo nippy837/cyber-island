@@ -5,7 +5,7 @@ import { lifePages } from './pages.js'
 export function useSheet(calm) {
   const dialog = ref(null)
   const panel = ref('')
-  const visible = ref(false)
+  let visible = false
   const instance = ref(0)
   const compact = matchMedia('(max-width:620px)')
   let slide
@@ -39,7 +39,7 @@ export function useSheet(calm) {
       })
     }
     panel.value = id
-    visible.value = true
+    visible = true
     await nextTick()
     if (token !== revision) return
     if (!sheet.open) sheet.showModal()
@@ -60,14 +60,14 @@ export function useSheet(calm) {
   }
 
   function close() {
-    if (!visible.value) return
+    if (!visible) return
     revision++
-    visible.value = false
+    visible = false
     slide?.cancel()
     dialog.value?.close()
     // 原生 dialog 退出顶层后释放表单和私有列表，关闭期间不闪空白。
     const finish = () => {
-      if (!visible.value) panel.value = ''
+      if (!visible) panel.value = ''
     }
     if (calm.value) finish()
     else release = setTimeout(finish, 260)
@@ -98,5 +98,5 @@ export function useSheet(calm) {
     if (dismiss) close()
   }
   onUnmounted(() => clearTimeout(release))
-  return { dialog, panel, visible, instance, parent, backward, show, close, startDrag, moveDrag, endDrag }
+  return { dialog, panel, instance, parent, backward, show, close, startDrag, moveDrag, endDrag }
 }
