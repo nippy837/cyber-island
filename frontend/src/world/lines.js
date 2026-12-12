@@ -58,9 +58,13 @@ export function lineFor(part, state, now, dark, climate) {
   }
   if (part === 'tree0' || part === 'tree1') {
     const start = part === 'tree0' ? 0 : 6
-    const times = state?.appleReadyAt.slice(start, start + 6) ?? []
+    const times = state?.appleReadyAt.slice(start, start + 6).filter((_, i) => {
+      const id = 'apple' + (start + i)
+      return !state.life?.layout[id] && !state.life?.hidden?.includes(id)
+    }) ?? []
+    if (!times.length) return '枝头空了，正好给海鸥留个歇脚的地方。'
     const ready = times.filter((t) => t <= now).length
-    if (!ready && times.length)
+    if (!ready)
       return '再过 ' + Math.ceil((Math.min(...times) - now) / 1000) + ' 秒，就有红苹果了。'
     return '树上有 ' + ready + ' 颗熟苹果，点红果子摘一颗吧！'
   }
