@@ -1,15 +1,16 @@
 import { computed } from 'vue'
-import { seeds, remaining } from './seeds.js'
+import { remaining } from './seeds.js'
 import { chime } from '../shell/sound.js'
 export function useGarden(
   { island, busy, now, offline, error, request },
   { current, own, destination, gardenScene, sound, dialog, open, notify, say, action, close },
 ) {
   const plots = computed(() =>
-    (island.value?.plots ?? []).map(
-      (plot) =>
-        plot && { ...plot, ...seeds[plot.kind], left: Math.max(0, Math.ceil((plot.readyAt - now.value) / 1000)) },
-    ),
+    (island.value?.plots ?? []).map((plot) => {
+      if (!plot) return null
+      const left = Math.max(0, Math.ceil((plot.readyAt - now.value) / 1000))
+      return { ...plot, ...island.value.seeds[plot.kind], left }
+    }),
   )
   const ready = computed(() => plots.value.findIndex((p) => p?.left === 0))
   const countdown = computed(() => Math.min(...plots.value.filter(Boolean).map((p) => p.left)))
@@ -35,15 +36,12 @@ export function useGarden(
   }
 
   function harvest(index) {
+    const { name } = plots.value[index]
     action(
       'HARVEST',
       String(index),
-      '收获' +
-        plots.value[index].name +
-        '，金币 +' +
-        plots.value[index].reward +
-        ' · 经验 +' +
-        plots.value[index].xp,
+      (before, after) =>
+        '收获' + name + '，金币 +' + (after.coins - before.coins) + ' · 经验 +' + (after.xp - before.xp),
     )
   }
 
@@ -51,7 +49,9 @@ export function useGarden(
     if (!current.value) return
     if (!own.value) {
       const flower = current.value.plots[index]
-      const label = flower ? seeds[flower.kind].name + '正在这里晒太阳。' : '一小块松软的泥土，等一颗种子。'
+      const label = flower
+        ? island.value.seeds[flower.kind].name + '正在这里晒太阳。'
+        : '一小块松软的泥土，等一颗种子。'
       return say(destination.value ? label : '登录后，来种下第一朵花吧！', point)
     }
     const plot = point && plots.value[index]

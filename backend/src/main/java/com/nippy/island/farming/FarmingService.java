@@ -6,6 +6,7 @@ import com.nippy.island.nature.SeaWeather;
 
 import java.time.ZonedDateTime;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 import static com.nippy.island.common.Rules.require;
@@ -25,9 +26,11 @@ public final class FarmingService {
     // 两棵苹果树在场景中的果实下标为 0 到 11
     private static final Pattern APPLE_INDEX = Pattern.compile("[0-9]|1[01]");
 
-    private record Flower(
-            // 成熟所需毫秒数
-            long durationMillis,
+    public record Flower(
+            // 花名
+            String name,
+            // 无雨时的基础生长秒数
+            int seconds,
             // 每次收获的金币数
             int reward,
             // 每次收获的经验值
@@ -35,13 +38,11 @@ public final class FarmingService {
     ) {
     }
 
-    private static final Map<String, Flower> FLOWERS = Map.of(
-            // 雏菊
-            "daisy", new Flower(180_000L, 5, 1),
-            // 郁金香
-            "tulip", new Flower(600_000L, 10, 2),
-            // 向日葵
-            "sunflower", new Flower(1_800_000L, 18, 4)
+    // 同一花圃按基础时长连续种植 30 分钟，金币和经验随花期逐档提高
+    public static final Map<String, Flower> SEEDS = Map.of(
+            "daisy", new Flower("小雏菊", 180, 5, 1),
+            "tulip", new Flower("郁金香", 600, 20, 4),
+            "sunflower", new Flower("向日葵", 1800, 70, 14)
     );
 
     private FarmingService() {
@@ -49,14 +50,14 @@ public final class FarmingService {
 
     public static void plant(IslandEntity island, String kind, ZonedDateTime now) {
         //1、检查种子和花圃空位
-        Flower flower = FLOWERS.get(kind);
+        Flower flower = SEEDS.get(kind);
         require(flower != null, "请选择一种花");
 
         int index = island.getPlots().indexOf(null);
         require(index >= 0, "花圃已满，收获后再来种吧");
 
         //2、使用服务端时间记录开花时刻
-        long readyAt = SeaWeather.readyAt(now.toInstant().toEpochMilli(), flower.durationMillis());
+        long readyAt = SeaWeather.readyAt(now.toInstant().toEpochMilli(), TimeUnit.SECONDS.toMillis(flower.seconds()));
         island.getPlots().set(index, new Plot(kind, readyAt));
     }
 
@@ -70,7 +71,7 @@ public final class FarmingService {
         require(now.toInstant().toEpochMilli() >= plot.readyAt(), "花还没开，再等一会儿吧");
 
         //2、发放收益并腾出花圃
-        Flower flower = FLOWERS.get(plot.kind());
+        Flower flower = SEEDS.get(plot.kind());
         island.setCoins(island.getCoins() + flower.reward());
         island.setXp(island.getXp() + flower.xp());
         island.setHarvests(island.getHarvests() + 1);

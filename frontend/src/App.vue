@@ -70,7 +70,6 @@ const {
   life,
   readPage,
 } = store
-const destinations = { wild: '无人岛', reef: '珊瑚礁', archipelago: '私人群岛' }
 const fishReady = computed(() => island.value?.life?.biteAt && island.value.life.biteAt <= now.value)
 const destination = ref(null)
 const current = computed(() => destination.value || island.value)
@@ -92,8 +91,20 @@ function toggleAudio() {
   if (music.playing || (!sound.value && music.track?.version)) music.toggle()
   if (sound.value || !music.track?.version) toggleSound()
 }
-const { dialog, panel, instance, parent, backward, show, close, startDrag, moveDrag, endDrag } =
-  useSheet(calm)
+const {
+  dialog,
+  panel,
+  instance,
+  parent,
+  backward,
+  show,
+  close,
+  startDrag,
+  moveDrag,
+  endDrag,
+  resetPosition,
+  moveByKey,
+} = useSheet(calm)
 const { previewSky, preview, weatherNow, climate, isNight, sceneNight, hhmm } = useWeather(now, sound, close)
 
 const {
@@ -111,6 +122,7 @@ const {
   snapshot,
   keyCamera,
 } = useScene({
+  island,
   current,
   own,
   now,
@@ -220,7 +232,7 @@ async function picture() {
 }
 function explore(id, summary) {
   crossSea({
-    name: destinations[id],
+    name: island.value.routes[id].name,
     expedition: id,
     placed: [],
     plots: [null, null, null],
@@ -234,9 +246,10 @@ function explore(id, summary) {
 async function findSouvenir(id) {
   if (busy.value || destination.value?.expedition !== id) return
   if (souvenirFound.value) return notify('已收藏 · ' + souvenirs[id][0])
+  const coinsBefore = island.value.coins
   if (!(await life('SOUVENIR', id))) return notify(error.value)
   if (sound.value) chime()
-  notify('找到' + souvenirs[id][0] + ' · 金币 +15')
+  notify('找到' + souvenirs[id][0] + ' · 金币 +' + (island.value.coins - coinsBefore))
 }
 
 async function runLife(type, value = '', extra = '') {
@@ -261,7 +274,11 @@ async function runLife(type, value = '', extra = '') {
     const wood = after.life.wood - before.life.wood
     const shells = after.life.shells - before.life.shells
     const gems = after.collection.diamond - before.collection.diamond
-    explore(value, '木材 +' + wood + ' · 贝壳 +' + shells + (gems ? ' · 钻石 +1' : ''))
+    const xp = after.xp - before.xp
+    explore(
+      value,
+      '经验 +' + xp + ' · 木材 +' + wood + ' · 贝壳 +' + shells + (gems ? ' · 钻石 +' + gems : ''),
+    )
   }
   if (type === 'RESET_LAYOUT') {
     close()
@@ -335,6 +352,7 @@ async function switchAccount(method, credentials) {
 
 async function action(type, value, message, stay = false) {
   const origin = panel.value
+  const before = island.value
   if (!(await request(type, value))) {
     if (!dialog.value.open && !offline.value && error.value) notify(error.value)
     return
@@ -342,7 +360,7 @@ async function action(type, value, message, stay = false) {
   if (sound.value) chime()
   if (dialog.value.open && (stay || panel.value !== origin)) return
   if (dialog.value.open) close()
-  notify(message)
+  notify(typeof message === 'function' ? message(before, island.value) : message)
 }
 </script>
 
@@ -503,6 +521,9 @@ async function action(type, value, message, stay = false) {
       <section v-if="panel && island" :key="instance">
         <div
           class="title"
+          title="拖动标题栏移动，双击复位"
+          @dblclick="resetPosition"
+          @lostpointercapture="endDrag"
           @pointerdown="startDrag"
           @pointermove="moveDrag"
           @pointerup="endDrag"
@@ -511,7 +532,7 @@ async function action(type, value, message, stay = false) {
           <button v-if="parent" class="round back" aria-label="返回" @click="open(parent)">
             <ChevronLeft :size="21" />
           </button>
-          <h2 id="sheet-title" tabindex="-1">
+          <h2 id="sheet-title" tabindex="0" aria-description="方向键移动，Home 键复位" @keydown="moveByKey">
             <span :key="panel">{{ titles[panel] }}</span>
           </h2>
           <button class="round" aria-label="关闭" @click="close"><X :size="20" /></button>

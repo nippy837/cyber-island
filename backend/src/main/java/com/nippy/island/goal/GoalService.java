@@ -25,10 +25,12 @@ public final class GoalService {
     private static final int MAX_DAYS = 365;
     private static final Pattern TARGET = Pattern.compile("[0-9]{1,3}");
 
-    // 完成一次打卡的奖励，每满一周或完成整个目标时另赠钻石
+    // 单次打卡的基础奖励
     private static final int DAILY_XP = 15;
     private static final int DAILY_COINS = 15;
+    // 每坚持一整周发放一颗钻石，下一周起每日金币和经验各增加 1，最多各加 5
     private static final int WEEK_DAYS = 7;
+    private static final int MAX_WEEK_BONUS = 5;
 
     // 存档只记分类编号，日记记录解锁的物品
     private static final Map<String, String> TROPHIES = Map.of(
@@ -94,17 +96,18 @@ public final class GoalService {
         require(!today.equals(goal.lastDate()), "今天已经打过卡啦");
         require(goal.days() < goal.target(), "这棵目标树已经长成");
 
-        //2、留下每日记录，周里程碑或完成日只发一份钻石
+        //2、只按本棵树已经完成的周数提高收益，填写更长的计划不能提前领奖
         int days = goal.days() + 1;
         LifeState.Goal updated = new LifeState.Goal(id, goal.title(), days, goal.target(), goal.category(), today);
         goals.set(goals.indexOf(goal), updated);
-        island.setXp(island.getXp() + DAILY_XP);
-        island.setCoins(island.getCoins() + DAILY_COINS);
+        int weekBonus = Math.min(MAX_WEEK_BONUS, goal.days() / WEEK_DAYS);
+        island.setXp(island.getXp() + DAILY_XP + weekBonus);
+        island.setCoins(island.getCoins() + DAILY_COINS + weekBonus);
         recordActivity(life, goal.category(), now);
 
         boolean completed = days == goal.target();
-        boolean milestone = completed || days % WEEK_DAYS == 0;
-        if (milestone) {
+        boolean fullWeek = days % WEEK_DAYS == 0;
+        if (fullWeek) {
             island.getCollection().merge("diamond", 1, Integer::sum);
         }
 
@@ -115,7 +118,7 @@ public final class GoalService {
         //3、里程碑保存为重要回忆，普通打卡归入日常记录
         String note = completed ? "，目标树已长成！" : "，树苗又长高了一点。";
         String message = "「" + goal.title() + "」坚持了 " + days + " 天" + note;
-        if (milestone) {
+        if (fullWeek || completed) {
             life.addMemory(now, message);
         } else {
             life.addEntry(now, message);

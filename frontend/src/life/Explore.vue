@@ -5,11 +5,8 @@ import { souvenirs } from './catalog.js'
 
 const props = defineProps({ life: Object, island: Object, busy: Boolean, act: Function, now: Number })
 const emit = defineEmits(['open'])
-const routes = [
-  ['wild', '无人岛', 10, TreePine],
-  ['reef', '珊瑚礁', 12, Waves],
-  ['archipelago', '私人群岛', 30, Mountain],
-]
+const icons = { wild: TreePine, reef: Waves, archipelago: Mountain }
+const routes = computed(() => Object.entries(props.island.routes).sort(([, a], [, b]) => a.level - b.level))
 const hasBoat = computed(() => props.island.owned.includes('boat'))
 const ready = computed(() => props.island.placed.includes('boat'))
 </script>
@@ -38,12 +35,23 @@ const ready = computed(() => props.island.placed.includes('boat'))
     </div>
     <h3>选择航线</h3>
     <div class="life-list">
-      <div v-for="[id, title, level, icon] in routes" :key="id" class="life-row">
-        <component :is="icon" :size="24" />
+      <div v-for="[id, route] in routes" :key="id" class="life-row">
+        <component :is="icons[id]" :size="24" />
         <span>
-          <strong>{{ title }}</strong>
-          <small v-if="life.souvenirs.includes(id)">已收藏 · {{ souvenirs[id][0] }}</small>
-          <small v-else>{{ life.expeditions.includes(id) ? souvenirs[id][1] : '首次到达得钻石' }}</small>
+          <strong>{{ route.name }}</strong>
+          <small
+            >{{ life.exploredOn[id] === island.today ? '今日已领' : '每日' }} · {{ route.xp }} 经验</small
+          >
+          <small
+            >木材 {{ route.minMaterials }}–{{ route.maxWood }} · 贝壳 {{ route.minMaterials }}–{{
+              route.maxShells
+            }}</small
+          >
+          <small v-if="life.souvenirs.includes(id)">已收藏 · {{ route.souvenir }}</small>
+          <small v-else>首次收藏 +{{ route.souvenirCoins }} 金币</small>
+          <small v-if="life.expeditions.includes(id) && !life.souvenirs.includes(id)">{{
+            souvenirs[id][1]
+          }}</small>
         </span>
         <button
           v-if="life.exploredOn[id] === island.today"
@@ -53,8 +61,8 @@ const ready = computed(() => props.island.placed.includes('boat'))
         >
           再去看看
         </button>
-        <button v-else-if="island.level < level" class="life-link" @click="emit('open', 'level')">
-          {{ level }} 级开放
+        <button v-else-if="island.level < route.level" class="life-link" @click="emit('open', 'level')">
+          {{ route.level }} 级开放
           <ChevronRight :size="14" />
         </button>
         <button
@@ -67,10 +75,7 @@ const ready = computed(() => props.island.placed.includes('boat'))
         <button v-else class="pill" :disabled="busy || !ready" @click="act('EXPLORE', id)">出发</button>
       </div>
     </div>
-    <p>
-      每条航线每天首次出发带回木材、贝壳和 10 经验，第一次抵达再得 1 钻石。每处还藏着一件纪念物，找到它能得 15
-      金币。
-    </p>
+    <p>每条航线每天首次出发可领经验和物资。首次抵达另得 1 钻石，找到当地纪念物还能领一次金币。</p>
     <button class="life-link" @click="emit('open', 'friends')">
       去好友的小岛坐坐
       <ChevronRight :size="17" />
@@ -81,11 +86,6 @@ const ready = computed(() => props.island.placed.includes('boat'))
 <style scoped>
 .life-list svg {
   color: var(--accent-text);
-}
-.life-list b {
-  display: flex;
-  align-items: center;
-  font-size: 0.875rem;
 }
 .life-link {
   font-size: 0.875rem;

@@ -2,6 +2,7 @@ package com.nippy.island.home;
 
 import com.nippy.island.common.TextRules;
 import com.nippy.island.decoration.ShopService;
+import com.nippy.island.exploration.ExplorationService;
 import com.nippy.island.farming.FarmingService;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.inventory.InventoryEntity;
@@ -90,7 +91,8 @@ public class IslandService {
                 island.getGullItem(), island.getGullReadyAt(), island.getCollection(), IslandVO.Life.of(island.getLife()),
                 day, island.getRevision(), today.equals(island.getClaimedOn()), island.getHarvests(), island.getPlots(),
                 island.getOwned(), island.getPlaced(), island.getAppleReadyAt(), tasks, today.equals(island.getLastTaskOn()),
-                today.toString(), TodoService.streak(island, today), now.toInstant().toEpochMilli());
+                today.toString(), TodoService.streak(island, today), FarmingService.SEEDS, ExplorationService.ROUTES,
+                now.toInstant().toEpochMilli());
     }
 
     @Transactional(rollbackFor = Exception.class)

@@ -11,24 +11,31 @@ import static com.nippy.island.common.Rules.require;
 // 航线资格、每日探索奖励和一次性纪念品。
 public final class ExplorationService {
 
-    // 每日首次探索的经验奖励，首次收藏每条航线的纪念物另给金币
-    private static final int EXPLORATION_XP = 10;
-    private static final int SOUVENIR_COINS = 15;
-
-    private record Route(
+    public record Route(
             // 海域名称
             String name,
             // 最低等级
             int level,
             // 唯一纪念物
-            String souvenir
+            String souvenir,
+            // 每日首次探索的经验
+            int xp,
+            // 首次收藏纪念物的金币
+            int souvenirCoins,
+            // 木材和贝壳各自的最低数量
+            int minMaterials,
+            // 木材数量上限
+            int maxWood,
+            // 贝壳数量上限
+            int maxShells
     ) {
     }
 
-    private static final Map<String, Route> ROUTES = Map.of(
-            "wild", new Route("无人岛", 10, "旧航海图"),
-            "reef", new Route("珊瑚礁", 12, "月光珍珠"),
-            "archipelago", new Route("私人群岛", 30, "海风徽章")
+    // 高等级航线提高每日收益和首次收藏奖励，首次抵达仍只赠一颗钻石
+    public static final Map<String, Route> ROUTES = Map.of(
+            "wild", new Route("无人岛", 10, "旧航海图", 10, 15, 1, 3, 5),
+            "reef", new Route("珊瑚礁", 12, "月光珍珠", 15, 25, 2, 4, 6),
+            "archipelago", new Route("私人群岛", 30, "海风徽章", 25, 50, 3, 5, 7)
     );
 
     private ExplorationService() {
@@ -53,11 +60,12 @@ public final class ExplorationService {
         }
 
         life.getExploredOn().put(id, today);
-        int wood = ThreadLocalRandom.current().nextInt(1, 4);
-        int shells = ThreadLocalRandom.current().nextInt(1, 6);
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        int wood = random.nextInt(route.minMaterials(), route.maxWood() + 1);
+        int shells = random.nextInt(route.minMaterials(), route.maxShells() + 1);
         life.setWood(life.getWood() + wood);
         life.setShells(life.getShells() + shells);
-        island.setXp(island.getXp() + EXPLORATION_XP);
+        island.setXp(island.getXp() + route.xp());
 
         String message = "从" + route.name() + "带回 " + wood + " 木材、" + shells + " 贝壳";
         if (first) {
@@ -77,7 +85,7 @@ public final class ExplorationService {
 
         //2、仅首次找到时奖励金币，不能通过反复上岸领取
         life.getSouvenirs().add(id);
-        island.setCoins(island.getCoins() + SOUVENIR_COINS);
-        life.addMemory(now, "远航找到「" + route.souvenir() + "」，获得 " + SOUVENIR_COINS + " 枚金币。");
+        island.setCoins(island.getCoins() + route.souvenirCoins());
+        life.addMemory(now, "远航找到「" + route.souvenir() + "」，获得 " + route.souvenirCoins() + " 枚金币。");
     }
 }

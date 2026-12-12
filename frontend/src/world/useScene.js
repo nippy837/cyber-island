@@ -1,6 +1,7 @@
 import { onMounted, onUnmounted, ref, shallowRef, watch, watchEffect } from 'vue'
 
 export function useScene({
+  island,
   current,
   own,
   now,
@@ -29,7 +30,8 @@ export function useScene({
   function placePin(node, point) {
     if (!node) return
     node.hidden = !point
-    if (point) node.style.transform = 'translate3d(' + Math.round(point.x) + 'px,' + Math.round(point.y) + 'px,0)'
+    if (point)
+      node.style.transform = 'translate3d(' + Math.round(point.x) + 'px,' + Math.round(point.y) + 'px,0)'
   }
   function snapshot() {
     const save = document.createElement('a')
@@ -61,7 +63,8 @@ export function useScene({
   }
 
   function placeMarker(point, changed) {
-    marker.value.style.transform = 'translate3d(' + Math.round(point.x) + 'px,' + Math.round(point.y) + 'px,0)'
+    marker.value.style.transform =
+      'translate3d(' + Math.round(point.x) + 'px,' + Math.round(point.y) + 'px,0)'
     moved.value = changed
   }
 
@@ -95,7 +98,14 @@ export function useScene({
   })
   watchEffect(() => {
     if (loaded.value && current.value)
-      scene.value.sync(current.value, now.value, sceneNight.value, climate.value, own.value)
+      scene.value.sync(
+        current.value,
+        now.value,
+        sceneNight.value,
+        climate.value,
+        own.value,
+        island.value.seeds,
+      )
   })
 
   // 切换减少动态效果时，静止的场景也需要收到一次绘制请求。

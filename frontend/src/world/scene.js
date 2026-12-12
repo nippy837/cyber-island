@@ -521,7 +521,7 @@ export function createScene(
 
   return {
     invalidate,
-    sync(state, serverTime, dark, conditions, own) {
+    sync(state, serverTime, dark, conditions, own, seeds) {
       // 减少动态效果时按需绘制。装饰、切岛等存档变化也需要重绘一帧。
       canEdit = own
       if (island !== state) {
@@ -550,7 +550,7 @@ export function createScene(
             dirty = true
           }
           if (!visible) continue
-          const duration = { daisy: 180000, tulip: 600000, sunflower: 1800000 }[kind]
+          const duration = seeds[kind].seconds * 1000
           const scale = 1 - 0.77 * T.MathUtils.clamp((plot.readyAt - serverTime) / duration, 0, 1)
           if (obj.scale.x !== scale) {
             obj.scale.setScalar(scale)

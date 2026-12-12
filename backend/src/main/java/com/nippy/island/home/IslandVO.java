@@ -1,6 +1,8 @@
 package com.nippy.island.home;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import com.nippy.island.exploration.ExplorationService;
+import com.nippy.island.farming.FarmingService;
 import com.nippy.island.home.model.LifeState;
 import com.nippy.island.home.model.Plot;
 import com.nippy.island.todo.TodoVO;
@@ -49,6 +51,10 @@ public record IslandVO(
         String today,
         // 今天已打卡时截至今天，否则截至昨天
         int streak,
+        // 播种和收获共用的花期与奖励，按种子编号索引
+        Map<String, FarmingService.Flower> seeds,
+        // 出航条件和奖励，按海域编号索引
+        Map<String, ExplorationService.Route> routes,
         // 服务端当前时间，Unix 毫秒时间戳
         long serverTime
 ) {
