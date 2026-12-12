@@ -4,14 +4,14 @@ import { createPrecipitation } from './precipitation.js'
 import { createEncounters } from './encounters.js'
 
 // 把季节和积雪影响范围烘焙进合并网格。切换时只改变着色器参数，保留原有明暗和拾取信息。
-function seasonTint(scene, weights) {
-  const terrain = scene.getObjectByName('islandTerrain')
-  const { part, color, normal, position } = terrain.geometry.attributes
-  const masks = new Uint8Array(part.count * 4)
-  const foliage = new Set(['pine', 'tree0', 'tree1', 'bush', 'grass', 'wildflower'])
-  const frosted = new Set(['house', 'lighthouse', 'fence', 'jetty', 'mailbox', 'rock'])
-  for (let i = 0; i < part.count; i++) {
-    const name = terrain.userData.parts[part.getX(i)]
+const foliage = new Set(['pine', 'tree', 'bush', 'grass', 'wildflower'])
+const frosted = new Set(['house', 'lighthouse', 'fence', 'jetty', 'mailbox', 'rock'])
+function seasonTint(terrain, weights) {
+  const { part, color, normal, position, seasonMask } = terrain.geometry.attributes
+  if (seasonMask) return
+  const masks = new Uint8Array(position.count * 4)
+  for (let i = 0; i < position.count; i++) {
+    const name = terrain.userData.climate ?? terrain.userData.parts[part.getX(i)]
     const plant = foliage.has(name) && color.getY(i) > color.getX(i)
     if (plant) {
       const channel = name === 'grass' ? 0 : name === 'pine' ? 1 : 2
@@ -20,7 +20,7 @@ function seasonTint(scene, weights) {
     if (plant || frosted.has(name)) {
       const top = T.MathUtils.smoothstep(normal.getY(i), 0.12, 0.8)
       const coverage =
-        name === 'grass' ? 0.78 : name === 'pine' ? 1 : name === 'house' && position.getY(i) < 1.93 ? 0.25 : 0.9
+        name === 'grass' ? 0.78 : name === 'pine' ? 1 : name === 'house' && position.getY(i) < 1.31 ? 0.25 : 0.9
       masks[4 * i + 3] = Math.round(255 * top * coverage)
     }
   }
@@ -48,6 +48,8 @@ function seasonTint(scene, weights) {
       `,
       )
   }
+  // 首帧可能早于存档返回，此时需要重新编译已显示过的基础材质。
+  terrain.material.needsUpdate = true
 }
 
 export function createClimate(scene, hemi, sun, rim, glow) {
@@ -62,7 +64,6 @@ export function createClimate(scene, hemi, sun, rim, glow) {
   const dusk = new T.Color(0x9daadf)
   const overcast = new T.Color(0xaccced)
   const clouds = scene.children.filter((obj) => obj.userData.part === 'cloud')
-  seasonTint(scene, tint)
   scene.fog = new T.FogExp2(0xc4e4ee, 0)
   const mist = new T.Color(0xc4e4ee)
   const nightMist = new T.Color(0x658598)
@@ -78,6 +79,10 @@ export function createClimate(scene, hemi, sun, rim, glow) {
     target.set(cloud, wind, rain, snow)
     goal.set(Number(season === 'spring'), Number(season === 'autumn'), Number(season === 'winter'), snow)
     if (first) {
+      // 初次同步时房屋和所有升级部件已就绪，同类树的几何与涂层只处理一次。
+      scene.traverse((obj) => {
+        if (obj.name === 'islandTerrain' || obj.userData.climate) seasonTint(obj, tint)
+      })
       sky.copy(target)
       tint.copy(goal)
     }

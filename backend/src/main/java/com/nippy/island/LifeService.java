@@ -101,7 +101,8 @@ final class LifeService {
             case BUILD -> build(island, value, now);
             case EXPLORE -> explore(island, value, today, now);
             case SOUVENIR -> souvenir(island, value, today, now);
-            case LAYOUT, UNDO_LAYOUT -> LayoutService.apply(island, input.type(), value);
+            case LAYOUT, STOW, RESTORE, RESET_ITEM, RESET_LAYOUT, UNDO_LAYOUT ->
+                    LayoutService.apply(island, input.type(), value);
             default -> throw invalid("小岛还没有这种玩法");
         }
     }

@@ -58,11 +58,11 @@ public class IslandEntity {
     @TableField(typeHandler = JacksonTypeHandler.class)
     private List<Plot> plots = Arrays.asList(null, null, null);
 
-    // 已购买的装饰编号
+    // 已购买的装饰、帆船和小猫服饰编号
     @TableField(typeHandler = JacksonTypeHandler.class)
     private List<String> owned = new ArrayList<>();
 
-    // 当前摆放的装饰编号
+    // 当前摆放的装饰、帆船及穿戴的小猫服饰编号
     @TableField(typeHandler = JacksonTypeHandler.class)
     private List<String> placed = new ArrayList<>();
 

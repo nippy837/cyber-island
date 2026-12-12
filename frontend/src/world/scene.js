@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { batch, cylinder, group, oval, place, randomSequence, partOfHit } from './shapes.js'
 import { makeIsland, plotX, flower } from './island.js'
+import { makeThrone } from './royal.js'
 import { makeDecoration } from './decorations.js'
 import { makeSea } from './sea.js'
 import { createGrowth } from './growth.js'
@@ -11,6 +12,7 @@ import { createHarbor } from './harbor.js'
 import { createEditor } from './layout.js'
 
 const locations = {
+  throne: [-1.78, 0.62, 2.2, 0],
   tent: [-2.27, 0.622, 1.12, 0.24],
   balloons: [-1.13, 0.62, 0.71, 0.2],
   windmill: [3.72, 0.62, 0.69, -0.34],
@@ -19,7 +21,7 @@ const locations = {
 
 function buildDecorations(scene) {
   return Object.entries(locations).map(([id, position]) => {
-    const parts = makeDecoration(id)
+    const parts = id === 'throne' ? makeThrone() : makeDecoration(id)
     const rotor = parts.getObjectByName('rotor')
     if (rotor) rotor.removeFromParent()
     const obj = place(scene, batch(parts), ...position)
@@ -35,7 +37,7 @@ function buildDecorations(scene) {
   })
 }
 
-function nightLights(scene, positions) {
+function nightLights(scene, house, positions) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 128
   const ctx = canvas.getContext('2d')
@@ -60,13 +62,14 @@ function nightLights(scene, positions) {
     if (i === positions.length - 1) lamp.name = 'atticLamp'
     if (i === 0) lamp.position.z += 0.36
     lamp.scale.setScalar(i === 0 ? 2.6 : 1.23)
-    scene.add(lamp)
+    const parent = i === 0 ? scene : house
+    parent.add(lamp)
   })
   material.opacity = 0
   return material
 }
 
-function atmosphere(scene, chimney, birds) {
+function atmosphere(scene, house, chimney, birds) {
   const rng = randomSequence(72)
   const clouds = [
     [-8.6, -7, 1.34],
@@ -95,7 +98,7 @@ function atmosphere(scene, chimney, birds) {
       new T.MeshBasicMaterial({ color: 0xfff9ee, transparent: true, depthWrite: false }),
     )
     obj.userData.part = 'smoke'
-    scene.add(obj)
+    house.add(obj)
     return obj
   })
   for (let i = 0; i < 5; i++) {
@@ -229,19 +232,20 @@ export function createScene(
   const updateSea = makeSea(scene)
   const home = new T.Group()
   scene.add(home)
-  const { chimney, kitten, lamps, apples } = makeIsland(home)
+  const { chimney, kitten, lamps, apples, fixtures } = makeIsland(home)
+  const house = home.getObjectByName('houseAnchor')
   const growth = createGrowth(scene, apples, renderer, project)
   const ray = new T.Raycaster()
-  const glow = nightLights(home, lamps)
+  const glow = nightLights(home, house, lamps)
   const birds = []
-  const updateAir = atmosphere(scene, chimney, birds)
+  const updateAir = atmosphere(scene, house, chimney, birds)
   const decorations = buildDecorations(home)
   const voyage = createVoyage(home, decorations.find((d) => d.id === 'boat').obj)
   const delivery = createDelivery(home, birds)
   const climate = createClimate(scene, hemi, sun, rim, glow)
   const lifeScene = createLifeScene(scene, kitten)
   const harbor = createHarbor(home)
-  const editor = createEditor(home, decorations, camera, canvas, onEdit, () => {
+  const editor = createEditor(home, [...fixtures, ...decorations], camera, canvas, onEdit, () => {
     dirty = true
     renderer.shadowMap.needsUpdate = true
   })
@@ -341,7 +345,7 @@ export function createScene(
     if (island) {
       for (const deco of decorations) {
         const { id, obj } = deco
-        const target = Number(island.placed.includes(id))
+        const target = Number(island.placed.includes(id) || editor.current()?.id === id)
         if (Math.abs(target - deco.amount) > 0.001) {
           deco.amount += (target - deco.amount) * ease
           if (Math.abs(target - deco.amount) < 0.015) {
@@ -374,33 +378,50 @@ export function createScene(
   function listen(type, handler) {
     canvas.addEventListener(type, handler, { signal: events.signal })
   }
+  // 按实际深度命中物件，隐藏的树、房屋及它们的子节点不参加拾取。
+  function partAt(point) {
+    const visible = []
+    scene.traverseVisible((obj) => {
+      if (obj.isMesh && !obj.isInstancedMesh) visible.push(obj)
+    })
+    ray.setFromCamera({ x: (2 * point.x) / width - 1, y: 1 - (2 * point.y) / height }, camera)
+    const hits = ray.intersectObjects(visible, false)
+    return hits.map(partOfHit).find(Boolean) || 'sea'
+  }
+
+  // 从屋顶或树冠开始拖动时保持手指和物品底部的距离，避免物品突然跳到手指上方。
+  function grab() {
+    const pose = editor.current()
+    if (!pointer || !pose) return
+    const floor = project(pose.x, 0.62, pose.z)
+    pointer.offset = { x: floor.x - pointer.x, y: floor.y - pointer.y }
+  }
   listen('pointerdown', (e) => {
     if (!e.isPrimary || e.button !== 0) return
     pointer = { x: e.clientX, y: e.clientY, yaw: angle }
     moved = false
     canvas.setPointerCapture(e.pointerId)
-    if (canEdit && !editor.active()) {
-      ray.setFromCamera({ x: (2 * e.clientX) / width - 1, y: 1 - (2 * e.clientY) / height }, camera)
-      const hit = ray.intersectObjects(
-        decorations.filter((d) => d.obj.visible && d.id !== 'boat').map((d) => d.obj),
-        true,
-      )[0]
-      const part = hit && partOfHit(hit)
-      if (part)
-        hold = setTimeout(() => {
-          if (!moved && pointer && canEdit) {
-            editor.begin(part, island)
-            moved = true
-          }
-        }, 480)
+    if (!canEdit) return
+    const part = partAt(pointer)
+    if (editor.active()) {
+      if (editor.current().id === part) grab()
+      return
     }
+    if (!editor.has(part)) return
+    hold = setTimeout(() => {
+      if (!moved && pointer && canEdit) {
+        editor.begin(part, island)
+        grab()
+        moved = true
+      }
+    }, 480)
   })
   listen('pointermove', (e) => {
     if (!pointer || !e.isPrimary) return
     if (editor.active()) {
       if (Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y) > 4) {
         moved = true
-        editor.move(e)
+        editor.move(e, pointer.offset)
       }
       return
     }
@@ -421,15 +442,8 @@ export function createScene(
     clearTimeout(hold)
     if (moved) return
     if (editor.active()) return editor.move(e)
-    // 只在点击结束时对实际可见模型求交。按深度取最近物件，旋转、缩放后仍能点准。
     const point = { x: e.clientX, y: e.clientY }
-    const visible = []
-    scene.traverseVisible((obj) => {
-      if (obj.isMesh && !obj.isInstancedMesh) visible.push(obj)
-    })
-    ray.setFromCamera({ x: (2 * point.x) / width - 1, y: 1 - (2 * point.y) / height }, camera)
-    const hits = ray.intersectObjects(visible, false)
-    let part = hits.map(partOfHit).find(Boolean) || 'sea'
+    let part = partAt(point)
     const radius = e.pointerType === 'touch' ? 23 : 12
     if (home.visible && ['sand', 'sea', 'starfish', 'grass', 'soil', 'cloud', 'rock'].includes(part)) {
       if (delivery.near(point, project, radius)) return onTalk('loot', point)
@@ -484,8 +498,8 @@ export function createScene(
       // 减少动态效果时按需绘制。装饰、切岛等存档变化也需要重绘一帧。
       canEdit = own
       if (island !== state) {
-        if (editor.active() && (!own || !state.placed.length)) editor.end(state)
-        if (!editor.active()) editor.sync(state)
+        if (editor.active() && !own) editor.end(state)
+        else editor.sync(state)
         home.visible = !state.expedition
         dirty = true
         renderer.shadowMap.needsUpdate = true
@@ -524,6 +538,10 @@ export function createScene(
     edit(id) {
       if (!id) editor.end(island)
       else if (canEdit) editor.begin(id, island)
+    },
+    summon() {
+      dirty = true
+      return lifeScene.summon()
     },
     rotateItem: editor.rotate,
     dropApple(index) {

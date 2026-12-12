@@ -5,13 +5,6 @@ export const seeds = {
   tulip: { name: '郁金香', seconds: 600, reward: 10, xp: 2 },
   sunflower: { name: '向日葵', seconds: 1800, reward: 18, xp: 4 },
 }
-export const items = {
-  tent: { name: '野餐帐篷', price: 60 },
-  balloons: { name: '彩虹气球', price: 80 },
-  windmill: { name: '海风磨坊', price: 120 },
-  boat: { name: '柠檬号帆船', price: 150 },
-}
-
 export const treasures = { fries: '小薯条', crumbs: '面包屑', rod: '小鱼竿', diamond: '小钻石' }
 
 export function useIsland() {

@@ -43,12 +43,23 @@
 | 待办 → 分类 | 阅读、运动、工作、早睡、喝水和编程分别解锁书架、哑铃、工具箱、月亮挂饰、泉水和机器人。工作类完成一次还可获得 1 份木材。 |
 | 生活 → 码头钓鱼 | 2 级可借竿，抛竿后等浮漂动了再点「收竿」。普通鱼竿 4 至 8 秒，海鸥鱼竿 2 至 4 秒。8 种鱼随岛上天气、昼夜和奇观出现。可卖出、放生、送好友或放进鱼缸。 |
 | 生活 → 建设小岛 | 木屋有五个阶段，已解锁外观可以免费换回。8 级可建菜园和水下世界，15 级开放森林瀑布和温泉，20 级开放天文台，30 级可建私人群岛。 |
-| 建设小岛 → 摆放装饰 | 选「移动」或长按岛上的帐篷、气球及磨坊。点草坪或拖动来移动，点「旋转」调整朝向。红圈表示位置不可用。保存后能撤销上次调整，帆船固定在码头。 |
+| 背包 → 布置小岛 | 从 1 级开始就能移动、旋转和收起物品。也可以从「生活 → 建设小岛」进入。 |
 | 生活 → 出海探险 | 购买并摆放帆船后，10 级能去无人岛，12 级能潜入珊瑚礁，30 级建好私人群岛后能到访群岛。每条航线当天首次出发得 10 经验、木材和贝壳，首次抵达再得一颗钻石。找到木箱或珍珠可带回纪念物和 15 金币，每处只发一次。当天点「再去看看」可以继续探索。 |
 
 | 无人岛 | 珊瑚礁 | 私人群岛 |
 | --- | --- | --- |
 | ![瀑布和沙滩木箱](docs/wild.png) | ![鱼群穿过海底光束](docs/reef.png) | ![小桥连着三座岛](docs/archipelago.png) |
+
+### 给小猫布置一个王座
+
+![戴着皇冠、披着红斗篷的小猫坐在国王高背椅上，游戏模型特写](docs/royal.png)
+
+在「商店」买下国王高背椅（120 金币），点椅背请小猫入座，再点一次让它下去玩。小皇冠（60 金币）和红斗篷（40 金币）买下后自动穿戴。在「生活」点猫咪的名字，或打开「背包」，就能分别穿脱两件衣物。
+
+1. **移动或旋转**　登录后长按岛上的物品，拖到想放的位置，再点「保存」。也可以从「背包 → 布置小岛」选中物品，点草坪上的白点定位。红圈表示位置不可用。小屋、两棵苹果树、九棵松树、十二颗苹果、国王高背椅、帐篷、气球和磨坊都能单独布置。帆船停在码头。
+2. **摆放苹果**　苹果默认跟着果树走。把一颗苹果移到草地，它就能独立生长、采摘。想放回树上时，选中这颗苹果，点「挂回原树」。收起果树时，挂在上面的苹果随树隐藏，草地上的苹果留在原处。
+3. **收起和放回**　收起后原地就空出来了。在「已收起」点「放回」优先回到原处，原处被占用会就近安置。也可以点「选址」自己挑位置。小屋等级和苹果成熟时间都会保留，隐藏的成熟苹果仍可在「种植」里采摘。
+4. **撤销和重置**　可以撤销上一次布置，也可以确认恢复初始布局。购买记录、穿搭、采摘收益和成长进度不受影响。好友来访时能看到已保存的布置和猫咪装扮，只有岛主能改动。
 
 ### 四季和天气
 
@@ -146,11 +157,13 @@ java -jar backend/target/cyber-island.jar
 | PICK_APPLE | 字符串 `"0"` 至 `"11"`，对应 `appleReadyAt` 的下标 |
 | ADD_TODO | 1 至 50 个字符的标题。另可传 `daily`（默认 false）、`category`（goal、study、sport、work、sleep、water、code）和 `reward`（基础奖励默认 10，可选 10、15、20、25、30） |
 | COMPLETE_TODO、DELETE_TODO | 待办编号 `todos[].id`，分别用于完成和删除 |
-| BUY、TOGGLE | tent、balloons、windmill、boat |
+| BUY、TOGGLE | throne、crown、cape、tent、balloons、windmill、boat |
 
 `xp` 为累计经验，`level` 从 1 开始。`gullItem` 为本轮礼物，`gullReadyAt` 为可领取的毫秒时间戳，`collection` 按 fries、crumbs、rod、diamond 计数。每次出航都重新验证等级、帆船和好友关系，`destination` 只含 username、name、day、level、plots、placed、appleReadyAt、serverTime 和公开的 life 场景字段。
 
-生活操作使用 [LifeDTO](backend/src/main/java/com/nippy/island/LifeDTO.java)。`ADD_GOAL` 的 value 是目标名，extra 为分类和天数，如 `study,30`。`LAYOUT` 的 value 是物品和位置，如 `tent:-2.27,1.12,45`。服务器校验区域和碰撞。钓鱼用 `CAST`、`REEL`，探索用 `EXPLORE` 和 `SOUVENIR`。完整列表见 [LifeService](backend/src/main/java/com/nippy/island/LifeService.java)。
+生活操作使用 [LifeDTO](backend/src/main/java/com/nippy/island/LifeDTO.java)。`ADD_GOAL` 的 value 是目标名，extra 为分类和天数，如 `study,30`。钓鱼用 `CAST`、`REEL`，探索用 `EXPLORE` 和 `SOUVENIR`。完整列表见 [LifeService](backend/src/main/java/com/nippy/island/LifeService.java)。
+
+布置由 [LayoutService](backend/src/main/java/com/nippy/island/LayoutService.java) 校验归属、边界和碰撞，沿用小岛的 life 存档，无需新增表。`LAYOUT` 的 value 包含物品、平面坐标和朝向，如 `throne:-1.78,2.2,45`。`STOW`、`RESTORE`、`RESET_ITEM` 传单个物品 ID，分别收起、放回和恢复原位。`UNDO_LAYOUT` 和 `RESET_LAYOUT` 分别撤销上次调整和重置全岛布局。公开场景不返回已收起物品的位置及撤销记录。
 
 在线状态保存在单实例内存，同一账号只显示最近同步的位置。场景最多画出六人，前台每 4 秒同步，超过 16 秒没有心跳即视为离开。存档的离线检查点最多约 5 分钟更新一次，离开时长为估算值。重返时只重算最近 24 小时天气和离开时长对应的事件，未拾取物品保留。
 

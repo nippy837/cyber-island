@@ -24,6 +24,7 @@ export function createLifeScene(scene, kitten) {
   const expedition = createExpeditions(scene)
   let previous, previousWonder, previousPreview
   return {
+    summon: cat.summon,
     sync(state, now, dark, conditions, own) {
       const life = state.life || {}
       const preview = conditions.end ? null : conditions.weather

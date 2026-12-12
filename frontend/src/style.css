@@ -349,11 +349,25 @@ header,aside,.bottom,.pin { transition:opacity .26s ease }
 
 /* 进入布置模式时，只保留场景与可单手操作的工具。 */
 .arranging :is(header,aside,.bottom,.pin,.speech,.promotion) { visibility:hidden }
-.edit-bar { position:absolute; bottom:var(--bottom); left:50%; translate:-50% 0; padding:12px; width:min(360px,94vw); text-align:center; border-radius:26px }
-.edit-bar>div { display:flex; gap:7px; margin-top:9px }
-.edit-bar button { flex:1; padding:0 9px }
-.edit-bar button:last-child:not(:disabled) { background:var(--accent-fill); color:white }
-.edit-bar .error {margin-top:6px}
+.arrange-link { margin:0 0 -6px }
+.catalog small { text-align:center; padding:0 4px; font-size:.8rem }
+.edit-bar { position:absolute; bottom:var(--bottom); left:50%; translate:-50% 0; padding:8px 12px 10px; width:min(366px,94vw); text-align:center; border-radius:26px; animation:show-tools .28s var(--ease) }
+@keyframes show-tools {from {opacity:0;transform:translateY(10px)} }
+.edit-bar>div {display:flex;align-items:center;gap:6px}
+.edit-heading {justify-content:space-between}
+.edit-heading button {width:68px;font-size:.96rem;color:var(--accent-text)}
+.edit-heading button:last-child:not(:disabled) { background:var(--accent-fill); color:white }
+.edit-bar small {margin:5px 0; font-size:.84rem}
+.edit-actions {justify-content:center}
+.edit-actions button {flex:1;background:var(--bg-cell);color:var(--accent-text);font-size:.93rem;border-radius:23px}
+@media (orientation:landscape) and (max-height:540px) {
+  .edit-bar {width:147px;left:auto;right:var(--edge);translate:none}
+  .edit-heading {flex-wrap:wrap;gap:0!important}
+  .edit-heading strong {order:-1;width:100%}
+  .edit-heading button {width:50%;padding:0}
+  .edit-bar .edit-actions {flex-direction:column}
+  .edit-actions button {width:100%}
+}
 .title .back { margin:-2px 10px -2px -7px }
 .title h2 { margin-right:auto; min-width:0 }
 .operation-error { position:sticky; bottom:0; background:var(--bg-grouped); padding:10px 4px }

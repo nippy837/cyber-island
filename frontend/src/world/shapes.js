@@ -147,4 +147,5 @@ export function contactShadows(scene, spots) {
     patches.setMatrixAt(i, dummy.matrix)
   })
   scene.add(patches)
+  return patches
 }

@@ -13,7 +13,8 @@ import {
   Fish,
   Hand,
   RotateCw,
-  Undo2,
+  Archive,
+  Paintbrush,
   UsersRound,
   LockKeyhole,
   Sailboat,
@@ -34,7 +35,9 @@ import {
   VolumeX,
   X,
 } from '@lucide/vue'
-import { useIsland, seeds, items, treasures } from './island.js'
+import ArrangePanel from './ArrangePanel.vue'
+import { items, itemName, stored, apples, appleTree } from './furnishings.js'
+import { useIsland, seeds, treasures } from './island.js'
 import WeatherPanel from './WeatherPanel.vue'
 import { climateAt, seasons, skies, wonders } from './weather.js'
 import { chime, setSound, setRain } from './sound.js'
@@ -84,7 +87,7 @@ const lifePages = {
 const destinations = { wild: '无人岛', reef: '珊瑚礁', archipelago: '私人群岛' }
 const titles = {
   ...lifePages,
-  edit: '摆放装饰',
+  edit: '布置小岛',
   host: '拜访好友',
   daily: '每日签到',
   grow: '花圃与果树',
@@ -237,6 +240,10 @@ async function give(type, value) {
   return true
 }
 
+const editOrigin = ref('build')
+const isApple = computed(() => apples.includes(editing.value?.id))
+const hasOriginal = computed(() => !!island.value?.life.layout[editing.value?.id])
+
 function startEdit(id) {
   if (!loaded.value) return notify('请先开启 3D 画面')
   close()
@@ -244,13 +251,35 @@ function startEdit(id) {
   scene.edit(id)
 }
 
-async function saveLayout() {
-  if (!editing.value?.valid || busy.value) return
-  const { id, x, z, degrees } = editing.value
-  if (!(await life('LAYOUT', id + ':' + [x, z, degrees].join(',')))) return notify(error.value)
+async function finishEdit(type) {
+  if (!editing.value || busy.value) return
+  const { id, x, z, degrees, valid } = editing.value
+  if (type === 'LAYOUT' && !valid) return
+  const value = type === 'LAYOUT' ? id + ':' + [x, z, degrees].join(',') : id
+  if (!(await life(type, value))) return
   await nextTick()
   scene.edit(null)
-  notify('摆放已保存，可以在建设里撤销')
+  if (sound.value) chime()
+  if (type === 'STOW') return notify(itemName(id) + '已收起，可在布置里放回')
+  if (type === 'RESET_ITEM' && apples.includes(id))
+    return notify(stored(island.value, appleTree(id)) ? '已挂回原树，放回树后可见' : '苹果已挂回原树')
+  notify(type === 'RESET_ITEM' ? '已放回原位' : '摆放已保存，可以在布置里撤销')
+}
+
+function useItem(id) {
+  const item = items[id]
+  const buying = !island.value.owned.includes(id)
+  const removing = !buying && island.value.placed.includes(id)
+  const message = removing
+    ? '已' + (item.remove || '收起') + item.name
+    : item.wear
+      ? island.value.life.catName + '已' + item.wear + item.name
+      : id === 'boat'
+        ? '帆船已靠岸，点船看看出航条件'
+        : id === 'throne'
+          ? '高背椅已摆好，点它请小猫入座'
+          : item.name + '已摆好'
+  action(buying ? 'BUY' : 'TOGGLE', id, message)
 }
 
 function explore(id, summary) {
@@ -297,6 +326,10 @@ async function runLife(type, value = '', extra = '') {
     const shells = after.life.shells - before.life.shells
     const gems = after.collection.diamond - before.collection.diamond
     explore(value, '木材 +' + wood + ' · 贝壳 +' + shells + (gems ? ' · 钻石 +1' : ''))
+  }
+  if (type === 'RESET_LAYOUT') {
+    close()
+    notify('已恢复初始布局，可撤销')
   }
   if (type === 'UNDO_LAYOUT') {
     close()
@@ -390,6 +423,11 @@ function talk(part, point) {
       ? open(id === 'observatory' ? 'atlas' : id === 'aquarium' ? 'fishing' : 'build')
       : say(areas[id]?.name || '岛主扩建的角落。', point)
   if (own.value) {
+    if (part === 'throne') {
+      const sitting = scene.summon()
+      if (sitting === null) return
+      return say(sitting ? '今天的国王是' + island.value.life.catName + '！' : '小国王去岛上散步啦。', point)
+    }
     if (part === 'cat') return open('cat')
     if (part === 'mailbox') return open(incoming.value ? 'friends' : 'diary')
     if (part === 'house') return open('build')
@@ -397,6 +435,7 @@ function talk(part, point) {
     if (part === 'bobber' || part === 'jetty' || part === 'tank') return fishAtPier()
     if (part === 'lighthouse') return open('explore')
   }
+  if (part === 'throne') return say('小国王的专属座位。', point)
   if (visiting.value && ['cat', 'mailbox'].includes(part)) return open('host')
   if (part === 'boat') return destination.value ? sailHome() : open('friends')
   if (part === 'loot') return pickLoot(point)
@@ -407,7 +446,10 @@ function talk(part, point) {
     if (gullAway.value) return say('我去海那边找宝贝，一小时内回来！', point)
     return say('有只海鸥带了' + treasures[island.value.gullItem] + '，留意沙滩！', point)
   }
-  say(lineFor(part, current.value, now.value, isNight.value, climate.value), point)
+  say(
+    lineFor(part.startsWith('pine') ? 'pine' : part, current.value, now.value, isNight.value, climate.value),
+    point,
+  )
 }
 
 // 好友岛只替换可见场景。自己的存档、请求版本和登录状态始终单独保存。
@@ -574,6 +616,7 @@ function open(id) {
     readFriends()
   }
   draft.value = island.value.name
+  if (id === 'edit') editOrigin.value = panel.value === 'bag' ? 'bag' : 'build'
   panel.value = id
   if (!dialog.value.open) dialog.value.showModal()
   nextTick(() => dialog.value?.querySelector('.body')?.scrollTo(0, 0))
@@ -715,6 +758,8 @@ onMounted(async () => {
       reduced: () => calm.value,
       onMove: placeMarker,
       onEdit: (pose) => {
+        if (!editing.value || !pose) error.value = ''
+        bubble.value = null
         editing.value = pose
       },
       onFishMove: (point) => placePin(fishPin.value, point),
@@ -900,17 +945,33 @@ onUnmounted(() => {
         <button aria-label="缩小" title="缩小" @click="scene.zoom(1 / 1.2)"><Minus /></button>
       </div>
     </aside>
-    <div v-if="editing" class="edit-bar glass">
-      <small role="status"
-        >{{ items[editing.id].name }} ·
-        {{ editing.valid ? '拖动或点选草地上的位置' : '这里放不下，试试白点附近' }}</small
-      >
-      <div>
-        <button class="pill" :disabled="busy" @click="scene.edit(null)">取消</button>
-        <button class="pill" :disabled="busy" @click="scene.rotateItem()"><RotateCw :size="17" />旋转</button>
-        <button class="pill" :disabled="busy || !editing.valid" @click="saveLayout">保存</button>
+    <div v-if="editing" class="edit-bar glass" role="group" aria-label="调整位置">
+      <div class="edit-heading">
+        <button :disabled="busy" @click="scene.edit(null)">取消</button>
+        <strong>{{ itemName(editing.id) }}</strong>
+        <button class="pill" :disabled="busy || !editing.valid" @click="finishEdit('LAYOUT')">保存</button>
       </div>
       <small v-if="error" role="alert" class="error">{{ error }}</small>
+      <small v-else role="status">{{
+        editing.valid
+          ? isApple
+            ? '点草地选择苹果的位置'
+            : '拖动或轻点白点附近的位置'
+          : '这里放不下，试试白点附近'
+      }}</small>
+      <div class="edit-actions">
+        <button v-if="!isApple" :disabled="busy" @click="scene.rotateItem()"><RotateCw :size="17" />旋转</button>
+        <button v-if="!stored(island, editing.id)" :disabled="busy" @click="finishEdit('STOW')">
+          <Archive :size="17" />收起
+        </button>
+        <button
+          v-if="hasOriginal && !stored(island, editing.id)"
+          :disabled="busy"
+          @click="finishEdit('RESET_ITEM')"
+        >
+          <RotateCcw :size="17" />{{ isApple ? '挂回原树' : '归位' }}
+        </button>
+      </div>
     </div>
     <div class="bottom">
       <Transition name="notify">
@@ -977,7 +1038,7 @@ onUnmounted(() => {
             v-if="panel === 'edit' || (panel !== 'life' && lifePages[panel])"
             class="round back"
             aria-label="返回"
-            @click="open(panel === 'edit' ? 'build' : 'life')"
+            @click="open(panel === 'edit' ? editOrigin : 'life')"
           >
             <ChevronLeft :size="21" />
           </button>
@@ -992,6 +1053,7 @@ onUnmounted(() => {
             :now="now"
             :busy="busy"
             :run="runLife"
+            @equip="useItem"
             @open="open"
           />
           <VisitPanel
@@ -1005,33 +1067,16 @@ onUnmounted(() => {
             @wave="greet"
             @picture="picture"
           />
-          <template v-else-if="panel === 'edit' && own">
-            <p v-if="!loaded">开启 3D 画面后就可以拖动装饰。</p>
-            <template v-else>
-              <p>长按岛上的装饰，或在这里选一件。轻点草地换个位置，也可以拖动或旋转。帆船留在码头旁。</p>
-              <div class="rows">
-                <div v-for="id in island.placed.filter((id) => id !== 'boat')" :key="id">
-                  <img :src="'/art/' + id + '.webp'" alt="" /><span>{{ items[id].name }}</span>
-                  <button class="pill" @click="startEdit(id)">移动</button>
-                </div>
-              </div>
-              <button
-                v-if="island.life.previousLayout"
-                class="primary"
-                :disabled="busy"
-                @click="runLife('UNDO_LAYOUT')"
-              >
-                <Undo2 :size="19" />撤销上次调整
-              </button>
-              <button
-                v-if="!island.placed.some((id) => id !== 'boat')"
-                class="primary"
-                @click="open(island.owned.some((id) => id !== 'boat') ? 'bag' : 'shop')"
-              >
-                去挑一件装饰
-              </button>
-            </template>
-          </template>
+          <ArrangePanel
+            v-else-if="panel === 'edit' && own"
+            :island="island"
+            :now="now"
+            :busy="busy"
+            :loaded="loaded"
+            :run="runLife"
+            @open="open"
+            @move="startEdit"
+          />
           <TodoPanel
             v-else-if="panel === 'todo'"
             @open="open"
@@ -1147,6 +1192,10 @@ onUnmounted(() => {
               点底栏「生活」看日记、养猫和种目标树。点信箱读日记，点码头钓鱼，点小屋升级或布置，点灯塔选择探险航线。好友来访时可以互相挥手、合影，访客点「互动」还能浇花、留言和送礼。
             </p>
             <p>登岛的前七天，松树、苹果树、灌木和野花会慢慢长高。小屋和灯塔会在夜里点灯。</p>
+            <p>
+              长按小屋、树、苹果或装饰可以移动、旋转或收起，也能从「背包 →
+              布置小岛」放回。去商店买下国王高背椅，点椅子请猫咪入座。皇冠和斗篷可以在猫咪页面穿脱。
+            </p>
             <p>点天气可以预览四季。留心跃出海面的小鱼和花丛里的蝴蝶，遇到漂流瓶记得点开读信。</p>
             <button v-if="own" class="primary" @click="open('grow')">去种花</button>
             <button v-else-if="!destination" class="primary" @click="open('account')">登录 / 注册</button>
@@ -1219,6 +1268,9 @@ onUnmounted(() => {
           </template>
           <template v-else-if="panel === 'shop' || inBag">
             <template v-if="inBag">
+              <button class="friends-link arrange-link" @click="open('edit')">
+                <Paintbrush :size="19" />布置小岛<ChevronRight :size="18" />
+              </button>
               <button class="friends-link" @click="open('build')">
                 建设小岛 · 木材 {{ island.life.wood }} · 贝壳 {{ island.life.shells }}<ChevronRight :size="18" />
               </button>
@@ -1240,31 +1292,19 @@ onUnmounted(() => {
             </div>
             <template v-else>
               <p class="between">
-                {{ inBag ? '收起的装饰随时可以放回。' : '买下后自动摆在岛上。'
+                {{ inBag ? '收起的装饰随时可以放回。' : '买下后自动摆放或穿戴。'
                 }}<b><img src="/art/coin.svg" alt="金币" />{{ island.coins }}</b>
               </p>
               <div class="catalog">
                 <template v-for="(item, id) in items" :key="id">
                   <div v-if="!inBag || island.owned.includes(id)">
-                    <img :src="'/art/' + id + '.webp'" alt="" />
+                    <img :src="'/art/' + item.art" alt="" />
                     <strong>{{ item.name }}</strong>
-                    <small v-if="id === 'boat'">3 级后点船拜访好友</small>
-                    <button
-                      v-if="island.owned.includes(id)"
-                      class="pill"
-                      :disabled="busy"
-                      @click="action('TOGGLE', id, (island.placed.includes(id) ? '已收起' : '已摆放') + item.name)"
-                    >
-                      {{ island.placed.includes(id) ? '收起' : '摆放' }}
+                    <small v-if="item.hint">{{ item.hint }}</small>
+                    <button v-if="island.owned.includes(id)" class="pill" :disabled="busy" @click="useItem(id)">
+                      {{ island.placed.includes(id) ? item.remove || '收起' : item.wear || '摆放' }}
                     </button>
-                    <button
-                      v-else
-                      :disabled="busy || island.coins < item.price"
-                      class="pill"
-                      @click="
-                        action('BUY', id, id === 'boat' ? '帆船已靠岸，点船看看出航条件' : item.name + '已摆好')
-                      "
-                    >
+                    <button v-else :disabled="busy || island.coins < item.price" class="pill" @click="useItem(id)">
                       <img src="/art/coin.svg" alt="金币" />{{ item.price }} · 购买
                     </button>
                   </div>

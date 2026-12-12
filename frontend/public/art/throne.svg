@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <defs>
+    <linearGradient id="gold" x2=".24" y2="1"><stop stop-color="#fff495"/><stop offset=".32" stop-color="#ffbe25"/><stop offset=".68" stop-color="#ffd650"/><stop offset="1" stop-color="#d46d0d"/></linearGradient>
+    <linearGradient id="red" x2=".7" y2="1"><stop stop-color="#ff6665"/><stop offset=".38" stop-color="#ed1434"/><stop offset="1" stop-color="#910832"/></linearGradient>
+    <radialGradient id="glow" cy=".28"><stop stop-color="#ff4551"/><stop offset=".9" stop-color="#bb0b33"/></radialGradient>
+    <path id="frame" d="M48 17C36 5 18 10 22 27c3 12 9 18 4 35h44c-5-17 1-23 4-35C78 10 60 5 48 17Z"/>
+    <g id="arm">
+      <path d="M21 54c8 8 2 21 4 31" fill="none" stroke="#9c3617" stroke-width="10" stroke-linecap="round"/>
+      <path d="M21 54c8 8 2 21 4 31" fill="none" stroke="url(#gold)" stroke-width="7" stroke-linecap="round"/>
+      <path d="M17 67c-7-4-3-21 5-22 9-1 12 4 10 9l-5 10Z" fill="url(#red)" stroke="#a40926" stroke-width="1.6"/>
+      <path d="M19 65c-6-6 7-10 6-3l-6 9 2 7" fill="none" stroke="url(#gold)" stroke-width="5" stroke-linecap="round"/>
+      <path d="M17 55q2-7 9-6" fill="none" stroke="#ff9187" stroke-width="3" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <ellipse fill="#46345635" cx="48" cy="86" rx="35" ry="6"/>
+  <use href="#frame" fill="url(#glow)" stroke="#b66217" stroke-width="9"/>
+  <use href="#frame" fill="none" stroke="url(#gold)" stroke-width="6"/>
+  <path stroke="#840c263e" stroke-width="2.2" d="M29 21 60 51M40 20l27 26M53 20l13 13m-1-12L36 51m17-31L30 43m11-23L29 32" fill="none"/>
+  <g fill="#ffdf6d">
+    <circle cx="41" cy="32" r="2"/><circle cx="55" cy="32" r="2"/><circle cx="48" cy="39" r="2"/>
+    <circle cx="34" cy="25" r="2"/><circle cx="62" cy="25" r="2"/>
+  </g>
+  <path d="M48 19C36 16 32 11 33 5l9 5L48 1l6 9 9-5c2 6-4 11-15 14Z" stroke="#ce741b" stroke-width="1.5" fill="url(#gold)"/>
+  <circle cx="48" cy="16" r="7.5" fill="url(#gold)" stroke="#fff08b" stroke-width="2"/>
+  <rect fill="url(#gold)" x="19" y="61" width="58" height="19" rx="8"/>
+  <rect x="31" y="46" width="34" height="17" rx="5" fill="#fff3c0" stroke="#ffc348" stroke-width="2"/>
+  <path fill="#c20d33" d="m48 48 4 6-4 6-4-6Zm7 4 6-2-2 5-6 1ZM41 52l-6-2 2 5 6 1Z"/>
+  <rect x="22" y="59" width="52" height="14" rx="6" fill="url(#red)" stroke="#a40825" stroke-width="2"/>
+  <path d="M25 64h46" stroke="#ff977f" stroke-linecap="round" stroke-width="2"/>
+  <circle cx="48" cy="78" r="5" fill="url(#gold)" stroke="#fff399" stroke-width="1.2"/>
+  <use href="#arm"/><use href="#arm" transform="translate(96) scale(-1 1)"/>
+</svg>

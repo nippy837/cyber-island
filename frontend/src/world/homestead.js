@@ -102,20 +102,18 @@ function conservatory(root) {
   box(glass, teal, 0.513, 0.746, 0, 0.099, 0.099, 1.94)
 }
 
-// 升楼时保留原屋瓦和真实投影。阁楼整组顶点始终使用原高度，不累积升降误差。
-function createResidence(scene, root) {
-  const land = scene.getObjectByName('islandTerrain')
-  const atticLamp = scene.getObjectByName('atticLamp')
-  const { position, part } = land.geometry.attributes
-  const roof = []
-  for (let i = 0; i < part.count; i++) if (part.getX(i) === land.userData.attic) roof.push([i, position.getY(i)])
-  const base = land.userData.chimney.y
+// 扩建与屋顶共用可布置的房屋坐标，搬家和转向无需重建模型。
+function createResidence(house) {
+  const roof = house.getObjectByName('cottageRoof')
+  const atticLamp = house.getObjectByName('atticLamp')
+  const chimney = house.userData.chimney
+  const base = chimney.y
   const lampY = atticLamp?.position.y
-  const house = group(root, 0.31, 0.62, -0.8, -0.407)
   const garden = model(house, 'house', 0, 0, 0, flowerBeds)
   const attic = model(house, 'house', 0, 0, 0, dormer)
   const upper = model(house, 'house', 0, 0, 0, villa)
   const glass = model(house, 'house', 0, 0, 0, conservatory)
+  for (const addition of [garden, attic, upper, glass]) addition.userData.climate = 'house'
   let last = 0
   return (level = 1) => {
     if (level === last) return
@@ -125,9 +123,8 @@ function createResidence(scene, root) {
     attic.position.y = dy
     upper.visible = level >= 4
     glass.visible = level === 5
-    for (const [i, y] of roof) position.setY(i, y + dy)
-    position.needsUpdate = true
-    land.userData.chimney.y = base + dy
+    roof.position.y = dy
+    chimney.y = base + dy
     if (atticLamp) atticLamp.position.y = lampY + dy
     last = level
   }
@@ -176,7 +173,7 @@ function createTree(root) {
   }
 }
 
-function createTrophies(root) {
+function createTrophies(root, house) {
   const shelves = [
     model(
       root,
@@ -219,20 +216,12 @@ function createTrophies(root) {
       },
       -0.36,
     ),
-    model(
-      root,
-      'trophy',
-      -0.677,
-      2.362,
-      -0.085,
-      (p) => {
-        for (let i = 0; i < 12; i++) {
-          const t = 0.438 + i * 0.459
-          oval(p, gold, 0.15 * Math.cos(t), 0.15 * Math.sin(t), 0, 0.043 + 0.025 * Math.sin((i / 11) * Math.PI))
-        }
-      },
-      -0.407,
-    ),
+    model(house, 'trophy', -0.623, 1.742, 1.047, (p) => {
+      for (let i = 0; i < 12; i++) {
+        const t = 0.438 + i * 0.459
+        oval(p, gold, 0.15 * Math.cos(t), 0.15 * Math.sin(t), 0, 0.043 + 0.025 * Math.sin((i / 11) * Math.PI))
+      }
+    }),
     model(root, 'trophy', -1.363, 0.62, 2.287, (p) => {
       cylinder(p, 0x97a9ac, 0, 0.083, 0, 0.236, 0.209, 0.16)
       cylinder(p, pool, 0, 0.155, 0, 0.207, 0.207, 0.025)
@@ -254,7 +243,7 @@ function createTrophies(root) {
   ]
   const tags = ['study', 'sport', 'work', 'sleep', 'water', 'code', 'goal']
   return (items = [], level) => {
-    shelves[3].position.y = 2.362 + (level >= 4 ? lift : 0)
+    shelves[3].position.y = 1.742 + (level >= 4 ? lift : 0)
     shelves.forEach((m, i) => {
       m.visible = items.includes(tags[i])
     })
@@ -347,9 +336,10 @@ const expansion = {
 }
 
 export function createHomestead(scene, root) {
-  const house = createResidence(scene, root)
+  const anchor = scene.getObjectByName('houseAnchor')
+  const house = createResidence(anchor)
   const tree = createTree(root)
-  const trophies = createTrophies(root)
+  const trophies = createTrophies(root, anchor)
   const areas = new Map()
   const steam = Array.from({ length: 5 }, () => oval(root, ivory, 0, 0, 0, 0.18, 0.151, 0.129))
   const vapour = new T.MeshBasicMaterial({ color: 0xe7ffff, transparent: true, opacity: 0.48, depthWrite: false })

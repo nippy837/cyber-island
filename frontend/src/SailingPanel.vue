@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { Sailboat, UserRoundMinus, UserRoundPlus } from '@lucide/vue'
-import { items } from './island.js'
+import { items } from './furnishings.js'
 
 const props = defineProps({
   island: { type: Object, required: true },

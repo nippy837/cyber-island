@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { Check, ChevronRight, Heart, LockKeyhole, PawPrint, PencilLine } from '@lucide/vue'
+import { clothes, items } from './furnishings.js'
 import { homes, wonders, fishNames } from './lifeCatalog.js'
 import Goals from './life/Goals.vue'
 import Fishing from './life/Fishing.vue'
@@ -10,7 +11,7 @@ import Explore from './life/Explore.vue'
 import './life/panels.css'
 
 const props = defineProps({ page: String, island: Object, now: Number, busy: Boolean, run: Function })
-const emit = defineEmits(['open'])
+const emit = defineEmits(['open', 'equip'])
 const go = (id) => emit('open', id)
 const life = computed(() => props.island.life)
 const subpages = { goals: Goals, fishing: Fishing, atlas: Atlas, build: Build, explore: Explore }
@@ -92,6 +93,11 @@ const diary = computed(() => {
   }
   return [...groups]
 })
+
+function editName() {
+  draft.value = life.value.catName
+  editing.value = !editing.value
+}
 
 function clear() {
   clearTimeout(timer)
@@ -234,11 +240,7 @@ async function perform(type, value = '', extra = '', message = '') {
             <strong>{{ life.catName }}</strong>
             <small>{{ personality[0] }} · 亲密 {{ life.bond }}</small>
           </span>
-          <button
-            aria-label="给猫咪改名"
-            class="life-link"
-            @click="draft = life.catName; editing = !editing"
-          >
+          <button aria-label="给猫咪改名" class="life-link" @click="editName">
             <PencilLine :size="20" />
           </button>
         </div>
@@ -277,6 +279,30 @@ async function perform(type, value = '', extra = '', message = '') {
           喂食
         </button>
       </div>
+      <h3>
+        猫咪衣橱<small>{{ island.coins }} 金币</small>
+      </h3>
+      <div class="life-list">
+        <div v-for="id of clothes" :key="id" class="life-row">
+          <img :src="'/art/' + items[id].art" width="46" height="46" alt="" />
+          <span>
+            <strong>{{ items[id].name }}</strong>
+            <small>{{ island.placed.includes(id) ? '穿戴中' : items[id].hint }}</small>
+          </span>
+          <button v-if="island.owned.includes(id)" class="pill" :disabled="busy" @click="emit('equip', id)">
+            {{ island.placed.includes(id) ? items[id].remove : items[id].wear }}
+          </button>
+          <button
+            v-else
+            class="pill"
+            :disabled="busy || island.coins < items[id].price"
+            @click="emit('equip', id)"
+          >
+            {{ items[id].price }} 金币购买
+          </button>
+        </div>
+      </div>
+      <small class="life-note">买下就能穿戴，摘下后留在背包里。皇冠和斗篷可以一起穿。</small>
     </template>
 
     <component
@@ -293,45 +319,162 @@ async function perform(type, value = '', extra = '', message = '') {
 </template>
 
 <style scoped>
-.daily { padding:10px 3px; }
-.daily strong { font-size:.9375rem }
-.daily small { font-size:.8125rem }
-.journal img { width:65px; height:65px }
-.journal strong { font-size:1.125rem }
-.journal small { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; margin-top:4px }
-.home-grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:11px }
-.home-grid button { justify-content:flex-start; text-align:left; padding:14px 9px; gap:9px; min-height:89px; margin:0 }
-.home-grid span { min-width:0; overflow-wrap:anywhere }
-.home-grid strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.home-grid small { margin-top:4px }
-.home-grid img { width:clamp(36px,11vw,50px); height:52px }
-.home-grid img,.journal img { filter:drop-shadow(0 3px 2px #2c50491c); transition:transform .28s var(--ease) }
-.rank { margin-top:11px }
-.rank span { padding-left:6px }
-.rank small { font-variant-numeric:tabular-nums }
-.journal-day { padding-top:7px; padding-bottom:7px }
-.journal-day>div { display:flex; align-items:baseline; gap:13px; padding:10px 0; font-size:.9375rem; line-height:1.55 }
-.journal-day>div+div { border-top:1px solid var(--fill-2) }
-.journal-day time { font-variant-numeric:tabular-nums; font-size:.8125rem; white-space:nowrap; color:var(--accent-text); font-weight:600 }
-.journal-day span { user-select:text }
-.pet-face { width:72px; height:72px; animation:pop .36s var(--ease) }
-.cat-says { background:var(--fill-2); border-radius:18px; padding:12px; font-size:1rem; font-weight:500; line-height:1.55; animation:pop .36s var(--ease) }
-@media(max-width:375px) {
-  .home-grid { gap:8px }
-  .home-grid button { padding:12px 7px; gap:6px; min-height:75px }
-  .home-grid small { font-size:.75rem }
-  .journal img,.pet-face { width:50px; height:50px }
+.daily {
+  padding: 10px 3px;
 }
-@media(max-height:635px) and (orientation:portrait) {
-  .home-grid { gap:7px }
-  .home-grid button { padding:6px; min-height:62px }
-  .home-grid img { width:36px; height:38px }
-  .journal,.rank { padding:8px }
-  .journal img { width:42px; height:42px }
-  .journal small { -webkit-line-clamp:1; margin-top:1px }
-  .daily { padding:7px 3px }
+.daily strong {
+  font-size: 0.9375rem;
 }
-@media(hover:hover) {
-  .home-grid button:hover img,.journal:hover img { transform:translateY(-3px) rotate(-4deg) }
+.daily small {
+  font-size: 0.8125rem;
+}
+.journal img {
+  width: 65px;
+  height: 65px;
+}
+.journal strong {
+  font-size: 1.125rem;
+}
+.journal small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 4px;
+}
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+}
+.home-grid button {
+  justify-content: flex-start;
+  text-align: left;
+  padding: 14px 9px;
+  gap: 9px;
+  min-height: 89px;
+  margin: 0;
+}
+.home-grid span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.home-grid strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-grid small {
+  margin-top: 4px;
+}
+.home-grid img {
+  width: clamp(36px, 11vw, 50px);
+  height: 52px;
+}
+.home-grid img,
+.journal img {
+  filter: drop-shadow(0 3px 2px #2c50491c);
+  transition: transform 0.28s var(--ease);
+}
+.rank {
+  margin-top: 11px;
+}
+.rank span {
+  padding-left: 6px;
+}
+.rank small {
+  font-variant-numeric: tabular-nums;
+}
+.journal-day {
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+.journal-day > div {
+  display: flex;
+  align-items: baseline;
+  gap: 13px;
+  padding: 10px 0;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+.journal-day > div + div {
+  border-top: 1px solid var(--fill-2);
+}
+.journal-day time {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.journal-day span {
+  user-select: text;
+}
+.pet-face {
+  width: 72px;
+  height: 72px;
+  animation: pop 0.36s var(--ease);
+}
+.cat-says {
+  background: var(--fill-2);
+  border-radius: 18px;
+  padding: 12px;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.55;
+  animation: pop 0.36s var(--ease);
+}
+@media (max-width: 375px) {
+  .home-grid {
+    gap: 8px;
+  }
+  .home-grid button {
+    padding: 12px 7px;
+    gap: 6px;
+    min-height: 75px;
+  }
+  .home-grid small {
+    font-size: 0.75rem;
+  }
+  .journal img,
+  .pet-face {
+    width: 50px;
+    height: 50px;
+  }
+}
+@media (max-height: 635px) and (orientation: portrait) {
+  .home-grid {
+    gap: 7px;
+  }
+  .home-grid button {
+    padding: 6px;
+    min-height: 62px;
+  }
+  .home-grid img {
+    width: 36px;
+    height: 38px;
+  }
+  .journal,
+  .rank {
+    padding: 8px;
+  }
+  .journal img {
+    width: 42px;
+    height: 42px;
+  }
+  .journal small {
+    -webkit-line-clamp: 1;
+    margin-top: 1px;
+  }
+  .daily {
+    padding: 7px 3px;
+  }
+}
+@media (hover: hover) {
+  .home-grid button:hover img,
+  .journal:hover img {
+    transform: translateY(-3px) rotate(-4deg);
+  }
 }
 </style>

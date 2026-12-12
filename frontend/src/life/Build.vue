@@ -48,10 +48,10 @@ function cost(item) {
       </b>
     </div>
     <button class="life-row life-cell" @click="emit('open', 'edit')">
-      <img src="/art/tent.webp" width="52" height="52" alt="" />
+      <img src="/art/throne.svg" width="52" height="52" alt="" />
       <span>
-        <strong>摆放装饰</strong>
-        <small>拖动、旋转或撤销调整</small>
+        <strong>布置小岛</strong>
+        <small>移动或收起小屋、树木、苹果和装饰</small>
       </span>
       <Paintbrush :size="22" />
     </button>
@@ -138,8 +138,24 @@ function cost(item) {
 </template>
 
 <style scoped>
-.wallet { margin:4px 0 14px; flex-wrap:wrap; font-size:.875rem }
-.wallet img { width:23px; height:23px }
-.wallet b,.life-list b { display:flex; align-items:center; gap:4px; font-size:.875rem }
-.wallet svg,.area-icon { color:var(--accent-text) }
+.wallet {
+  margin: 4px 0 14px;
+  flex-wrap: wrap;
+  font-size: 0.875rem;
+}
+.wallet img {
+  width: 23px;
+  height: 23px;
+}
+.wallet b,
+.life-list b {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.875rem;
+}
+.wallet svg,
+.area-icon {
+  color: var(--accent-text);
+}
 </style>

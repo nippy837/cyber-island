@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { cylinder, oval, place, ring } from './shapes.js'
 import { model, sides, ink, ivory, gold, teal } from './lifeShapes.js'
+import { makeCrown, makeCape } from './royal.js'
 
 const fur = 0xffae48
 const white = 0xfff8dc
@@ -42,10 +43,13 @@ export function makeKitten() {
       return { paw, end, phase: side * end }
     }),
   )
+  const crown = makeCrown(head)
+  const cape = makeCape(body)
+  crown.visible = cape.visible = false
   cat.traverse((m) => {
     m.castShadow = false
   })
-  cat.userData.rig = { head, body, eyes, tail, paws }
+  cat.userData.rig = { head, body, eyes, tail, paws, crown, cape }
   return cat
 }
 
@@ -65,6 +69,7 @@ const spots = {
 }
 const paths = [
   ['porch', 'home'],
+  ['home', 'seat'],
   ['home', 'gate'],
   ['gate', 'dune'],
   ['dune', 'sand'],
@@ -94,10 +99,14 @@ function path(start, end) {
 }
 
 export function createCompanion(scene, cat) {
-  const { head, eyes, paws, tail, body } = cat.userData.rig
+  const { head, eyes, paws, tail, body, crown, cape } = cat.userData.rig
   const vessel = cat.parent.children.find((node) => node.userData.part === 'boat')
+  const throne = cat.parent.children.find((node) => node.userData.part === 'throne')
+  const house = cat.parent.getObjectByName('houseAnchor')
   const deck = new T.Vector3()
-  const stops = { ...spots, boat: [...spots.boat] }
+  const stops = { ...spots, boat: [...spots.boat], porch: [...spots.porch], seat: [0, 0, 0] }
+  let seated = false
+  let available = false
   const shadow = place(
     scene,
     new T.Mesh(
@@ -154,12 +163,24 @@ export function createCompanion(scene, cat) {
     initial,
     greet = false
 
+  // 途中再次点击时走完当前一步再掉头，避免瞬移。
+  function summon() {
+    if (!available || !throne?.visible) return null
+    seated = !seated
+    greet = false
+    const target = seated ? 'seat' : 'home'
+    const next = route[0]
+    route = next ? [next, ...path(next, target)] : path(current, target)
+    pause = 4
+    return seated
+  }
+
   function choose() {
     if (greet) {
       greet = false
       return 'gate'
     }
-    if (['rain', 'storm', 'drizzle'].includes(weather)) return 'porch'
+    if (['rain', 'storm', 'drizzle'].includes(weather)) return house?.visible === false ? 'umbrella' : 'porch'
     const choices = ['home', 'gate', 'flowers', 'towel', 'umbrella']
     if (personality === 'foodie') choices.push('watch', 'pier', 'pier')
     if (personality === 'cool') choices.push('towel', 'umbrella')
@@ -169,16 +190,27 @@ export function createCompanion(scene, cat) {
     if (hour >= 16 && hour < 20) choices.push('pier', 'pier', 'pier')
     if (dark) choices.push('porch', 'home', 'umbrella')
     if (boat && (personality === 'playful' || Math.random() < 0.48)) choices.push('boat', 'boat')
-    const onward = choices.filter((s) => s !== current)
+    const onward = choices.filter((s) => s !== current && !(s === 'porch' && house?.visible === false))
     return onward[Math.floor(Math.random() * onward.length)]
   }
 
   function sync(state, now, night, sky, own) {
     const life = state.life || {}
+    crown.visible = state.placed.includes('crown')
+    cape.visible = state.placed.includes('cape')
     const changed = initial !== own
     const hasBoat = state.placed.includes('boat')
-    if (changed || (!hasBoat && (route.includes('boat') || current === 'boat'))) {
+    available = own && state.placed.includes('throne')
+    const missing = (id, visible) => !visible && (route.includes(id) || current === id)
+    if (
+      changed ||
+      missing('boat', hasBoat) ||
+      missing('seat', available) ||
+      missing('porch', house?.visible !== false)
+    ) {
       initial = own
+      seated = false
+      greet = false
       current = 'home'
       progress = 0
       route = []
@@ -190,12 +222,13 @@ export function createCompanion(scene, cat) {
     if (own && life.greetAt && greetAt !== life.greetAt && now - life.greetAt < 60000) {
       greetAt = life.greetAt
       greet = true
-      current = 'porch'
+      current = house?.visible === false ? 'home' : 'porch'
+      seated = false
       route = []
       progress = 0
       pause = 0.75
     }
-    if (weather !== sky.weather && ['drizzle', 'rain', 'storm'].includes(sky.weather)) {
+    if (!seated && weather !== sky.weather && ['drizzle', 'rain', 'storm'].includes(sky.weather)) {
       route = route.slice(0, 1)
       pause = 0
     }
@@ -210,7 +243,12 @@ export function createCompanion(scene, cat) {
 
   function tick(time, dt, still, catTime) {
     const touched = Math.max(0, time - catTime)
-    if (!still && !route.length && (pause -= dt) <= 0) {
+    if (still && route.length) {
+      current = route.at(-1)
+      route = []
+      progress = 0
+    }
+    if (!still && !seated && !route.length && (pause -= dt) <= 0) {
       route = path(current, choose())
       pause = personality === 'playful' ? 5 : 9 + Math.random() * 13
     }
@@ -220,27 +258,54 @@ export function createCompanion(scene, cat) {
       deck.set(-0.413, 0.457, 0.164).applyQuaternion(vessel.quaternion).add(vessel.position)
       deck.toArray(stops.boat)
     }
+    // 以物件的局部坐标确定门前台阶和坐垫，布置期间跟随移动与旋转。
+    if (house && (current === 'porch' || next === 'porch')) {
+      deck.set(0, 0.12, 1.337).applyQuaternion(house.quaternion).add(house.position).toArray(stops.porch)
+    }
+    const onSeat = current === 'seat' && !next
+    const bySeat = current === 'seat' || next === 'seat'
+    if (throne && bySeat) {
+      deck.set(0, 0.512, 0.155).applyQuaternion(throne.quaternion).add(throne.position).toArray(stops.seat)
+    }
     const from = stops[current]
     const to = stops[next] || from
     const dx = to[0] - from[0],
       dz = to[2] - from[2]
     const moving = !!next && !still
-    const strideLength = Math.hypot(dx, dz)
+    const strideLength = Math.max(0.01, Math.hypot(dx, dz))
     const boarding = moving && (current === 'boat' || next === 'boat')
-    const speed = boarding ? 2.85 : personality === 'playful' || weather === 'storm' ? 1.38 : 0.83
+    const speed = bySeat
+      ? Math.max(1.9, strideLength / 1.55)
+      : boarding
+        ? 2.85
+        : personality === 'playful' || weather === 'storm'
+          ? 1.38
+          : 0.83
     if (moving) {
       progress = Math.min(1, progress + (dt * speed) / strideLength)
       stride += dt * speed * 10
       stepDistance += dt * speed
     }
-    const hop = boarding ? 3.48 * progress * (1 - progress) : 0
-    const ground = T.MathUtils.lerp(from[1], to[1], progress)
+    const leap = Math.min(1, 1.28 / strideLength)
+    const phase = current === 'seat' ? progress / leap : (1 - progress) / leap
+    const hop = boarding ? 3.48 * progress * (1 - progress) : bySeat && phase < 1 ? 1.85 * phase * (1 - phase) : 0
+    // 跑到椅边才起跳，脚底在飞跃前后始终贴住地面或坐垫。
+    const lift = current === 'seat' ? Math.min(phase, 1) : Math.max(0, 1 - phase)
+    const ground = T.MathUtils.lerp(from[1], to[1], bySeat ? lift : progress)
     const x = from[0] + dx * progress
     const z = from[2] + dz * progress
     chase = !moving && current === 'flowers' && !dark && butterflies
     const active = !moving && touched > 0.7 && !chase
     const resting = active && (['boat', 'umbrella', 'towel'].includes(current) || (dark && current === 'porch'))
-    const turn = moving ? Math.atan2(dx, dz) : chase ? Math.sin(time * 2) : current === 'pier' ? 0.42 : -0.28
+    const turn = onSeat
+      ? throne.rotation.y
+      : moving
+        ? Math.atan2(dx, dz)
+        : chase
+          ? Math.sin(time * 2)
+          : current === 'pier'
+            ? 0.42
+            : -0.28
     const ease = still ? 1 : 1 - Math.exp(-dt * 8)
     sleeping += (Number(resting) - sleeping) * ease
     cat.rotation.y += Math.atan2(Math.sin(turn - cat.rotation.y), Math.cos(turn - cat.rotation.y)) * ease
@@ -248,6 +313,11 @@ export function createCompanion(scene, cat) {
     cat.position.set(x, ground + jump, z)
     const walk = moving ? Math.sin(stride) : 0
     const stretch = active && hour >= 6 && hour < 10 && !resting ? Math.max(0, Math.cos(0.48 * time)) ** 6 : 0
+    if (cape.visible) {
+      cape.rotation.z = 0.055 * walk
+      cape.rotation.x = -0.065 + 0.042 * Math.sin(time * 3.1) - 0.23 * jump
+      cape.rotation.y = 0.083 * walk
+    }
     head.position.y = 0.48 - sleeping * 0.231 + 0.018 * Math.abs(walk) - stretch * 0.06
     head.position.z = 0.03 + sleeping * 0.15 + stretch * 0.13
     head.rotation.x = sleeping * 0.37 + 0.044 * Math.sin(time * 1.7) - jump * 0.39
@@ -270,7 +340,7 @@ export function createCompanion(scene, cat) {
       bug.children[0].rotation.z = Math.cos(time * 23)
       bug.children[1].rotation.z = -Math.cos(time * 23)
     }
-    if (moving && weather === 'snow' && ground >= 0.62 && stepDistance > 0.15) {
+    if (moving && !bySeat && weather === 'snow' && ground >= 0.62 && stepDistance > 0.15) {
       const mark = tracks[stepCount++ % tracks.length]
       mark.position.set(x + 0.056 * (stepCount % 2 ? 1 : -1), ground + 0.009, z)
       mark.rotation.y = cat.rotation.y
@@ -290,5 +360,5 @@ export function createCompanion(scene, cat) {
       if (current === 'porch' && ['drizzle', 'rain', 'storm'].includes(weather)) pause = 15
     }
   }
-  return { sync, tick }
+  return { sync, tick, summon }
 }

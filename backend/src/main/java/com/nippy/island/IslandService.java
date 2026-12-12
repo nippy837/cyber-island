@@ -100,7 +100,13 @@ public class IslandService {
             // 风车
             "windmill", 120,
             // 小船
-            "boat", 150
+            "boat", 150,
+            // 国王高背椅
+            "throne", 120,
+            // 小猫皇冠
+            "crown", 60,
+            // 小猫红斗篷
+            "cape", 40
     );
 
     private final IslandMapper islandMapper;
@@ -227,8 +233,10 @@ public class IslandService {
     public VisitVO.Destination publicScene(String username, IslandEntity target, ZonedDateTime now) {
         long day = ChronoUnit.DAYS.between(target.getCreatedOn(), now.toLocalDate()) + 1;
 
+        long timestamp = now.toInstant().toEpochMilli();
+        LifeState.Scene scene = target.getLife().scene(timestamp, target.getPlaced());
         return new VisitVO.Destination(username, target.getName(), day, target.getPlots(), target.getPlaced(),
-                target.getAppleReadyAt(), now.toInstant().toEpochMilli(), target.level(), target.getLife().scene(now.toInstant().toEpochMilli()));
+                target.getAppleReadyAt(), timestamp, target.level(), scene);
     }
 
     private IslandEntity load(String islandId, ZonedDateTime now) {
@@ -356,11 +364,18 @@ public class IslandService {
 
         island.setCoins(island.getCoins() - price);
         island.getOwned().add(item);
-        island.getPlaced().add(item);
+        LayoutService.placePurchase(island, item);
     }
 
     private void toggle(IslandEntity island, String item) {
         require(island.getOwned().contains(item), "请先购买这件装饰");
+
+        // 可移动的摆件和布置面板共用收纳、放回和撤销规则
+        if (LayoutService.isDecoration(item)) {
+            LifeDTO.Type type = island.getPlaced().contains(item) ? LifeDTO.Type.STOW : LifeDTO.Type.RESTORE;
+            LayoutService.apply(island, type, item);
+            return;
+        }
 
         if (!island.getPlaced().remove(item)) {
             island.getPlaced().add(item);

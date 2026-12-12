@@ -52,8 +52,16 @@ public record LifeDTO(
         EXPLORE,
         // 收藏航线纪念物
         SOUVENIR,
-        // 保存一件装饰的坐标和朝向
+        // 保存物品坐标和朝向，收起的物品同时放回
         LAYOUT,
+        // 收起一件物品，保留位置和成长进度
+        STOW,
+        // 放回一件物品，优先沿用原位置
+        RESTORE,
+        // 单个物品回到初始位置，地面苹果挂回原树
+        RESET_ITEM,
+        // 恢复小岛初始布局，保留购买和穿戴状态
+        RESET_LAYOUT,
         // 撤销上次布局调整
         UNDO_LAYOUT
     }

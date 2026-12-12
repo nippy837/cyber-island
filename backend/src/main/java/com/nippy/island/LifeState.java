@@ -76,11 +76,17 @@ public class LifeState {
     // 已扩建的区域
     private List<String> areas = new ArrayList<>();
 
-    // 装饰编号与坐标、朝向
+    // 自定义坐标、朝向。没有独立坐标的苹果随原树移动
     private Map<String, String> layout = new HashMap<>();
+
+    // 收起的内置房屋、树木和苹果，独立于购买物品
+    private List<String> hidden = new ArrayList<>();
 
     // 最近一次编辑前的布局
     private Map<String, String> previousLayout;
+
+    // 撤销时恢复的收纳清单，包含已购买但当时未摆放的可移动装饰
+    private List<String> previousHidden;
 
     // 海边或远航所得木材
     private int wood;
@@ -166,11 +172,11 @@ public class LifeState {
     }
 
     // 访客只获得画面需要的字段，私密记录、任务文字与背包不随场景返回
-    public Scene scene(long now) {
+    public Scene scene(long now, List<String> placed) {
         SeaWeather.Period period = SeaWeather.at(now);
         List<String> visible = IslandNature.visible(this, period, now);
         return new Scene(catName, personality, bond, house, areas, tank, visible, period.wonder(now),
-                treeDays, treeTarget, layout, trophies);
+                treeDays, treeTarget, LayoutService.visibleLayout(this, placed), hidden, trophies);
     }
 
     public record Scene(
@@ -196,6 +202,8 @@ public class LifeState {
             int treeTarget,
             // 展示的装饰坐标
             Map<String, String> layout,
+            // 收起的内置物品
+            List<String> hidden,
             // 岛上可见的纪念物
             List<String> trophies
     ) {
