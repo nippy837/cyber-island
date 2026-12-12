@@ -246,7 +246,7 @@ export function createScene(
   const lifeScene = createLifeScene(scene, kitten)
   const harbor = createHarbor(home)
   const editor = createEditor(home, [...fixtures, ...decorations], camera, canvas, onEdit, () => {
-    dirty = true
+    invalidate()
     renderer.shadowMap.needsUpdate = true
   })
   const moveFish = marker(onFishMove)
@@ -269,7 +269,8 @@ export function createScene(
     magnification = 1,
     width = 0,
     height = 0,
-    frame,
+    frame = null,
+    paused = false,
     island,
     night = 0,
     catTime = -2,
@@ -311,13 +312,26 @@ export function createScene(
     height = canvas.clientHeight
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(4200000 / (width * height))))
     renderer.setSize(width, height, false)
+    invalidate()
+    // 旋转屏幕时 canvas 缓冲区被清空，弹层背后也补画一帧。
+    if (paused) draw(performance.now())
+  }
+
+  // 同一帧内合并多个编辑、缩放或同步请求。静态模式不空转。
+  function schedule() {
+    if (!paused && frame === null) frame = requestAnimationFrame(draw)
+  }
+
+  function invalidate() {
     dirty = true
+    schedule()
   }
 
   function draw(now) {
-    frame = requestAnimationFrame(draw)
+    frame = null
     const dt = Math.min(0.05, (now - clock.last) / 1000)
     const still = reduced()
+    if (!still) schedule()
     if (clock.still !== still) {
       clock.still = still
       dirty = true
@@ -430,7 +444,10 @@ export function createScene(
       moved = true
       onDrag()
     }
-    if (moved) yaw = pointer.yaw - (dx * 4) / width
+    if (moved) {
+      yaw = pointer.yaw - (dx * 4) / width
+      schedule()
+    }
   })
   listen('pointercancel', () => {
     clearTimeout(hold)
@@ -478,10 +495,13 @@ export function createScene(
     if (e.touches.length !== 2 || !pinchDistance) return
     const current = distance(e.touches)
     changeZoom(current / pinchDistance)
+    magnification = zoom
+    invalidate()
     pinchDistance = current
   })
   function changeZoom(value) {
     zoom = T.MathUtils.clamp(zoom * value, 0.82, 1.76)
+    schedule()
   }
   listen('wheel', (e) => {
     if (e.ctrlKey || e.metaKey) return
@@ -491,9 +511,20 @@ export function createScene(
   const observer = new ResizeObserver(resize)
   observer.observe(canvas)
   resize()
-  draw(performance.now())
 
   return {
+    // 弹层打开后将渲染预算留给滚动。关闭时按最新存档重绘，离线成长仍用服务端时间。
+    pause(covered, calm) {
+      if (paused === covered && calm === clock.still) return
+      paused = covered
+      if (covered) {
+        cancelAnimationFrame(frame)
+        frame = null
+      } else {
+        clock.last = performance.now()
+        invalidate()
+      }
+    },
     sync(state, serverTime, dark, conditions, own) {
       // 减少动态效果时按需绘制。装饰、切岛等存档变化也需要重绘一帧。
       canEdit = own
@@ -510,6 +541,7 @@ export function createScene(
       }
       if (climate.sync(conditions)) dirty = true
       island = state
+      if (isDark !== dark) dirty = true
       isDark = dark
       if (delivery.sync(state, serverTime, clock.elapsed, own)) dirty = true
       if (home.visible && growth.sync(state, serverTime)) dirty = true
@@ -530,17 +562,18 @@ export function createScene(
           }
         }
       })
+      if (dirty) schedule()
     },
     occupants(people, host) {
       harbor.sync(people, host, clock.elapsed)
-      dirty = true
+      invalidate()
     },
     edit(id) {
       if (!id) editor.end(island)
       else if (canEdit) editor.begin(id, island)
     },
     summon() {
-      dirty = true
+      invalidate()
       return lifeScene.summon()
     },
     rotateItem: editor.rotate,
@@ -550,14 +583,15 @@ export function createScene(
     zoom: changeZoom,
     rotate(value) {
       yaw += value
+      schedule()
     },
     sail() {
       voyage.start()
-      dirty = true
+      invalidate()
     },
     reset() {
       voyage.reset()
-      dirty = true
+      invalidate()
       yaw = angle - Math.atan2(Math.sin(angle), Math.cos(angle))
       zoom = 1
     },

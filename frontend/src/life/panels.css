@@ -1,40 +1,231 @@
-.isle-life { overflow-wrap:anywhere; animation:life-reveal .27s var(--ease); font-variant-numeric:tabular-nums }
-@keyframes life-reveal { from{ opacity:0; transform:translateY(6px) } }
-.isle-life h3 { display:flex; align-items:center; gap:8px; margin:18px 2px 9px; font-size:1rem }
-.isle-life h3:first-of-type:not(:first-child) { margin-top:16px }
-.isle-life h3 small { margin-left:auto; font-size:.875rem }
-.isle-life strong { font-size:1.015rem; line-height:1.45; font-weight:650 }
-.isle-life progress { display:block; appearance:none; border:none; width:100%; height:8px; border-radius:12px; overflow:hidden; margin:7px 0; background:var(--fill-2); accent-color:var(--accent-fill) }
-.isle-life progress::-webkit-progress-bar { background:transparent }
-.isle-life progress::-webkit-progress-value { background:var(--accent-fill); border-radius:12px; transition:width .4s var(--ease) }
-.isle-life progress::-moz-progress-bar { background:var(--accent-fill); border-radius:12px }
-.isle-life .life-row { display:flex; align-items:center; gap:10px; justify-content:space-between; width:100%; text-align:left }
-.isle-life .life-row>span { min-width:0; flex:1 }
-.isle-life .life-row>button,.isle-life .life-row>img { flex:none }
-.isle-life .life-row input { flex:1; min-width:0; margin:0; background:var(--fill-2); padding:11px; font-size:1rem }
-.isle-life .life-cell,.isle-life .life-list,.isle-life .life-empty { border-radius:20px; background:var(--bg-cell); padding:14px }
-.isle-life :is(.fishing,.goals)>.life-cell+.life-cell { margin-top:10px }
-.isle-life .life-list { padding:0 14px }
-.isle-life .life-list>.life-row { padding:10px 0; min-height:56px }
-.isle-life .life-list>.life-row+.life-row { border-top:1px solid var(--fill-2) }
-.isle-life .life-list b,.isle-life button.life-row svg,.isle-life .life-link { color:var(--accent-text) }
-.isle-life .life-link { padding:0 8px; border-radius:16px; font-size:.9375rem }
-.isle-life .life-note { margin:10px 2px 12px; font-size:.875rem }
-.isle-life .life-empty { display:grid; justify-items:center; text-align:center; gap:5px; padding:20px 12px }
-.isle-life .life-empty img { width:66px; height:66px; margin-bottom:6px }
-.isle-life .life-tabs { display:flex; gap:2px; background:var(--fill-2); padding:3px; border-radius:17px; margin:12px 0 }
-.isle-life .life-tabs button { flex:1; border-radius:14px; font-size:.9375rem; color:var(--label-2); transition:background-color .2s,color .2s,scale .25s var(--ease) }
-.isle-life .life-tabs button[aria-pressed=true] { background:var(--bg-cell); color:var(--accent-text); box-shadow:0 1px 3px #04112010 }
-.isle-life .life-feedback { position:sticky; top:4px; z-index:2; height:0; display:flex; justify-content:center; pointer-events:none }
-.isle-life .life-feedback>span { display:flex; align-items:center; gap:7px; height:max-content; text-align:center; max-width:95%; font-size:.875rem; padding:11px 14px; border-radius:20px; color:#fff; background:var(--accent-fill); box-shadow:0 4px 20px #06201b25 }
-@media(max-width:375px) {
-  .isle-life .life-list { padding:0 10px }
-  .isle-life .life-row { gap:6px }
-  .isle-life .life-cell { padding:12px }
-  .isle-life .pill { padding:0 10px; font-size:.875rem }
-  .isle-life strong { font-size:.96rem }
+.isle-life {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 }
-@media(hover:hover) {
-  .isle-life .life-link:not(:disabled):hover,.isle-life .life-list>button:hover { background:var(--fill-2); border-radius:14px }
-  .isle-life button.life-cell:hover { box-shadow:inset 0 0 0 2px var(--accent-text) }
+@keyframes life-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.isle-life h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 2px 9px;
+  font-size: 1rem;
+}
+.isle-life h3:first-of-type:not(:first-child) {
+  margin-top: 16px;
+}
+.isle-life h3 small {
+  margin-left: auto;
+  font-size: 0.875rem;
+}
+.isle-life strong {
+  font-size: 1.015rem;
+  line-height: 1.45;
+  font-weight: 650;
+}
+.isle-life .life-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+}
+.isle-life .life-row > span {
+  min-width: 0;
+  flex: 1;
+}
+.isle-life .life-row > button,
+.isle-life .life-row > img {
+  flex: none;
+}
+.isle-life .life-row input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  background: var(--fill-2);
+  padding: 11px;
+  font-size: 1rem;
+}
+.isle-life .life-cell,
+.isle-life .life-list,
+.isle-life .life-empty {
+  border-radius: 20px;
+  background: var(--bg-cell);
+  padding: 14px;
+}
+.isle-life :is(.fish-list, .goals) > .life-cell + .life-cell {
+  margin-top: 10px;
+}
+.isle-life .life-list {
+  padding: 0 14px;
+}
+.isle-life .life-list > .life-row {
+  padding: 10px 0;
+  min-height: 56px;
+}
+.isle-life .life-list > .life-row + .life-row {
+  border-top: 1px solid var(--fill-2);
+}
+.isle-life .life-list b,
+.isle-life button.life-row svg,
+.isle-life .life-link {
+  color: var(--accent-text);
+}
+.isle-life .life-link {
+  padding: 0 8px;
+  border-radius: 16px;
+  font-size: 0.9375rem;
+}
+.isle-life .life-note {
+  margin: 10px 2px 12px;
+  font-size: 0.875rem;
+}
+.isle-life .life-empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 5px;
+  padding: 20px 12px;
+}
+.isle-life .life-empty img {
+  width: 66px;
+  height: 66px;
+  margin-bottom: 6px;
+}
+.isle-life .life-tabs {
+  display: flex;
+  gap: 2px;
+  background: var(--fill-2);
+  padding: 3px;
+  border-radius: 17px;
+  margin: 12px 0;
+}
+.isle-life .life-tabs button {
+  flex: 1;
+  border-radius: 14px;
+  font-size: 0.9375rem;
+  color: var(--label-2);
+  transition:
+    background-color var(--motion-change) var(--ease-out),
+    color var(--motion-change) var(--ease-out),
+    scale var(--motion-press) var(--ease-out);
+}
+.isle-life .life-tabs button[aria-pressed='true'] {
+  background: var(--bg-cell);
+  color: var(--accent-text);
+  box-shadow: 0 1px 3px #04112010;
+}
+.isle-life .life-feedback {
+  position: sticky;
+  top: 4px;
+  z-index: 2;
+  height: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.isle-life .life-feedback > span {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: max-content;
+  text-align: center;
+  max-width: 95%;
+  font-size: 0.875rem;
+  padding: 11px 14px;
+  border-radius: 20px;
+  color: #fff;
+  background: var(--accent-fill);
+  box-shadow: 0 4px 20px #06201b25;
+}
+@media (max-width: 375px) {
+  .isle-life .life-list {
+    padding: 0 10px;
+  }
+  .isle-life .life-row {
+    gap: 6px;
+  }
+  .isle-life .life-cell {
+    padding: 12px;
+  }
+  .isle-life .pill {
+    padding: 0 10px;
+    font-size: 0.875rem;
+  }
+  .isle-life strong {
+    font-size: 0.96rem;
+  }
+}
+@media (hover: hover) {
+  .isle-life .life-link:not(:disabled):hover,
+  .isle-life .life-list > button:hover {
+    background: var(--fill-2);
+    border-radius: 14px;
+  }
+  .isle-life button.life-cell:hover {
+    box-shadow: inset 0 0 0 2px var(--accent-text);
+  }
+}
+
+/* 让选中背景跟着分段变化。切换中再次点击会从当前位置接上。 */
+@supports selector(:has(*)) {
+  .isle-life .life-tabs {
+    position: relative;
+    isolation: isolate;
+    --count: 2;
+    --active: 0;
+    gap: 0;
+  }
+  .isle-life .life-tabs:has(button:nth-child(3)) {
+    --count: 3;
+  }
+  .isle-life .life-tabs:has(button:nth-child(4)) {
+    --count: 4;
+  }
+  .isle-life .life-tabs:has(button:nth-child(2)[aria-pressed='true']) {
+    --active: 1;
+  }
+  .isle-life .life-tabs:has(button:nth-child(3)[aria-pressed='true']) {
+    --active: 2;
+  }
+  .isle-life .life-tabs:has(button:nth-child(4)[aria-pressed='true']) {
+    --active: 3;
+  }
+  .isle-life .life-tabs::before {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    z-index: -1;
+    inset: 3px auto 3px 3px;
+    width: calc((100% - 6px) / var(--count));
+    border-radius: 14px;
+    background: var(--bg-cell);
+    box-shadow: 0 1px 3px #04112010;
+    transform: translateX(calc(var(--active) * 100%));
+    transition: transform var(--motion-change) var(--ease-out);
+  }
+  .isle-life .life-tabs button[aria-pressed='true'] {
+    background: none;
+    box-shadow: none;
+  }
+}
+.isle-life :is(.life-list, .life-row) b:has(svg),
+.isle-life form,
+.isle-life .pages,
+.isle-life .building,
+.isle-life .fish-list,
+.isle-life .dock-day > .life-row {
+  animation: life-reveal var(--motion-change) var(--ease-out);
+}
+.isle-life .life-row:has(button.error) {
+  animation: life-reveal var(--motion-press) var(--ease-out);
+}
+.isle-life .life-row button.error {
+  flex: none;
 }

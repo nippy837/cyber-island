@@ -1,0 +1,100 @@
+package com.nippy.island.home.model;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
+import lombok.Getter;
+import lombok.Setter;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+@Getter
+@Setter
+@TableName(value = "cyber_island", autoResultMap = true)
+public class IslandEntity {
+
+    // 每升一级所需经验
+    private static final int XP_PER_LEVEL = 50;
+
+    // 游客仅可在注册时转入旧存档，账号岛标识由服务端分配
+    @TableId(type = IdType.INPUT)
+    private String islandId;
+
+    // 游客转入前的单次认领凭据，转入后置空
+    private String guestKey;
+
+    // 岛名
+    private String name = "小满岛";
+
+    // 金币余额
+    @TableField(exist = false)
+    private int coins;
+
+    // 只保存累计经验，等级按照当前规则计算
+    private int xp;
+
+    // 当前海鸥物品在领走前保持不变
+    private String gullItem;
+
+    // 下次可以领取海鸥物品的毫秒时间戳
+    private long gullReadyAt;
+
+    // 各种海鸥物品的累计数量
+    @TableField(exist = false)
+    private Map<String, Integer> collection = new HashMap<>(Map.of("fries", 0, "crumbs", 0, "rod", 0, "diamond", 0));
+
+    // 生活进度与岛主其他数据共用乐观锁版本
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private LifeState life = new LifeState();
+
+    // 累计收获次数
+    private int harvests;
+
+    // 花圃顺序与页面一致，null 表示空位
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private List<Plot> plots = Arrays.asList(null, null, null);
+
+    // 已购买的装饰、帆船和小猫服饰编号
+    @TableField(exist = false)
+    private List<String> owned = new ArrayList<>();
+
+    // 当前摆放的装饰、帆船及穿戴的小猫服饰编号
+    @TableField(exist = false)
+    private List<String> placed = new ArrayList<>();
+
+    // 每棵树 6 颗苹果，0 表示初始已成熟
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private List<Long> appleReadyAt = new ArrayList<>(Collections.nCopies(12, 0L));
+
+    // 最近一次完成待办的日期，首页只需连续打卡摘要
+    private LocalDate lastTaskOn;
+
+    // 截至上次完成时的连续天数
+    private int streak;
+
+    // 当前操作的直接反馈，仅在本次响应中显示
+    @TableField(exist = false)
+    private String feedback;
+
+    // 首次操作日期
+    private LocalDate createdOn;
+
+    // 上次领取签到奖励的日期
+    private LocalDate claimedOn;
+
+    // 未保存时为 0，每次保存递增
+    private long revision;
+
+    // 每 50 经验升一级，好友列表与小岛场景共用
+    public int level() {
+        return xp / XP_PER_LEVEL + 1;
+    }
+}

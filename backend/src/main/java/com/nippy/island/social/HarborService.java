@@ -1,0 +1,308 @@
+package com.nippy.island.social;
+
+import com.nippy.island.account.AccountService;
+import com.nippy.island.account.IslandOwner;
+import com.nippy.island.diary.DiaryEntry;
+import com.nippy.island.diary.DiaryService;
+import com.nippy.island.fishing.FishingService;
+import com.nippy.island.home.IslandMapper;
+import com.nippy.island.home.IslandService;
+import com.nippy.island.home.IslandStore;
+import com.nippy.island.home.IslandVO;
+import com.nippy.island.home.model.IslandEntity;
+import com.nippy.island.home.model.LifeState;
+import com.nippy.island.home.model.Plot;
+import com.nippy.island.inventory.InventoryEntity;
+import com.nippy.island.inventory.InventoryService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.IntStream;
+
+import static com.nippy.island.common.Rules.require;
+
+@Service
+@RequiredArgsConstructor
+public class HarborService {
+
+    // 只有短时在线状态保存在单实例内存，访问记录、留言和物品保存在 MySQL
+    private static final int SAILING_LEVEL = 3;
+    private static final long ONLINE_MILLIS = 16_000L;
+    private static final long WAVE_MILLIS = 6_000L;
+    private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
+    private final Map<String, Berth> berths = new ConcurrentHashMap<>();
+
+    private final IslandMapper islandMapper;
+    private final InventoryService inventoryService;
+    private final DiaryService diaryService;
+    private final VisitMapper visitMapper;
+    private final IslandStore store;
+    private final IslandService islandService;
+    private final FriendService friendService;
+
+    public record Interaction(
+            // 拜访中的岛主昵称
+            String username,
+            // 互动方式
+            Activity type,
+            // 信件内容或鱼种
+            String value,
+            // 赠送前本人的存档版本
+            Long revision
+    ) {
+    }
+
+    public enum Activity {
+        // 给花圃浇水
+        WATER,
+        // 用面包屑喂猫
+        FEED,
+        // 留下一封信
+        LETTER,
+        // 赠送一条鱼
+        FISH,
+        // 赠送一朵鲜花
+        FLOWER,
+        // 赠送一枚贝壳
+        SHELL
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public VisitVO arrive(IslandOwner owner, VisitDTO input) {
+        //1、同时验证岛主版本、船只、等级与好友关系
+        ZonedDateTime now = ZonedDateTime.now(ZONE);
+        IslandEntity home = store.load(owner.islandId(), input.revision());
+        IslandVO view = islandService.full(home, now);
+        checkSailing(home);
+        String host = AccountService.normalizeUsername(input.username());
+        require(!owner.username().equals(host), "你已经在自己的小岛上了");
+        IslandEntity target = friendService.destination(owner.username(), host);
+
+        //2、当日首次到访只写独立记录，不改变被访岛的游戏版本
+        if (mark(target, owner.username(), "VISIT", now)) {
+            write(target, now, owner.username() + " 乘船来过你的岛。");
+        }
+
+        return new VisitVO(view, SceneView.of(host, target, now));
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public VisitVO interact(IslandOwner owner, Interaction input) {
+        //1、会话决定发起方，已返航、移除好友或收船后不能互动
+        require(input.type() != null, "请选择要做的事");
+        ZonedDateTime now = ZonedDateTime.now(ZONE);
+        String host = AccountService.normalizeUsername(input.username());
+        checkDocked(owner, host, berths.get(owner.username()), now.toInstant().toEpochMilli());
+        IslandEntity home = store.load(owner.islandId(), input.revision());
+        Map<String, InventoryEntity> items = inventoryService.load(home);
+        checkSailing(home);
+        IslandEntity scene = friendService.destination(owner.username(), host);
+        IslandEntity target = store.load(scene.getIslandId());
+        require(mark(target, owner.username(), input.type().name(), now), "今天已经做过这件事了，明天再来吧");
+
+        //2、信件无须修改任一游戏版本，赠送物品时按固定顺序保存双方变更
+        String text = transfer(home, target, input, now.toInstant().toEpochMilli());
+        if (input.type() != Activity.LETTER) {
+            if (input.type() == Activity.WATER) {
+                store.save(target);
+            } else {
+                List.of(home, target).stream().sorted(Comparator.comparing(IslandEntity::getIslandId))
+                        .forEach(store::save);
+                inventoryService.save(home, items);
+            }
+        }
+
+        //3、双方各自收到一条私密记录。失败时去重、扣除和到账一并回滚
+        write(target, now, owner.username() + " " + text);
+        write(home, now, "在 " + host + " 的小岛上，" + text);
+        target.setPlaced(scene.getPlaced());
+        target.getLife().setHidden(scene.getLife().getHidden());
+        target.getLife().setLayout(scene.getLife().getLayout());
+
+        return new VisitVO(islandService.full(store.load(owner.islandId()), now), SceneView.of(host, target, now));
+    }
+
+    private void checkSailing(IslandEntity home) {
+        require(home != null, "请重新登录后再出航");
+        require(home.level() >= SAILING_LEVEL, "达到 3 级后才能出航");
+        require(home.getOwned().contains("boat"), "请先在商店买下帆船");
+        require(home.getPlaced().contains("boat"), "请先在背包里摆放帆船");
+    }
+
+    private void write(IslandEntity island, ZonedDateTime now, String text) {
+        DiaryEntry entry = new DiaryEntry(now.toInstant().toEpochMilli(), text, DiaryEntry.Kind.SOCIAL);
+        diaryService.append(island.getIslandId(), entry);
+    }
+
+    private String transfer(IslandEntity home, IslandEntity target, Interaction input, long now) {
+        LifeState from = home.getLife();
+        LifeState to = target.getLife();
+        String value = input.value() == null ? "" : input.value().strip();
+
+        return switch (input.type()) {
+            case LETTER -> {
+                require(!value.isBlank() && value.codePointCount(0, value.length()) <= 100
+                        && value.codePoints().noneMatch(Character::isISOControl), "请写一封 1 到 100 字的短信");
+                yield "留了一封信「" + value + "」";
+            }
+            case WATER -> {
+                List<Plot> plots = target.getPlots();
+                List<Integer> growing = IntStream.range(0, plots.size()).boxed()
+                        .filter(i -> plots.get(i) != null && plots.get(i).readyAt() > now).toList();
+                require(!growing.isEmpty(), "花圃里暂时没有需要浇水的花");
+                growing.forEach(i -> {
+                    Plot plot = plots.get(i);
+                    plots.set(i, new Plot(plot.kind(), now + (plot.readyAt() - now) * 3 / 4));
+                });
+                yield "给花圃浇了水，开花所需的剩余时间缩短了四分之一。";
+            }
+            case FEED -> {
+                int count = home.getCollection().getOrDefault("crumbs", 0);
+                require(count > 0, "还没有面包屑，留意海鸥送的礼物");
+                home.getCollection().put("crumbs", count - 1);
+                to.setBond(to.getBond() + 1);
+                yield "喂了 " + to.getCatName() + " 一点面包屑，亲密度 +1。";
+            }
+            case FLOWER -> {
+                require(from.getFlowers() > 0, "先在自己的岛上收获一朵花");
+                from.setFlowers(from.getFlowers() - 1);
+                to.setFlowers(to.getFlowers() + 1);
+                yield "留下一朵鲜花。";
+            }
+            case SHELL -> {
+                require(from.getShells() > 0, "先去沙滩找一枚贝壳");
+                from.setShells(from.getShells() - 1);
+                to.setShells(to.getShells() + 1);
+                yield "送来一枚贝壳。";
+            }
+            case FISH -> {
+                String fish = FishingService.fishName(value);
+                int count = from.getFish().getOrDefault(value, 0);
+                require(count > 0, "鱼篓里没有这条鱼");
+                from.getFish().put(value, count - 1);
+                to.getFish().merge(value, 1, Integer::sum);
+                to.discover(value);
+                yield "送来一条" + fish + "，已放入鱼篓。";
+            }
+        };
+    }
+
+    private boolean mark(IslandEntity island, String guest, String action, ZonedDateTime now) {
+        VisitEntity visit = new VisitEntity();
+        visit.setIslandId(island.getIslandId());
+        visit.setVisitor(guest);
+        visit.setActivity(action);
+        visit.setVisitedOn(now.toLocalDate());
+
+        try {
+            return visitMapper.insert(visit) == 1;
+        } catch (DuplicateKeyException ignored) {
+            // 当日同一位好友重复登岛，仅刷新场景
+            return false;
+        }
+    }
+
+    public record Pulse(
+            // 为空表示在自己家
+            String host,
+            // 向同岛的人挥手
+            boolean wave,
+            // 离开小岛后立即移除临时角色
+            boolean leave
+    ) {
+    }
+
+    private record Berth(
+            // 当前停靠的小岛
+            String host,
+            // 绑定的登录会话
+            String context,
+            // 最近一次在线时间
+            long seen,
+            // 挥手动作的结束时间
+            long waveUntil
+    ) {
+    }
+
+    public record Person(
+            // 同岛角色的昵称
+            String username,
+            // 是否正在挥手
+            boolean waving
+    ) {
+    }
+
+    public record Harbor(
+            // 同岛角色，按昵称排好顺序
+            List<Person> people,
+            // 本人小岛版本，收到礼物后提醒前端刷新
+            long revision,
+            // 拜访时返回好友的最新公开画面
+            VisitVO.Destination destination
+    ) {
+    }
+
+    public void depart(IslandOwner owner) {
+        berths.computeIfPresent(owner.username(), (name, current) ->
+                current.context().equals(owner.context()) ? null : current);
+    }
+
+    // 一次成功登岛才签发临时停靠资格，单纯上报好友昵称不能进入房间
+    public void dock(IslandOwner owner, String host) {
+        berths.put(owner.username(), new Berth(host, owner.context(), System.currentTimeMillis(), 0L));
+    }
+
+    // 在同一登录会话内完成靠岸，过期后重新登岛
+    private void checkDocked(IslandOwner owner, String host, Berth berth, long now) {
+        require(berth != null && berth.host().equals(host) && berth.context().equals(owner.context())
+                && now - berth.seen() <= ONLINE_MILLIS, "船已返航，请重新登岛");
+    }
+
+    public Harbor sync(IslandOwner owner, Pulse pulse) {
+        long now = System.currentTimeMillis();
+        String name = owner.username();
+        if (pulse.leave()) {
+            depart(owner);
+            return new Harbor(List.of(), 0, null);
+        }
+
+        String host = pulse.host() == null || pulse.host().isBlank() ? name : pulse.host();
+        Berth previous = berths.get(name);
+        berths.values().removeIf(entry -> now - entry.seen() > ONLINE_MILLIS);
+        VisitVO.Destination destination = null;
+        long revision;
+
+        //1、离开、授权过期或解除好友时停止下发场景
+        if (!name.equals(host)) {
+            checkDocked(owner, host, previous, now);
+            IslandEntity home = islandMapper.findSailingStatus(owner.islandId());
+            require(home != null, "请重新登录后再出航");
+            inventoryService.load(home);
+            checkSailing(home);
+            revision = home.getRevision();
+
+            IslandEntity target = friendService.destination(name, host);
+            destination = SceneView.of(host, target, ZonedDateTime.now(ZONE));
+        } else {
+            revision = islandMapper.findRevision(owner.islandId());
+        }
+
+        //2、仅返回同一座岛的角色，不暴露会话标识和其他岛的动向
+        long waveUntil = previous != null && previous.host().equals(host) ? previous.waveUntil() : 0L;
+        berths.put(name, new Berth(host, owner.context(), now, pulse.wave() ? now + WAVE_MILLIS : waveUntil));
+        List<Person> people = berths.entrySet().stream()
+                .filter(entry -> entry.getValue().host().equals(host))
+                .map(entry -> new Person(entry.getKey(), entry.getValue().waveUntil() > now))
+                .sorted(Comparator.comparing(Person::username))
+                .toList();
+        return new Harbor(people, revision, destination);
+    }
+}

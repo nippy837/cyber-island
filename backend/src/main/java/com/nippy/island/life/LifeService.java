@@ -1,0 +1,67 @@
+package com.nippy.island.life;
+
+import com.nippy.island.construction.ConstructionService;
+import com.nippy.island.decoration.LayoutService;
+import com.nippy.island.exploration.ExplorationService;
+import com.nippy.island.fishing.FishingService;
+import com.nippy.island.goal.GoalService;
+import com.nippy.island.home.model.IslandEntity;
+import com.nippy.island.home.model.LifeState;
+import com.nippy.island.nature.IslandNature;
+import com.nippy.island.pet.PetService;
+
+import java.time.ZonedDateTime;
+
+import static com.nippy.island.common.Rules.invalid;
+
+// 将生活操作分派到对应领域。领域规则只修改本次存档，事务和版本由应用层统一管理。
+public final class LifeService {
+
+    private LifeService() {
+    }
+
+    public static void apply(IslandEntity island, LifeDTO input, ZonedDateTime time) {
+        //1、所有规则使用同一服务端时间，避免跨日分歧
+        long now = time.toInstant().toEpochMilli();
+        String today = time.toLocalDate().toString();
+        String value = input.value() == null ? "" : input.value().strip();
+        LifeState life = island.getLife();
+
+        //2、指令只在这里解析，领域服务无需依赖外部请求 DTO
+        switch (input.type()) {
+            case NAME_CAT -> PetService.rename(life, value, now);
+            case PET -> PetService.pet(life, today, now);
+            case FEED -> PetService.feed(island, now);
+
+            case COLLECT -> IslandNature.collect(island, value, now);
+            case SNOWMAN -> IslandNature.snowman(island, now);
+            case WISH -> IslandNature.wish(island, now, today);
+
+            case CAST -> FishingService.cast(island, now);
+            case REEL -> FishingService.reel(island, now);
+            case SELL -> FishingService.sell(island, value);
+            case RELEASE -> FishingService.release(life, value, now);
+            case TANK -> FishingService.display(life, value);
+            case UNTANK -> FishingService.withdraw(life, value);
+
+            case ADD_GOAL -> GoalService.addGoal(life, value, input.extra(), now);
+            case CHECK_GOAL -> GoalService.checkGoal(island, value, today, now);
+            case REMOVE_GOAL -> GoalService.removeGoal(life, value);
+
+            case UPGRADE -> ConstructionService.upgrade(island, now);
+            case HOUSE -> ConstructionService.chooseHouse(life, value);
+            case BUILD -> ConstructionService.build(island, value, now);
+
+            case EXPLORE -> ExplorationService.explore(island, value, today, now);
+            case SOUVENIR -> ExplorationService.souvenir(island, value, today, now);
+
+            case LAYOUT -> LayoutService.move(island, value);
+            case STOW -> LayoutService.stow(island, value);
+            case RESTORE -> LayoutService.restore(island, value);
+            case RESET_ITEM -> LayoutService.resetItem(island, value);
+            case RESET_LAYOUT -> LayoutService.resetAll(island);
+            case UNDO_LAYOUT -> LayoutService.undo(island);
+            default -> throw invalid("小岛还没有这种玩法");
+        }
+    }
+}

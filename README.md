@@ -37,7 +37,7 @@
 
 | 从哪里开始 | 可以做什么 |
 | --- | --- |
-| 生活 → 小岛日记 | 查看最近 120 条私密记录，包括天气、动物、收获、访客和来信。重新登岛时会根据上次存档计算变化，最近一天的天气会影响岛上留下的痕迹。离开半小时可能留下贝壳，数小时后有野花或漂流木，一天和七天后分别有兔子和狐狸来住。 |
+| 生活 → 小岛日记 | 按日期回看私密记录，可以筛选「回忆」「好友」和「日常」，每次加载 20 条。重新登岛时会根据上次存档计算变化，最近一天的天气会影响岛上留下的痕迹。离开半小时可能留下贝壳，数小时后有野花或漂流木，一天和七天后分别有兔子和狐狸来住。 |
 | 点小猫 | 给小猫取名、摸摸头或用面包屑喂它。小猫有五种性格，会追蝴蝶、躲雨、在雪地留下脚印。每天前三次抚摸各加 1 亲密，喂食加 3。离开不会扣亲密度。 |
 | 生活 → 目标树 | 最多同时养 10 棵，目标为 7 至 365 天，中断不会清零。每满 7 天或完成目标时得 1 钻石，同一天达到两个条件只发一次。场景展示完成比例最高的一棵。 |
 | 待办 → 分类 | 阅读、运动、工作、早睡、喝水和编程分别解锁书架、哑铃、工具箱、月亮挂饰、泉水和机器人。工作类完成一次还可获得 1 份木材。 |
@@ -81,6 +81,12 @@
 4. **一起玩**　同岛时能看到对方乘船靠岸。点手掌打招呼，点相机合影并保存到本机。点「互动」给生长中的花浇水、喂猫、写信或送花、送鱼、送贝壳。每位好友每天每类限一次，浇水会让花朵剩余时间缩短四分之一。离线岛主回来后也能读到日记和来信。
 5. **返航**　点「返航回家」。访客无法采摘、装修或读取对方的待办、目标标题、日记、余额与背包。收起帆船或解除好友后，拜访会在下次同步时结束。
 
+### 找回一件小事
+
+- 在「生活 → 小岛日记」切换全部、回忆、好友和日常。重要时刻与朋友来信不会再被新的天气记录挤掉。日记保留迁移时仍在存档里的原文，旧版已淘汰的内容无法找回。
+- 在「待办 → 完成记录」按日查看最近 90 天的打卡。删除待办仍保留已完成记录。连续打卡按北京时间计算。
+- 点顶部金币，再点「金币与钻石明细」查看时间、原因、变化和结算余额。原有余额作为期初余额，从升级后第一笔变动开始记账。
+
 ## 本地启动
 
 需要 JDK 21、Maven 3.9、Node.js 22.12+ 和 MySQL 8。构建脚本在 macOS 上只对当前进程选择 JDK 21。
@@ -106,39 +112,52 @@ java -jar backend/target/cyber-island.jar
 
 | 位置 | 用途 |
 | --- | --- |
-| [AccountForm.vue](frontend/src/AccountForm.vue) | 注册、登录和游客岛转入选项 |
-| [AccountService.java](backend/src/main/java/com/nippy/island/AccountService.java) | 账号校验、密码摘要和游客岛迁移事务 |
+| [AccountForm.vue](frontend/src/account/AccountForm.vue) | 注册、登录和游客岛转入选项 |
+| [AccountService.java](backend/src/main/java/com/nippy/island/account/AccountService.java) | 账号校验、密码摘要和游客岛迁移事务 |
 | [App.vue](frontend/src/App.vue) | 操作栏、对话框、键盘与触摸事件 |
-| [TodoPanel.vue](frontend/src/TodoPanel.vue) | 待办清单、打卡日历与完成记录 |
-| [LifePanel.vue](frontend/src/LifePanel.vue) 和 [生活面板](frontend/src/life) | 日记、猫咪、目标、钓鱼、图鉴、建造、探索和等级 |
-| [LifeService.java](backend/src/main/java/com/nippy/island/LifeService.java) | 生活操作、奖励及解锁条件 |
-| [IslandNature.java](backend/src/main/java/com/nippy/island/IslandNature.java) | 岛上天气、离线重返和岛上生态 |
-| [HarborService.java](backend/src/main/java/com/nippy/island/HarborService.java) | 好友登岛、同屏、互动和双边存档事务 |
-| [SailingPanel.vue](frontend/src/SailingPanel.vue) | 昵称申请、好友列表、出航与移除 |
-| [FriendService.java](backend/src/main/java/com/nippy/island/FriendService.java) | 双向好友关系、待处理申请和拜访校验 |
-| [island.js](frontend/src/island.js) | 会话同步、服务端时钟校准和冲突后重新读取 |
+| [TodoPanel.vue](frontend/src/todo/TodoPanel.vue) | 待办清单、打卡日历与完成记录 |
+| [LifePanel.vue](frontend/src/life/LifePanel.vue) 和 [生活面板](frontend/src/life) | 日记、猫咪、目标、钓鱼、图鉴、建造、探索和等级 |
+| [LifeService.java](backend/src/main/java/com/nippy/island/life/LifeService.java) | 生活操作、奖励及解锁条件 |
+| [IslandNature.java](backend/src/main/java/com/nippy/island/nature/IslandNature.java) | 岛上天气、离线重返和岛上生态 |
+| [HarborService.java](backend/src/main/java/com/nippy/island/social/HarborService.java) | 好友登岛、同屏、互动和双边存档事务 |
+| [SailingPanel.vue](frontend/src/social/SailingPanel.vue) | 昵称申请、好友列表、出航与移除 |
+| [FriendService.java](backend/src/main/java/com/nippy/island/social/FriendService.java) | 双向好友关系、待处理申请和拜访校验 |
+| [useIsland.js](frontend/src/island/useIsland.js) | 会话同步、服务端时钟校准和冲突后重新读取 |
 | [world](frontend/src/world) | Three.js 程序化建模、岸线着色器、相机、灯光与动效 |
-| [IslandService.java](backend/src/main/java/com/nippy/island/IslandService.java) | 成长、奖励、收藏和出航规则 |
-| [IslandMapper.java](backend/src/main/java/com/nippy/island/IslandMapper.java) | MyBatis-Plus Lambda 查询和带版本条件的更新 |
+| [IslandService.java](backend/src/main/java/com/nippy/island/home/IslandService.java) | 成长、奖励、收藏和出航规则 |
+| [IslandMapper.java](backend/src/main/java/com/nippy/island/home/IslandMapper.java) | MyBatis-Plus Lambda 查询和带版本条件的更新 |
 | [部署说明](deploy/README.md) | 发布、检查与回滚 |
+
+### 领域边界
+
+- 后端保留单个 Spring Boot 应用。`web` 负责会话、入参和统一错误，`home` 负责编排事务和主岛快照，`diary`、`todo`、`wallet`、`inventory`、`social` 分别管理各自的数据。种植、天气、目标、宠物、建设、装扮、钓鱼和远航由独立规则包处理。
+- [日记](frontend/src/diary)、[待办](frontend/src/todo)、[钱包](frontend/src/wallet) 复用 [分页读取](frontend/src/shared/useRecords.js)。离开页面、切换筛选项时取消旧请求。切换账号不会把上一账号的迟到响应展示给新账号。
+- [面板导航](frontend/src/shell/useSheet.js) 保留返回路径和滚动位置。按下、内容变化、弹层分别采用 100、180、260 毫秒的统一节奏。手势跟手，结束时回弹或关闭。弹层覆盖小岛时暂停连续渲染，窗口大小变化时补画一帧。系统或应用开启减少动态效果后直接切到目标状态。
 
 ## 接口与数据
 
-先读 `GET /api/island`。所有 POST 和读取好友列表的 GET 都要把最近成功响应的 `X-Island-Context` 原样放入请求头。服务端通过 HttpOnly 会话识别账号，登录后响应头带 `X-Island-Account`。转入旧游客岛时，预览和注册请求都要带 `X-Island-Id`（UUID v4），预览时只查原存档版本。请勿在 URL 或日志中写入密码、会话、游客标识或账号。
+先读 `GET /api/island`。所有 POST 和好友、日记、打卡历史、收支明细的 GET 都要把最近成功响应的 `X-Island-Context` 原样放入请求头。服务端通过 HttpOnly 会话识别账号，登录后响应头带 `X-Island-Account`。转入旧游客岛时，预览和注册请求都要带 `X-Island-Id`（UUID v4），预览时只查原存档版本。请勿在 URL 或日志中写入密码、会话、游客标识或账号。
 
 | 接口 | 行为 |
 | --- | --- |
-| `GET /api/island` | 游客返回只读预览，登录后返回本人完整存档 |
+| `GET /api/island` | 游客返回只读预览，登录后返回当前岛状态、待办和打卡摘要，不附带历史记录 |
+| `GET /api/island/diary` | 可选 kind 为 MEMORY、SOCIAL 或 DAILY。后续页传 beforeAt 和 beforeId |
+| `GET /api/island/history` | 必传 date（北京时间 yyyy-MM-dd），后续页传 beforeId，另返回日历已打卡的 dates |
+| `GET /api/island/wallet` | 金币和钻石收支明细，后续页传 beforeAt 和 beforeId |
 | `POST /api/island/register` | username、password，成功后直接登录。转入时另传 importGuest=true 和预览返回的 revision |
 | `POST /api/island/login` | username、password，返回该账号当前小岛 |
 | `POST /api/island/logout` | 注销本浏览器会话，返回只读预览 |
-| `POST /api/island/action` | 需登录。传 type、revision 和操作参数，返回更新后的本人存档 |
+| `POST /api/island/action` | 需登录。传 type、revision 和操作参数，只返回本次变化的顶层字段 |
 | `GET /api/island/friends` | 需登录。返回 friends 列表，含本人收到和发出的申请 |
 | `POST /api/island/friends` | 需登录。传对方昵称 username 和 type，返回最新列表 |
 | `POST /api/island/visit` | 需登录。传好友昵称 username 和本人 revision，返回本人存档 home 和好友岛公开场景 destination |
-| `POST /api/island/life` | 需登录。传 type、value、extra 和本人 revision，返回更新的本人存档 |
+| `POST /api/island/life` | 需登录。传 type、value、extra 和本人 revision，只返回本次变化的顶层字段 |
 | `POST /api/island/harbor` | 前台每 4 秒同步同岛角色，传 host、wave、leave。host 留空表示自己家。访客需在同一会话中已登岛 |
 | `POST /api/island/interact` | 访客传 username、revision、type 和可选 value。支持 WATER、FEED、LETTER、FLOWER、FISH、SHELL，信件和鱼种用 value |
+
+记录接口只读当前账号，按每页 20 条返回 entries 和 hasMore。下一页取最后一行的 at、id 作为游标，同毫秒按主键倒序。id 为十进制字符串。日记不再限制最近 120 条。到访和留言按岛、访客、日期和类型去重，不会更新对方的布置版本。
+
+`action` 和 `life` 总会返回 revision 和 serverTime，其他字段按需返回。前端合并顶层字段，空数组表示清空，life 出现时整体替换。feedback 仅用于当次交互。遇到版本冲突重新读取主岛，禁止把旧版本的变化覆盖到另一账号。打卡、消费、赠礼与对应记录在同一事务内提交。
 
 好友操作支持 `ADD`（申请）、`ACCEPT`（同意）、`DECLINE`（忽略）、`CANCEL`（撤回）和 `REMOVE`（解除）。列表中的 `status` 为 `INCOMING`、`OUTGOING` 或 `FRIEND`。仅已确认的好友能看到彼此的岛名和等级。双方共用一条记录，用户名按小写字典序组成唯一键。首次登岛会在对方日记里留下记录，每人每天一次。赠礼事务同时保存双方存档。
 
@@ -161,9 +180,9 @@ java -jar backend/target/cyber-island.jar
 
 `xp` 为累计经验，`level` 从 1 开始。`gullItem` 为本轮礼物，`gullReadyAt` 为可领取的毫秒时间戳，`collection` 按 fries、crumbs、rod、diamond 计数。每次出航都重新验证等级、帆船和好友关系，`destination` 只含 username、name、day、level、plots、placed、appleReadyAt、serverTime 和公开的 life 场景字段。
 
-生活操作使用 [LifeDTO](backend/src/main/java/com/nippy/island/LifeDTO.java)。`ADD_GOAL` 的 value 是目标名，extra 为分类和天数，如 `study,30`。钓鱼用 `CAST`、`REEL`，探索用 `EXPLORE` 和 `SOUVENIR`。完整列表见 [LifeService](backend/src/main/java/com/nippy/island/LifeService.java)。
+生活操作使用 [LifeDTO](backend/src/main/java/com/nippy/island/life/LifeDTO.java)。`ADD_GOAL` 的 value 是目标名，extra 为分类和天数，如 `study,30`。钓鱼用 `CAST`、`REEL`，探索用 `EXPLORE` 和 `SOUVENIR`。完整列表见 [LifeService](backend/src/main/java/com/nippy/island/life/LifeService.java)。
 
-布置由 [LayoutService](backend/src/main/java/com/nippy/island/LayoutService.java) 校验归属、边界和碰撞，沿用小岛的 life 存档，无需新增表。`LAYOUT` 的 value 包含物品、平面坐标和朝向，如 `throne:-1.78,2.2,45`。`STOW`、`RESTORE`、`RESET_ITEM` 传单个物品 ID，分别收起、放回和恢复原位。`UNDO_LAYOUT` 和 `RESET_LAYOUT` 分别撤销上次调整和重置全岛布局。公开场景不返回已收起物品的位置及撤销记录。
+布置由 [LayoutService](backend/src/main/java/com/nippy/island/decoration/LayoutService.java) 校验归属、边界和碰撞，单独保存当前布局和一步撤销快照。`LAYOUT` 的 value 包含物品、平面坐标和朝向，如 `throne:-1.78,2.2,45`。`STOW`、`RESTORE`、`RESET_ITEM` 传单个物品 ID，分别收起、放回和恢复原位。`UNDO_LAYOUT` 和 `RESET_LAYOUT` 分别撤销上次调整和重置全岛布局。公开场景不返回已收起物品的位置及撤销记录。
 
 在线状态保存在单实例内存，同一账号只显示最近同步的位置。场景最多画出六人，前台每 4 秒同步，超过 16 秒没有心跳即视为离开。存档的离线检查点最多约 5 分钟更新一次，离开时长为估算值。重返时只重算最近 24 小时天气和离开时长对应的事件，未拾取物品保留。
 

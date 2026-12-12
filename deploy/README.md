@@ -3,18 +3,27 @@
 ## 已部署实例
 
 - 应用目录为 `/opt/cyber-island`。Docker Compose 使用 Java 21，内存上限 320 MiB，仅发布到 `127.0.0.1:18083`。
-- 数据库在已有 Docker 网络 `lincong-mysql` 上，MySQL 容器名为 `mysql8`。应用账号可读取、新增和更新 `springcloud.cyber_island`，可读取和新增 `springcloud.cyber_island_account`。仅在 `springcloud.cyber_island_friend` 上需要 SELECT、INSERT、UPDATE、DELETE，用于申请、同意和解除好友。
+- 数据库在已有 Docker 网络 `lincong-mysql` 上，MySQL 容器名为 `mysql8`。只授权下表列出的业务权限。
 - `cyber-island-web.service` 独立运行 Caddy，使用 `/etc/cyber-island/host` 的 `ISLAND_HOST` 和同目录下的 Caddyfile。公网 80 用于证书验证和 HTTPS 跳转，443 提供网页与 API。证书状态留在 `/var/lib/cyber-island-web`，由 Caddy 自动续期。
 - 原有 `caddy.service` 在首次部署前已失败。独立实例与它使用相同的 80、443 端口。后续如要启用原服务，先统一反代配置，不能让两套服务同时绑定这些端口。
 - 不要提交 `.env`、私钥、存档标识和数据库密码。应用容器不使用 MySQL 管理员账号。
 
 ## 升级已有数据库
 
-**在发布新版 Jar 之前**，先核对应用当前表结构。
+| 应用表 | 所需权限 |
+| --- | --- |
+| cyber_island、cyber_island_inventory、cyber_island_layout、cyber_island_wallet | SELECT、INSERT、UPDATE |
+| cyber_island_account、cyber_island_diary、cyber_island_todo_record、cyber_island_wallet_log | SELECT、INSERT |
+| cyber_island_friend、cyber_island_todo | SELECT、INSERT、UPDATE、DELETE |
+| cyber_island_visit | INSERT |
 
-- 已经支持昵称好友的实例，检查 `cyber_island` 是否有 `life` 字段。没有该字段时运行一次 [life.sql](../backend/life.sql)，为已有存档新增默认空对象的 JSON 列。首次读取后才初始化日记和自然环境。无需新表或额外表权限。
-- 已有账号、海鸥和出航功能但缺少好友表的实例，还需运行 [friends.sql](../backend/friends.sql)，给应用账号授予上文的好友表权限。好友表的外键引用账号表的小写昵称。原存档中的 `invite_code` 和 `friends` 列无需删除，新版不再读写。旧的访问记录不代表对方同意成为好友。
-- 更早的版本若缺少账号表，先运行 [account.sql](../backend/account.sql)。若缺少 `apple_ready_at`、`todos`、`history`，执行 [growth.sql](../backend/growth.sql)。若缺少 `xp`、`gull_item`、`gull_ready_at` 和 `collection`，执行 [sailing.sql](../backend/sailing.sql)。这两个 ALTER 脚本无法重复执行，已有部分字段时只补缺失的列。
+从原有单表 JSON 存档版本升级需要迁移数据。新建库直接走「首次安装」。迁移前先在独立空库演练，正式切换前暂停旧应用的写入。
+
+1. 备份旧 Jar 和数据库。保持原账号表与好友表不变。预先建立独立空候选库，迁移进程需对原存档有读取权限，对候选库有建表和读写权限。应用本身无需管理权限。
+2. 从仓库根目录加载 [migrate_storage.py](migrate_storage.py)，传入已经选中候选库的 PyMySQL 连接和源库名，调用 `migrate(connection, source)`。源库必须已包含旧版 life、todos、history、collection 等字段。此脚本面向个人小岛小规模迁移，执行中对每条记录回读核验。连接由运行环境在进程内建立，不要保存明文口令。
+3. 检查返回的九张表行数，包括可能为零的流水和互动表。旧日记按原有文本模板推断分类，正文和发生时间不变。旧余额作为期初余额。迁移只创建候选表，不会切换应用。
+4. 在写入暂停期间用一条 MySQL `RENAME TABLE` 把旧 cyber_island 改为备份表，同时将候选库全部九张业务表移入正式库。核对表权限，启动新包，验证余额、日记、任务、布局及 HTTPS。确认后再清理本次演练用的临时库和授权。
+5. 若开放流量前验证失败，停应用，反向移动九张表并恢复旧表名，再切回同版备份 Jar。已产生新写入时需先保留并核对增量，避免直接覆盖进度。
 
 ## 更新现有实例
 
@@ -27,7 +36,7 @@
 ./deploy/publish.sh ubuntu@your-server
 ```
 
-脚本不会修改数据库结构、Caddy 或 Compose 配置。需要回滚时，从上一版提交重新构建并运行同一个发布脚本，保留原有表、新列及索引。回滚到允许游客写入的版本会重新开放游客操作。
+脚本不会修改数据库结构、Caddy 或 Compose 配置。仅在表结构一致时可直接回滚 Jar。跨本次数据迁移的回滚按上方步骤处理。
 
 ## 首次安装到同类主机
 

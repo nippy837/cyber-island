@@ -1,4 +1,5 @@
 <script setup>
+import MovingNumber from '../shared/MovingNumber.vue'
 import { computed, ref } from 'vue'
 import {
   Bird,
@@ -23,8 +24,8 @@ import {
   Star,
   Waves,
 } from '@lucide/vue'
-import { climateAt } from '../weather.js'
-import { fishTypes, wildlife, wonders } from '../lifeCatalog.js'
+import { climateAt } from '../weather/weather.js'
+import { fishTypes, wildlife, wonders } from './catalog.js'
 import FishArt from './FishArt.vue'
 
 const props = defineProps({ island: Object, life: Object, busy: Boolean, now: Number, act: Function })
@@ -123,9 +124,9 @@ const wish = computed(
     </template>
     <h3>
       {{ sections[page] }}图鉴
-      <small>已发现 {{ total }} / {{ Object.keys(albums[page]).length }}</small>
+      <small>已发现 <MovingNumber :value="total" /> / {{ Object.keys(albums[page]).length }}</small>
     </h3>
-    <div class="pages">
+    <div class="pages" :key="page">
       <div v-for="([name, hint], id) in albums[page]" :key="id" class="life-cell" :class="{ found: found(id) }">
         <FishArt v-if="page === 'fish'" :id="id" />
         <component v-else :is="icons[id]" :size="33" class="symbol" />
@@ -146,16 +147,71 @@ const wish = computed(
 </template>
 
 <style scoped>
-.nearby { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
-.nearby button { justify-content:flex-start; color:var(--accent-text); font-size:.875rem; padding:10px 12px; border-radius:16px }
-.weather-actions { display:flex; align-items:center; gap:7px; flex-wrap:wrap; font-size:.9375rem }
-.weather-actions .life-row { flex:1; min-width:110px; gap:7px }
-.weather-actions svg,.pages b,.pages .symbol { color:var(--accent-text) }
-.pages { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px }
-.pages .life-cell { display:grid; align-content:start; justify-items:center; margin:0; padding:12px 6px; gap:3px; text-align:center; grid-template-rows:42px auto 1fr auto }
-.pages .life-cell:not(.found) .symbol,.pages .life-cell:not(.found) .fish-art { opacity:.45; filter:grayscale(1) }
-.pages b { display:flex; gap:3px; align-items:center; font-size:.8125rem; line-height:1.55 }
-.pages strong { font-size:.9375rem }
-.atlas>.life-link { width:100% }
-@media(max-width:360px) { .pages { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+.nearby {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.nearby button {
+  justify-content: flex-start;
+  color: var(--accent-text);
+  font-size: 0.875rem;
+  padding: 10px 12px;
+  border-radius: 16px;
+}
+.weather-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-size: 0.9375rem;
+}
+.weather-actions .life-row {
+  flex: 1;
+  min-width: 110px;
+  gap: 7px;
+}
+.weather-actions svg,
+.pages b,
+.pages .symbol {
+  color: var(--accent-text);
+}
+.pages {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.pages .life-cell {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  margin: 0;
+  padding: 12px 6px;
+  gap: 3px;
+  text-align: center;
+  grid-template-rows: 42px auto 1fr auto;
+}
+.pages .life-cell:not(.found) .symbol,
+.pages .life-cell:not(.found) .fish-art {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+.pages b {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+.pages strong {
+  font-size: 0.9375rem;
+}
+.atlas > .life-link {
+  width: 100%;
+}
+@media (max-width: 360px) {
+  .pages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 </style>

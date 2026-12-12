@@ -1,7 +1,9 @@
 <script setup>
+import MovingNumber from '../shared/MovingNumber.vue'
 import { computed, ref } from 'vue'
 import { Check, ChevronRight, Plus, Sprout, Trash2, TreeDeciduous } from '@lucide/vue'
-import { categories, trophies } from '../lifeCatalog.js'
+import { categories, trophies } from './catalog.js'
+import ProgressBar from './ProgressBar.vue'
 
 const props = defineProps({ life: Object, island: Object, busy: Boolean, act: Function, now: Number })
 const emit = defineEmits(['open'])
@@ -14,6 +16,11 @@ const valid = computed(() => {
   const count = [...title.value.trim()].length
   return count && count <= 30 && Number.isInteger(target.value) && target.value >= 7 && target.value <= 365
 })
+
+function beginGoal() {
+  creating.value = true
+  removing.value = ''
+}
 
 async function addGoal() {
   if (!valid.value) return
@@ -77,18 +84,22 @@ async function remove(id) {
           <Sprout v-else :size="30" />
           <span>
             <strong>{{ goal.title }}</strong>
-            <small>{{ categories[goal.category] }} · 已坚持 {{ goal.days }} / {{ goal.target }} 天</small>
+            <small
+              >{{ categories[goal.category] }} · 已坚持 <MovingNumber :value="goal.days" /> /
+              {{ goal.target }} 天</small
+            >
           </span>
           <button
             :aria-label="'移除目标「' + goal.title + '」'"
             class="life-link"
             :disabled="busy"
-            @click="removing = goal.id"
+            @click="removing = removing === goal.id ? '' : goal.id"
+            :aria-expanded="removing === goal.id"
           >
             <Trash2 :size="18" />
           </button>
         </div>
-        <progress max="100" :aria-label="goal.title" :value="(goal.days * 100) / goal.target"></progress>
+        <ProgressBar :max="goal.target" :aria-label="goal.title" :value="goal.days" />
         <div v-if="removing === goal.id" class="life-row">
           <small>移除后打卡进度无法恢复。</small>
           <button class="life-link" @click="removing = ''">取消</button>
@@ -119,12 +130,7 @@ async function remove(id) {
           </button>
         </div>
       </div>
-      <button
-        v-if="life.goals.length < 10"
-        class="life-link add"
-        :disabled="busy"
-        @click="creating = true; removing = ''"
-      >
+      <button v-if="life.goals.length < 10" class="life-link add" :disabled="busy" @click="beginGoal">
         <Plus :size="18" />
         再种一棵
       </button>
@@ -134,7 +140,7 @@ async function remove(id) {
     <small>岛上展示进度最高的树，目标内容仅自己可见。</small>
     <h3>
       成长纪念物
-      <small>{{ life.trophies.length }} / {{ Object.keys(trophies).length }}</small>
+      <small><MovingNumber :value="life.trophies.length" /> / {{ Object.keys(trophies).length }}</small>
     </h3>
     <div class="life-list">
       <div v-for="(label, id) in trophies" :key="id" class="life-row">
@@ -154,13 +160,53 @@ async function remove(id) {
 </template>
 
 <style scoped>
-.target svg,.actions b,.life-list svg { color:var(--accent-text) }
-.actions,.actions b { display:flex; gap:5px; align-items:center; font-size:.875rem; min-height:44px }
-.add,.cancel { width:100%; margin-top:8px }
-form .life-row { margin-top:14px }
-form .life-row label { flex:1; min-width:0 }
-form input,select { background:var(--fill-2); margin:7px 0 0; border-radius:12px; padding:11px; font:inherit; width:100%; min-height:46px; color:inherit; border:0; font-size:1rem }
-form .life-row input { margin-top:7px }
-select option { background:var(--bg-cell) }
-.error { font-size:.875rem; flex:none; padding:0 3px }
+.target svg,
+.actions b,
+.life-list svg {
+  color: var(--accent-text);
+}
+.actions,
+.actions b {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 0.875rem;
+  min-height: 44px;
+}
+.add,
+.cancel {
+  width: 100%;
+  margin-top: 8px;
+}
+form .life-row {
+  margin-top: 14px;
+}
+form .life-row label {
+  flex: 1;
+  min-width: 0;
+}
+form input,
+select {
+  background: var(--fill-2);
+  margin: 7px 0 0;
+  border-radius: 12px;
+  padding: 11px;
+  font: inherit;
+  width: 100%;
+  min-height: 46px;
+  color: inherit;
+  border: 0;
+  font-size: 1rem;
+}
+form .life-row input {
+  margin-top: 7px;
+}
+select option {
+  background: var(--bg-cell);
+}
+.error {
+  font-size: 0.875rem;
+  flex: none;
+  padding: 0 3px;
+}
 </style>

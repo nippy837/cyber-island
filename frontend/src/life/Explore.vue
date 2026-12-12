@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { ChevronRight, Mountain, TreePine, Waves } from '@lucide/vue'
-import { souvenirs } from '../lifeCatalog.js'
+import { souvenirs } from './catalog.js'
 
 const props = defineProps({ life: Object, island: Object, busy: Boolean, act: Function, now: Number })
 const emit = defineEmits(['open'])

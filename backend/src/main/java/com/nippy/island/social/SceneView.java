@@ -1,0 +1,31 @@
+package com.nippy.island.social;
+
+import com.nippy.island.decoration.LayoutService;
+import com.nippy.island.home.model.IslandEntity;
+import com.nippy.island.home.model.LifeState;
+import com.nippy.island.nature.IslandNature;
+import com.nippy.island.nature.SeaWeather;
+
+import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
+
+// 好友只能获得白名单内的场景数据
+final class SceneView {
+
+    private SceneView() {
+    }
+
+    static VisitVO.Destination of(String username, IslandEntity target, ZonedDateTime now) {
+        long day = ChronoUnit.DAYS.between(target.getCreatedOn(), now.toLocalDate()) + 1;
+        long timestamp = now.toInstant().toEpochMilli();
+        SeaWeather.Period period = SeaWeather.at(timestamp);
+        LifeState life = target.getLife();
+        LifeState.Scene scene = new LifeState.Scene(life.getCatName(), life.getPersonality(), life.getBond(),
+                life.getHouse(), life.getAreas(), life.getTank(), IslandNature.visible(life, period, timestamp),
+                period.wonder(timestamp), life.getTreeDays(), life.getTreeTarget(),
+                LayoutService.visibleLayout(life, target.getPlaced()), life.getHidden(), life.getTrophies());
+
+        return new VisitVO.Destination(username, target.getName(), day, target.getPlots(), target.getPlaced(),
+                target.getAppleReadyAt(), timestamp, target.level(), scene);
+    }
+}

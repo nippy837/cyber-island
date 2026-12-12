@@ -1,0 +1,28 @@
+export const lifePages = {
+  life: '岛上生活',
+  diary: '小岛日记',
+  cat: '猫咪伙伴',
+  goals: '我的目标树',
+  fishing: '码头钓鱼',
+  atlas: '自然图鉴',
+  build: '建设小岛',
+  explore: '出海探险',
+  level: '成长之路',
+}
+export const titles = {
+  ...lifePages,
+  edit: '布置小岛',
+  host: '拜访好友',
+  daily: '每日签到',
+  wallet: '金币与钻石明细',
+  grow: '花圃与果树',
+  todo: '我的待办',
+  shop: '小岛商店',
+  bag: '我的背包',
+  settings: '小岛设置',
+  profile: '我的小岛',
+  account: '岛主账号',
+  guide: '玩法说明',
+  weather: '岛上天气',
+  friends: '我的好友',
+}

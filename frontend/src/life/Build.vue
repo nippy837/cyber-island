@@ -1,7 +1,8 @@
 <script setup>
+import MovingNumber from '../shared/MovingNumber.vue'
 import { computed, ref } from 'vue'
 import { Check, Cherry, Fish, Logs, Mountain, Paintbrush, Shell, Telescope, Trees, Waves } from '@lucide/vue'
-import { areas, homes } from '../lifeCatalog.js'
+import { areas, homes } from './catalog.js'
 
 const props = defineProps({ life: Object, island: Object, busy: Boolean, act: Function, now: Number })
 const emit = defineEmits(['open'])
@@ -32,19 +33,19 @@ function cost(item) {
     <div class="life-row wallet" aria-label="我的材料">
       <b>
         <img src="/art/coin.svg" alt="金币" />
-        {{ island.coins }}
+        <MovingNumber :value="island.coins" />
       </b>
       <b>
         <img src="/art/diamond.svg" alt="钻石" />
-        {{ island.collection.diamond }}
+        <MovingNumber :value="island.collection.diamond" />
       </b>
       <b>
         <Logs :size="20" />
-        木材 {{ life.wood }}
+        木材 <MovingNumber :value="life.wood" />
       </b>
       <b>
         <Shell :size="18" />
-        贝壳 {{ life.shells }}
+        贝壳 <MovingNumber :value="life.shells" />
       </b>
     </div>
     <button class="life-row life-cell" @click="emit('open', 'edit')">
@@ -59,81 +60,83 @@ function cost(item) {
       <button :aria-pressed="page === 'house'" @click="page = 'house'">我的小屋</button>
       <button :aria-pressed="page === 'areas'" @click="page = 'areas'">扩建区域</button>
     </div>
-    <template v-if="page === 'house'">
-      <div class="life-cell">
-        <div class="life-row">
-          <img src="/art/cabin.svg" width="68" height="68" alt="" />
-          <span>
-            <strong>{{ homes[life.house - 1].name }}</strong>
-            <small>{{ nextHouse ? '下一阶 · ' + nextHouse.name : '小屋已经升到最高级了' }}</small>
-            <small v-if="nextHouse">{{ cost(nextHouse) }}</small>
-          </span>
-        </div>
-        <button
-          v-if="nextHouse"
-          class="primary"
-          :disabled="busy || nextHouse.level > island.level || !canAfford(nextHouse)"
-          @click="act('UPGRADE', '', '', '小屋升级了')"
-        >
-          {{
-            nextHouse.level > island.level
-              ? '岛主 ' + nextHouse.level + ' 级可升级'
-              : canAfford(nextHouse)
-                ? '升级小屋'
-                : '还缺建造材料'
-          }}
-        </button>
-      </div>
-      <small class="life-note">完成工作类待办、捡漂流木或出海都能获得木材。升级后可以免费换回喜欢的外观。</small>
-      <h3>房屋外观</h3>
-      <div class="life-list">
-        <div v-for="(item, i) in homes" :key="item.name" class="life-row">
-          <span>
-            {{ item.name }}
-            <small v-if="i >= life.houseLevel">{{ cost(item) }}</small>
-          </span>
-          <small v-if="i >= life.houseLevel">{{ item.level }} 级可建</small>
-          <b v-else-if="life.house === i + 1">
-            <Check :size="16" />
-            使用中
-          </b>
+    <div :key="page" class="building">
+      <template v-if="page === 'house'">
+        <div class="life-cell">
+          <div class="life-row" :key="life.house">
+            <img src="/art/cabin.svg" width="68" height="68" alt="" />
+            <span>
+              <strong>{{ homes[life.house - 1].name }}</strong>
+              <small>{{ nextHouse ? '下一阶 · ' + nextHouse.name : '小屋已经升到最高级了' }}</small>
+              <small v-if="nextHouse">{{ cost(nextHouse) }}</small>
+            </span>
+          </div>
           <button
-            v-else
-            class="pill"
-            :disabled="busy"
-            @click="act('HOUSE', String(i + 1), '', '已换成' + item.name)"
+            v-if="nextHouse"
+            class="primary"
+            :disabled="busy || nextHouse.level > island.level || !canAfford(nextHouse)"
+            @click="act('UPGRADE', '', '', '小屋升级了')"
           >
-            换上
+            {{
+              nextHouse.level > island.level
+                ? '岛主 ' + nextHouse.level + ' 级可升级'
+                : canAfford(nextHouse)
+                  ? '升级小屋'
+                  : '还缺建造材料'
+            }}
           </button>
         </div>
-      </div>
-    </template>
-    <template v-else>
-      <div class="life-list">
-        <div v-for="(item, id) in areas" :key="id" class="life-row">
-          <component class="area-icon" :is="icons[id]" :size="23" />
-          <span>
-            <strong>{{ item.name }}</strong>
-            <small v-if="item.hint">{{ item.hint }}</small>
-            <small v-if="!life.areas.includes(id)">{{ cost(item) }}</small>
-          </span>
-          <b v-if="life.areas.includes(id)">
-            <Check :size="17" />
-            已建
-          </b>
-          <small v-else-if="item.level > island.level">{{ item.level }} 级可建</small>
-          <button
-            v-else
-            class="pill"
-            :disabled="busy || !canAfford(item)"
-            @click="act('BUILD', id, '', item.name + '建好了')"
-          >
-            {{ canAfford(item) ? '建造' : '材料不足' }}
-          </button>
+        <small class="life-note">完成工作类待办、捡漂流木或出海都能获得木材。升级后可以免费换回喜欢的外观。</small>
+        <h3>房屋外观</h3>
+        <div class="life-list">
+          <div v-for="(item, i) in homes" :key="item.name" class="life-row">
+            <span>
+              {{ item.name }}
+              <small v-if="i >= life.houseLevel">{{ cost(item) }}</small>
+            </span>
+            <small v-if="i >= life.houseLevel">{{ item.level }} 级可建</small>
+            <b v-else-if="life.house === i + 1">
+              <Check :size="16" />
+              使用中
+            </b>
+            <button
+              v-else
+              class="pill"
+              :disabled="busy"
+              @click="act('HOUSE', String(i + 1), '', '已换成' + item.name)"
+            >
+              换上
+            </button>
+          </div>
         </div>
-      </div>
-      <small class="life-note">每处都可以建造一次。打卡目标树、探索新海域或向流星许愿，有机会获得钻石。</small>
-    </template>
+      </template>
+      <template v-else>
+        <div class="life-list">
+          <div v-for="(item, id) in areas" :key="id" class="life-row">
+            <component class="area-icon" :is="icons[id]" :size="23" />
+            <span>
+              <strong>{{ item.name }}</strong>
+              <small v-if="item.hint">{{ item.hint }}</small>
+              <small v-if="!life.areas.includes(id)">{{ cost(item) }}</small>
+            </span>
+            <b v-if="life.areas.includes(id)">
+              <Check :size="17" />
+              已建
+            </b>
+            <small v-else-if="item.level > island.level">{{ item.level }} 级可建</small>
+            <button
+              v-else
+              class="pill"
+              :disabled="busy || !canAfford(item)"
+              @click="act('BUILD', id, '', item.name + '建好了')"
+            >
+              {{ canAfford(item) ? '建造' : '材料不足' }}
+            </button>
+          </div>
+        </div>
+        <small class="life-note">每处都可以建造一次。打卡目标树、探索新海域或向流星许愿，有机会获得钻石。</small>
+      </template>
+    </div>
   </div>
 </template>
 

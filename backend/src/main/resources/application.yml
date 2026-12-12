@@ -6,6 +6,7 @@ spring:
     hikari:
       minimum-idle: 1
       maximum-pool-size: 4
+      transaction-isolation: TRANSACTION_REPEATABLE_READ
       connection-timeout: 4000
   jackson:
     deserialization:

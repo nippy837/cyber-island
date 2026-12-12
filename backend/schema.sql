@@ -1,21 +1,109 @@
 CREATE TABLE IF NOT EXISTS cyber_island (
     island_id  CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '小岛存档标识',
+    guest_key CHAR(36) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '一次性转入凭据',
     name       VARCHAR(10) NOT NULL COMMENT '岛名',
-    coins      INT UNSIGNED NOT NULL COMMENT '金币余额',
     harvests   INT UNSIGNED NOT NULL COMMENT '累计收获次数',
     plots      JSON NOT NULL COMMENT '三个花圃，空位为 null',
-    owned      JSON NOT NULL COMMENT '已购买的装饰',
-    placed     JSON NOT NULL COMMENT '当前展示的装饰',
     apple_ready_at JSON NOT NULL DEFAULT (JSON_ARRAY(0,0,0,0,0,0,0,0,0,0,0,0)) COMMENT '12 颗苹果下次成熟的毫秒时间戳',
-    todos          JSON NOT NULL DEFAULT (JSON_ARRAY()) COMMENT '岛主的待办清单',
-    history        JSON NOT NULL DEFAULT (JSON_ARRAY()) COMMENT '待办完成记录，最近一次在前',
     xp              INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '累计经验，每 50 点升一级',
     gull_item       VARCHAR(8) CHARACTER SET ascii DEFAULT NULL COMMENT '海鸥携带的物品编号',
     gull_ready_at   BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '海鸥下次可领取的毫秒时间戳',
-    collection      JSON NOT NULL DEFAULT (JSON_OBJECT('fries',0,'crumbs',0,'rod',0,'diamond',0)) COMMENT '海鸥物品数量',
-    life           JSON NOT NULL DEFAULT (JSON_OBJECT()) COMMENT '日记、伙伴、目标、建设与探索进度',
+    life           JSON NOT NULL DEFAULT (JSON_OBJECT()) COMMENT '伙伴、目标、建设与探索进度',
     created_on DATE NOT NULL COMMENT '首次操作的北京时间日期',
     claimed_on DATE DEFAULT NULL COMMENT '最近领取奖励的北京时间日期',
     revision   BIGINT UNSIGNED NOT NULL COMMENT '乐观锁版本号',
-    PRIMARY KEY (island_id)
+    last_task_on DATE DEFAULT NULL COMMENT '上次打卡日期',
+    streak INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '上次打卡时连续天数',
+    PRIMARY KEY (island_id),
+    UNIQUE KEY uk_guest_key (guest_key)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '赛博小岛存档';
+
+CREATE TABLE IF NOT EXISTS cyber_island_diary (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '记录主键',
+    island_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '小岛标识',
+    occurred_at BIGINT UNSIGNED NOT NULL COMMENT '事件发生毫秒时间戳',
+    kind VARCHAR(12) NOT NULL COMMENT '日记分类',
+    content VARCHAR(512) NOT NULL COMMENT '正文',
+    PRIMARY KEY (id),
+    KEY idx_island_time (island_id, occurred_at, id),
+    KEY idx_island_kind (island_id, kind, occurred_at, id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '私密日记';
+
+CREATE TABLE IF NOT EXISTS cyber_island_wallet (
+    island_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '小岛标识',
+    coins INT UNSIGNED NOT NULL COMMENT '金币余额',
+    diamonds INT UNSIGNED NOT NULL COMMENT '钻石余额',
+    PRIMARY KEY (island_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '小岛钱包';
+
+CREATE TABLE IF NOT EXISTS cyber_island_wallet_log (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '记录主键',
+    island_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '小岛标识',
+    occurred_at BIGINT UNSIGNED NOT NULL COMMENT '入账毫秒时间戳',
+    revision BIGINT UNSIGNED NOT NULL COMMENT '结算版本',
+    reason VARCHAR(40) NOT NULL COMMENT '操作说明',
+    coins INT NOT NULL COMMENT '金币增减量',
+    diamonds INT NOT NULL COMMENT '钻石增减量',
+    balance INT UNSIGNED NOT NULL COMMENT '结算后金币',
+    diamond_balance INT UNSIGNED NOT NULL COMMENT '结算后钻石',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_revision (island_id, revision),
+    KEY idx_island_time (island_id, occurred_at, id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '资产变动记录';
+
+CREATE TABLE IF NOT EXISTS cyber_island_todo (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '记录主键',
+    island_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '小岛标识',
+    task_key VARCHAR(64) NOT NULL COMMENT '对外待办编号',
+    title VARCHAR(50) NOT NULL COMMENT '待办标题',
+    reward INT UNSIGNED NOT NULL COMMENT '基础金币',
+    daily TINYINT(1) NOT NULL COMMENT '是否每天重复',
+    category VARCHAR(20) DEFAULT NULL COMMENT '活动分类',
+    completed_on DATE DEFAULT NULL COMMENT '最近完成日期',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_island_task (island_id, task_key),
+    KEY idx_island_id (island_id, id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '待办事项';
+
+CREATE TABLE IF NOT EXISTS cyber_island_todo_record (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '记录主键',
+    island_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '小岛标识',
+    task_key VARCHAR(64) DEFAULT NULL COMMENT '待办编号',
+    completed_on DATE NOT NULL COMMENT '北京时间打卡日期',
+    title VARCHAR(50) NOT NULL COMMENT '当时的待办标题',
+    reward INT UNSIGNED NOT NULL COMMENT '实发金币',
+    bonus INT UNSIGNED NOT NULL COMMENT '连续打卡奖励',
+    streak INT UNSIGNED NOT NULL COMMENT '完成时连续天数',
+    PRIMARY KEY (id),
+    KEY idx_island_day (island_id, completed_on, id),
+    UNIQUE KEY uk_task_day (island_id, task_key, completed_on)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '打卡历史快照';
+
+CREATE TABLE IF NOT EXISTS cyber_island_inventory (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '记录主键',
+    island_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '小岛标识',
+    item_code VARCHAR(32) NOT NULL COMMENT '物品编号',
+    quantity INT UNSIGNED NOT NULL COMMENT '持有数量',
+    placed TINYINT(1) NOT NULL COMMENT '是否已摆放或穿戴',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_island_item (island_id, item_code)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '背包与穿戴';
+
+CREATE TABLE IF NOT EXISTS cyber_island_layout (
+    island_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '小岛标识',
+    positions JSON NOT NULL COMMENT '当前布置',
+    hidden JSON NOT NULL COMMENT '已收纳物品',
+    previous_layout JSON DEFAULT NULL COMMENT '上一步布置',
+    previous_hidden JSON DEFAULT NULL COMMENT '上一步收纳清单',
+    PRIMARY KEY (island_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '当前布置和上一步快照';
+
+CREATE TABLE IF NOT EXISTS cyber_island_visit (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '记录主键',
+    island_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '小岛标识',
+    visitor VARCHAR(24) NOT NULL COMMENT '访客昵称',
+    activity VARCHAR(16) NOT NULL COMMENT '互动类型',
+    visited_on DATE NOT NULL COMMENT '北京时间日期',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_island_visit (island_id, visitor, visited_on, activity)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '到访与互动去重';

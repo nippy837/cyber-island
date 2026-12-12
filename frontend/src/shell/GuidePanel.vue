@@ -1,0 +1,66 @@
+<script setup>
+import { Apple } from '@lucide/vue'
+defineProps({ own: Boolean, destination: Object })
+const emit = defineEmits(['open'])
+</script>
+
+<template>
+  <div class="rows guide">
+    <div>
+      <img src="/art/daily.svg" alt="" /><span
+        >登录后经营小岛<small>新岛从 1 级、0 金币起步。签到得 30 金币和 10 经验，按北京时间零点刷新。</small></span
+      >
+    </div>
+    <div>
+      <img src="/art/todo.svg" alt="" />
+      <span
+        >完成现实待办<small
+          >添加一次性或每日待办，完成后勾选领取金币和 15 经验。连续打卡从第二天起，每天第一项多得 5 金币。</small
+        ></span
+      >
+    </div>
+    <div>
+      <Apple :size="40" color="#e44b32" />
+      <span
+        >摘红苹果<small
+          >点树上或草地上的红苹果，每颗得 2 金币和 1 经验。10
+          分钟后重新长熟，离线也会长。试试点点灯塔、信箱和海鸥。</small
+        ></span
+      >
+    </div>
+    <div>
+      <img src="/art/grow.svg" alt="" /><span
+        >种花赚金币<small
+          >点「种植」免费播种。小雏菊通常 3 分钟开花，下雨时更快。点「收获」得 5
+          金币。三个花圃可以一起种，离线时也会生长。</small
+        ></span
+      >
+    </div>
+    <div>
+      <img src="/art/boat.webp" alt="" /><span
+        >乘船拜访<small
+          >点底栏「好友」，输入对方的注册昵称，等对方同意。花 150 金币买下帆船，升到 3
+          级后点船，选好友「拜访」。</small
+        ></span
+      >
+    </div>
+    <div>
+      <img src="/art/diamond.svg" alt="" /><span
+        >海鸥的礼物<small
+          >鸟群中偶尔有一只叼着礼物。点它或沙滩上的礼物，收入背包并获得 3 经验。拾取后一小时内会随机再来。</small
+        ></span
+      >
+    </div>
+  </div>
+  <p>
+    点底栏「生活」看日记、养猫和种目标树。点信箱读日记，点码头钓鱼，点小屋升级或布置，点灯塔选择探险航线。好友来访时可以互相挥手、合影，访客点「互动」还能浇花、留言和送礼。
+  </p>
+  <p>登岛的前七天，松树、苹果树、灌木和野花会慢慢长高。小屋和灯塔会在夜里点灯。</p>
+  <p>
+    长按小屋、树、苹果或装饰可以移动或收起。小屋、树和装饰还能旋转。在「背包 →
+    布置小岛」里可以放回物品。点国王高背椅请猫咪入座，皇冠和斗篷可以在猫咪页面穿脱。
+  </p>
+  <p>点天气可以预览四季。留心跃出海面的小鱼和花丛里的蝴蝶，遇到漂流瓶记得点开读信。</p>
+  <button v-if="own" class="primary" @click="emit('open', 'grow')">去种花</button>
+  <button v-else-if="!destination" class="primary" @click="emit('open', 'account')">登录 / 注册</button>
+</template>

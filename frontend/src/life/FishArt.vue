@@ -1,5 +1,5 @@
 <script setup>
-import { fishTypes } from '../lifeCatalog.js'
+import { fishTypes } from './catalog.js'
 defineProps({ id: String })
 </script>
 

@@ -1,7 +1,8 @@
 <script setup>
+import MovingNumber from '../shared/MovingNumber.vue'
 import { computed, ref } from 'vue'
 import { ChevronRight, Fish, Waves } from '@lucide/vue'
-import { fishNames, fishTypes } from '../lifeCatalog.js'
+import { fishNames, fishTypes } from './catalog.js'
 import FishArt from './FishArt.vue'
 
 const props = defineProps({ island: Object, life: Object, busy: Boolean, now: Number, act: Function })
@@ -15,6 +16,15 @@ const rows = computed(() => {
   if (!inTank.value) return Object.entries(props.life.fish).filter(([, n]) => n > 0)
   return [...new Set(props.life.tank)].map((id) => [id, props.life.tank.filter((fish) => id === fish).length])
 })
+function showTank(open) {
+  inTank.value = open
+  release.value = ''
+}
+
+async function reel() {
+  if (await props.act('REEL')) showTank(false)
+}
+
 async function handleFish(type, id) {
   const messages = {
     TANK: '已放进鱼缸',
@@ -29,7 +39,7 @@ async function handleFish(type, id) {
 <template>
   <div class="fishing">
     <div class="life-cell dock-day">
-      <div class="life-row">
+      <div class="life-row" :key="life.biteAt ? (wait ? 'wait' : 'ready') : 'idle'">
         <img src="/art/rod.svg" alt="" width="58" height="58" />
         <span>
           <strong>
@@ -59,12 +69,7 @@ async function handleFish(type, id) {
         </span>
       </div>
       <button v-if="island.level < 2" class="primary" @click="emit('open', 'todo')">完成待办攒经验</button>
-      <button
-        v-else-if="life.biteAt"
-        class="primary"
-        :disabled="busy || wait"
-        @click="inTank = false; act('REEL')"
-      >
+      <button v-else-if="life.biteAt" class="primary" :disabled="busy || wait" @click="reel">
         <Fish :size="20" />
         {{ wait ? '等待咬钩…' : '收竿' }}
       </button>
@@ -78,53 +83,47 @@ async function handleFish(type, id) {
       上次钓到了{{ fishNames[life.lastFish] }}
     </div>
     <div role="group" aria-label="鱼的去处" class="life-tabs">
-      <button
-        :aria-pressed="!inTank"
-        @click="inTank = false; release = ''"
-      >
-        鱼篓 · {{ basket }}
-      </button>
-      <button
-        :aria-pressed="inTank"
-        @click="inTank = true; release = ''"
-      >
-        鱼缸 · {{ life.tank.length }}/{{ capacity }}
+      <button :aria-pressed="!inTank" @click="showTank(false)">鱼篓 · <MovingNumber :value="basket" /></button>
+      <button :aria-pressed="inTank" @click="showTank(true)">
+        鱼缸 · <MovingNumber :value="life.tank.length" />/{{ capacity }}
       </button>
     </div>
-    <div v-if="!rows.length" class="life-empty">
-      <FishArt id="clown" />
-      <strong>{{ inTank ? '鱼缸里还没有小鱼' : '鱼篓空空的' }}</strong>
-      <small>{{ inTank ? '从鱼篓里挑一条，带它来小岛安家。' : '不同的天气和时间，会遇见不同的鱼。' }}</small>
-    </div>
-    <div v-for="[id, count] in rows" :key="id" class="life-cell">
-      <div class="life-row">
-        <FishArt :id="id" />
-        <span>
-          <strong>{{ fishNames[id] }} × {{ count }}</strong>
-          <small>{{ fishTypes[id].hint }}</small>
-        </span>
-        <button v-if="inTank" class="pill" :disabled="busy" @click="handleFish('UNTANK', id)">放回鱼篓</button>
-        <button
-          v-else
-          class="pill"
-          :disabled="busy || life.tank.length >= capacity"
-          @click="handleFish('TANK', id)"
-        >
-          {{ life.tank.length >= capacity ? '鱼缸满了' : '放入鱼缸' }}
-        </button>
+    <div :key="inTank" class="fish-list">
+      <div v-if="!rows.length" class="life-empty">
+        <FishArt id="clown" />
+        <strong>{{ inTank ? '鱼缸里还没有小鱼' : '鱼篓空空的' }}</strong>
+        <small>{{ inTank ? '从鱼篓里挑一条，带它来小岛安家。' : '不同的天气和时间，会遇见不同的鱼。' }}</small>
       </div>
-      <div v-if="!inTank" class="life-row actions">
-        <template v-if="release === id">
-          <small>放生后不能取回</small>
-          <button class="life-link" @click="release = ''">取消</button>
-          <button class="life-link" :disabled="busy" @click="handleFish('RELEASE', id)">确认放生</button>
-        </template>
-        <template v-else>
-          <button class="life-link" :disabled="busy" @click="release = id">放生</button>
-          <button class="life-link" :disabled="busy" @click="handleFish('SELL', id)">
-            卖出一条 · {{ fishTypes[id].price }} 金币
+      <div v-for="[id, count] in rows" :key="id" class="life-cell">
+        <div class="life-row">
+          <FishArt :id="id" />
+          <span>
+            <strong>{{ fishNames[id] }} × <MovingNumber :value="count" /></strong>
+            <small>{{ fishTypes[id].hint }}</small>
+          </span>
+          <button v-if="inTank" class="pill" :disabled="busy" @click="handleFish('UNTANK', id)">放回鱼篓</button>
+          <button
+            v-else
+            class="pill"
+            :disabled="busy || life.tank.length >= capacity"
+            @click="handleFish('TANK', id)"
+          >
+            {{ life.tank.length >= capacity ? '鱼缸满了' : '放入鱼缸' }}
           </button>
-        </template>
+        </div>
+        <div v-if="!inTank" class="life-row actions" :key="release === id">
+          <template v-if="release === id">
+            <small>放生后不能取回</small>
+            <button class="life-link" @click="release = ''">取消</button>
+            <button class="life-link error" :disabled="busy" @click="handleFish('RELEASE', id)">确认放生</button>
+          </template>
+          <template v-else>
+            <button class="life-link" :disabled="busy" @click="release = id">放生</button>
+            <button class="life-link" :disabled="busy" @click="handleFish('SELL', id)">
+              卖出一条 · {{ fishTypes[id].price }} 金币
+            </button>
+          </template>
+        </div>
       </div>
     </div>
     <small class="life-note">
@@ -138,9 +137,31 @@ async function handleFish(type, id) {
 </template>
 
 <style scoped>
-.recent { display:flex; align-items:center; gap:8px; justify-content:center; color:var(--accent-text); font-size:.9375rem; margin-top:8px }
-.life-empty svg { width:65px; height:53px }
-.actions { border-top:1px solid var(--fill-2); margin-top:9px; padding-top:4px; margin-bottom:-6px }
-.actions button { font-size:.875rem; padding:0 4px; flex:none }
-.fishing>.life-link { width:100% }
+.recent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+  color: var(--accent-text);
+  font-size: 0.9375rem;
+  margin-top: 8px;
+}
+.life-empty svg {
+  width: 65px;
+  height: 53px;
+}
+.actions {
+  border-top: 1px solid var(--fill-2);
+  margin-top: 9px;
+  padding-top: 4px;
+  margin-bottom: -6px;
+}
+.actions button {
+  font-size: 0.875rem;
+  padding: 0 4px;
+  flex: none;
+}
+.fishing > .life-link {
+  width: 100%;
+}
 </style>

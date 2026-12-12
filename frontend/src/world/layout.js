@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { decorations, pines, apples } from '../furnishings.js'
+import { decorations, pines, apples } from '../decor/furnishings.js'
 
 // 草坪坐标、占地半径和 Java 的 LayoutService 保持一致，保存时再由服务端校验。
 const footprints = {

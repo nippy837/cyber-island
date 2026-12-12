@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { skies } from '../weather.js'
+import { skies } from '../weather/weather.js'
 import { createPrecipitation } from './precipitation.js'
 import { createEncounters } from './encounters.js'
 
