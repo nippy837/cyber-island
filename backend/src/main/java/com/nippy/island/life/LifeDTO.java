@@ -1,5 +1,7 @@
 package com.nippy.island.life;
 
+import com.nippy.island.home.model.TravelAvatar;
+
 public record LifeDTO(
         // 本次生活操作，服务端只处理明确支持的指令
         Type type,
@@ -7,11 +9,15 @@ public record LifeDTO(
         String value,
         // 种下目标树时传入分类和目标天数
         String extra,
+        // 设置出行形象时提交的搭配，不接受穿戴清单
+        TravelAvatar avatar,
         // 操作前看到的小岛版本
         Long revision
 ) {
 
     public enum Type {
+        // 切换小猫和自选小人
+        AVATAR,
         // 给猫咪取名
         NAME_CAT,
         // 抚摸猫咪

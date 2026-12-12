@@ -41,7 +41,8 @@ export function useDecor(
           : id === 'throne'
             ? '高背椅已摆好，点它请小猫入座'
             : item.name + '已摆好'
-    action(buying ? 'BUY' : 'TOGGLE', id, message)
+    // 穿搭通常要连选几件，保留衣橱和滚动位置。
+    action(buying ? 'BUY' : 'TOGGLE', id, message, !!item.wear)
   }
 
   async function pickLoot(point) {

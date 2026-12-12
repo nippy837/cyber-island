@@ -20,6 +20,7 @@ import {
 } from '@lucide/vue'
 import { skies, seasons, wonders } from '../weather/weather.js'
 import MovingNumber from '../shared/MovingNumber.vue'
+import { portraitIcon } from '../social/appearances.js'
 const props = defineProps({
   own: Boolean,
   current: Object,
@@ -27,6 +28,7 @@ const props = defineProps({
   visiting: Boolean,
   island: Object,
   sound: Boolean,
+  soundLabel: String,
   accountLabel: String,
   climate: Object,
   sceneNight: Boolean,
@@ -35,6 +37,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['open', 'stopPreview', 'sound'])
 const balance = ref(null)
+const profileImage = computed(() => portraitIcon(props.current?.life?.avatar))
 defineExpose({ balance })
 const weatherIcons = {
   clear: Sun,
@@ -64,7 +67,7 @@ const skyName = computed(() =>
       :aria-label="own ? '我的小岛，修改岛名' : '玩法说明'"
       @click="emit('open', own ? 'profile' : 'guide')"
     >
-      <img src="/art/cat.svg" alt="" />
+      <img :src="profileImage" alt="" />
       <span>
         <strong>{{ current?.name || '小满岛' }} <PencilLine v-if="own" :size="15" /></strong>
         <small v-if="own" class="level"
@@ -115,8 +118,8 @@ const skyName = computed(() =>
       </button>
       <button
         class="glass round"
-        :aria-label="sound ? '静音' : '开启自然声'"
-        :title="sound ? '静音' : '开启自然声'"
+        :aria-label="soundLabel"
+        :title="soundLabel"
         @click="emit('sound')"
       >
         <span class="icon-swap"

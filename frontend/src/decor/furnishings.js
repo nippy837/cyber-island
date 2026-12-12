@@ -6,12 +6,22 @@ export const items = {
   crown: { name: '小皇冠', price: 60, art: 'crown.svg', hint: '猫咪头饰', wear: '戴上', remove: '摘下' },
   cape: { name: '红斗篷', price: 40, art: 'cape.svg', hint: '猫咪披肩', wear: '穿上', remove: '脱下' },
   boat: { name: '柠檬号帆船', price: 150, art: 'boat.webp', hint: '3 级后点船拜访好友' },
+  scepter: { name: '国王权杖', price: 90, art: 'scepter.svg', hint: '猫咪手持', wear: '拿起', remove: '放下' },
+  skirt: { name: '桑巴草裙', price: 60, art: 'skirt.svg', hint: '可搭配红斗篷', wear: '穿上', remove: '脱下' },
+  garland: { name: '热带花环', price: 45, art: 'garland.svg', hint: '猫咪头饰', wear: '戴上', remove: '摘下' },
   tent: { name: '野餐帐篷', price: 60, art: 'tent.webp' },
   balloons: { name: '彩虹气球', price: 80, art: 'balloons.webp' },
   windmill: { name: '海风磨坊', price: 120, art: 'windmill.webp' },
 }
 
 export const clothes = Object.keys(items).filter((id) => items[id].wear)
+// 买下就会自动穿戴，因此在商店、背包和衣橱都提前说明替换关系。
+export function wardrobeHint(id, placed) {
+  if (id === 'crown' && placed.includes('garland')) return '会换下热带花环'
+  if (id === 'garland' && placed.includes('crown')) return '会换下小皇冠'
+  return items[id].hint
+}
+
 export const pines = Array.from({ length: 9 }, (_, i) => 'pine' + i)
 export const apples = Array.from({ length: 12 }, (_, i) => 'apple' + i)
 export const buildings = ['house', 'tree0', 'tree1']

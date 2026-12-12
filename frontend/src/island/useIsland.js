@@ -1,5 +1,6 @@
 import { onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { exchange, createReader } from './api.js'
+import { createMusicApi } from '../music/api.js'
 import { createHarbor } from '../social/harbor.js'
 import { useFriends } from '../social/useFriends.js'
 
@@ -11,6 +12,7 @@ export function useIsland() {
   const error = ref('')
   const username = ref(null)
   const identityChange = ref(0)
+  const musicSession = ref(null)
   let context = null
   let pendingRefresh = false
   let skew = 0
@@ -29,7 +31,8 @@ export function useIsland() {
   }
 
   function life(type, value = '', extra = '') {
-    return send('life', { type, value, extra, revision: island.value.revision })
+    const details = type === 'AVATAR' ? { avatar: value } : { value, extra }
+    return send('life', { type, ...details, revision: island.value.revision })
   }
 
   function interact(username, type, value = '') {
@@ -79,6 +82,7 @@ export function useIsland() {
       if (!next.plots) throw new Error()
       context = nextContext
       username.value = response.headers.get('X-Island-Account')
+      musicSession.value = username.value ? context : null
       // 跨零点的回包可能先于计时器到达，重新读取签到和每日待办状态。
       if (partial && new Date(data.serverTime + 28800000).toISOString().slice(0, 10) !== next.today) {
         pendingRefresh = true
@@ -117,6 +121,7 @@ export function useIsland() {
 
   function syncAccount(event) {
     if (event.key !== 'island-account-change') return
+    musicSession.value = null
     if (busy.value) pendingRefresh = true
     else refresh()
   }
@@ -130,7 +135,8 @@ export function useIsland() {
     timer = setInterval(() => {
       const next = Date.now() + skew
       // 北京时间跨天时更新签到状态，平时倒计时无需轮询服务端。
-      if (Math.floor((next + 28800000) / 86400000) !== Math.floor((now.value + 28800000) / 86400000)) refresh()
+      if (Math.floor((next + 28800000) / 86400000) !== Math.floor((now.value + 28800000) / 86400000))
+        refresh()
       now.value = next
     }, 1000)
     document.addEventListener('visibilitychange', refresh)
@@ -149,6 +155,8 @@ export function useIsland() {
     busy,
     offline,
     error,
+    musicSession,
+    musicApi: createMusicApi(() => context, refresh),
     readPage,
     request,
     username,

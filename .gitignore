@@ -9,3 +9,6 @@ dist/
 target/
 *.jar
 *.pem
+/data/music/
+/backend/data/music/
+/deploy/music/

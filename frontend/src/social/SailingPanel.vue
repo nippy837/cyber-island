@@ -1,12 +1,14 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { Sailboat, UserRoundMinus, UserRoundPlus } from '@lucide/vue'
+import { ChevronRight, Sailboat, UserRoundMinus, UserRoundPlus } from '@lucide/vue'
 import { items } from '../decor/furnishings.js'
+import { portraitIcon } from './appearances.js'
 
 const props = defineProps({
   island: { type: Object, required: true },
   username: { type: String, required: true },
   friends: { type: Array, default: () => [] },
+  people: { type: Array, default: () => [] },
   busy: Boolean,
   loading: Boolean,
 })
@@ -17,6 +19,7 @@ const removing = ref('')
 const nickname = computed(() => entered.value.trim().toLowerCase())
 const hasBoat = computed(() => props.island.owned.includes('boat'))
 const ready = computed(() => hasBoat.value && props.island.level >= 3 && props.island.placed.includes('boat'))
+const visitors = computed(() => new Map(props.people.map((person) => [person.username, person])))
 const groups = computed(() => [
   { label: '好友申请', rows: props.friends.filter((friend) => friend.status === 'INCOMING') },
   { label: '好友列表', rows: props.friends.filter((friend) => friend.status === 'FRIEND') },
@@ -97,6 +100,13 @@ watch(() => props.username, () => {
       </button>
     </div>
 
+    <button class="friends-link" @click="emit('open', 'avatar')">
+      <img :src="portraitIcon(island.life.avatar)" width="36" height="36" alt="" />
+      出行形象
+      <small>{{ island.life.avatar?.type === 'human' ? '小人' : '小猫' }}</small>
+      <ChevronRight :size="18" />
+    </button>
+
     <p v-if="loading" role="status">正在查看好友…</p>
     <div v-else-if="!friends.length" class="empty">
       <img v-if="ready" src="/art/boat.webp" alt="" />
@@ -114,10 +124,17 @@ watch(() => props.username, () => {
               <button class="error" :disabled="busy" @click="emit('action', 'REMOVE', friend.username)">确认移除</button>
             </template>
             <template v-else>
-              <b class="avatar" aria-hidden="true">{{ friend.username[0].toUpperCase() }}</b>
+              <img
+                v-if="visitors.has(friend.username)"
+                class="avatar"
+                :src="portraitIcon(visitors.get(friend.username).avatar)"
+                alt=""
+              />
+              <b v-else class="avatar" aria-hidden="true">{{ friend.username[0].toUpperCase() }}</b>
               <span>
                 <strong>{{ friend.username }}</strong>
                 <small v-if="friend.status === 'FRIEND'">{{ friend.name }} · {{ friend.level }} 级</small>
+                <small v-if="visitors.has(friend.username)">正在你岛上</small>
               </span>
               <template v-if="friend.status === 'INCOMING'">
                 <button :disabled="busy" @click="emit('action', 'DECLINE', friend.username)">忽略</button>
@@ -153,6 +170,9 @@ button { flex:none; font-size:.9375rem; border-radius:14px }
 li button:not(.pill,.error) { color:var(--label-2) }
 .add { background:var(--accent-fill); color:white; padding:0 15px; min-height:48px }
 .add:disabled { color:var(--label-2); background:var(--fill-2) }
+.friends-link { gap:10px; padding-block:10px }
+.friends-link small { margin-left:auto; font-size:.9375rem }
+.friends-link svg:last-child { margin-left:0 }
 .voyage,.empty,ul { border-radius:20px; background:var(--bg-cell); margin:16px 0 0; padding:12px }
 .voyage img { width:54px; height:54px }
 .voyage div,li span { flex:1; overflow-wrap:anywhere }

@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { Droplets, Fish, Flower2, PawPrint, Shell, Send, Camera, Hand } from '@lucide/vue'
 import { fishNames } from '../life/catalog.js'
+import { portraitIcon } from './appearances.js'
 const props = defineProps({
   destination: Object,
   island: Object,
@@ -13,7 +14,7 @@ const props = defineProps({
 const emit = defineEmits(['picture', 'wave'])
 const letter = ref('')
 const note = ref('')
-const hostHere = computed(() => props.people.some((p) => p.username === props.destination.username))
+const hostHere = computed(() => props.people.find((p) => p.username === props.destination.username))
 const available = computed(() => Object.entries(props.island.life.fish).filter(([, n]) => n > 0))
 const growing = computed(() => props.destination.plots.some((p) => p && p.readyAt > props.now))
 const gifts = computed(() => [
@@ -33,7 +34,7 @@ async function give(type, value = '') {
 <template>
   <div class="visit-panel">
     <div class="stats">
-      <img src="/art/boat.webp" alt="" /><span
+      <img :src="hostHere ? portraitIcon(hostHere.avatar) : '/art/boat.webp'" alt="" /><span
         >{{ destination.username
         }}<small>{{ destination.name }} · {{ hostHere ? '岛主在家' : '岛主出门了，可以留封信' }}</small></span
       >

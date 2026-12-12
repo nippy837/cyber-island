@@ -32,6 +32,10 @@ import { titles, lifePages } from './shell/pages.js'
 import { souvenirs } from './life/catalog.js'
 import IslandDock from './shell/IslandDock.vue'
 import IslandHeader from './shell/IslandHeader.vue'
+import { portraitIcon } from './social/appearances.js'
+import TravelPanel from './avatar/TravelPanel.vue'
+import { useMusic } from './music/useMusic.js'
+import MusicPanel from './music/MusicPanel.vue'
 import SettingsPanel from './shell/SettingsPanel.vue'
 import GuidePanel from './shell/GuidePanel.vue'
 import ProfilePanel from './account/ProfilePanel.vue'
@@ -77,6 +81,17 @@ const coins = ref(null)
 const header = ref(null)
 const { toast, bubble, promotion, say, notify, clearFeedback } = useFeedback(island, username, own)
 const { sound, noMotion, calm, changeMotion, toggleSound } = usePreferences(notify)
+const music = useMusic(store.musicApi, store.musicSession)
+const audible = computed(() => sound.value || music.playing)
+const soundLabel = computed(() => {
+  if (audible.value) return '静音'
+  return music.track?.version ? '播放背景音乐' : '开启自然声'
+})
+
+function toggleAudio() {
+  if (music.playing || (!sound.value && music.track?.version)) music.toggle()
+  if (sound.value || !music.track?.version) toggleSound()
+}
 const { dialog, panel, visible, instance, parent, backward, show, close, startDrag, moveDrag, endDrag } =
   useSheet(calm)
 const { previewSky, preview, weatherNow, climate, isNight, sceneNight, hhmm } = useWeather(now, sound, close)
@@ -288,6 +303,7 @@ function open(id) {
   if (
     !own.value &&
     !(id === 'host' && visiting.value) &&
+    !(id === 'music' && username.value) &&
     !['account', 'guide', 'settings', 'weather'].includes(id)
   )
     id = destination.value ? 'guide' : 'account'
@@ -318,12 +334,14 @@ async function switchAccount(method, credentials) {
   changeIsland(method === 'logout' ? '已退出登录，回到游客小岛' : '欢迎登岛，' + username.value)
 }
 
-async function action(type, value, message) {
+async function action(type, value, message, stay = false) {
+  const origin = panel.value
   if (!(await request(type, value))) {
     if (!dialog.value.open && !offline.value && error.value) notify(error.value)
     return
   }
   if (sound.value) chime()
+  if (dialog.value.open && (stay || panel.value !== origin)) return
   if (dialog.value.open) close()
   notify(message)
 }
@@ -344,7 +362,9 @@ async function action(type, value, message) {
     />
     <div v-if="fallback" class="still" role="img" aria-label="小岛静态全景"></div>
     <Transition name="fade"
-      ><div v-if="!loaded && !fallback" class="launch"><img src="/art/cat.svg" alt="" />正在登岛…</div></Transition
+      ><div v-if="!loaded && !fallback" class="launch">
+        <img src="/art/cat.svg" alt="" />正在登岛…
+      </div></Transition
     >
     <div v-if="fallback" class="preview-note">静态预览 · 请开启硬件加速查看 3D 小岛</div>
     <div v-if="sailing" class="passage">
@@ -375,7 +395,8 @@ async function action(type, value, message) {
       :destination="destination"
       :visiting="visiting"
       :island="island"
-      :sound="sound"
+      :sound="audible"
+      :sound-label="soundLabel"
       :account-label="accountLabel"
       :climate="climate"
       :scene-night="sceneNight"
@@ -383,7 +404,7 @@ async function action(type, value, message) {
       :hhmm="hhmm"
       @open="open"
       @stop-preview="previewSky(null)"
-      @sound="toggleSound"
+      @sound="toggleAudio"
     />
     <Transition name="notify">
       <div v-if="promotion && own" class="glass promotion" role="status">
@@ -425,10 +446,18 @@ async function action(type, value, message) {
           <Hand />
         </button> </Transition
       ><Transition name="notify"
-        ><button v-if="moved" class="glass round" title="恢复视角" aria-label="恢复视角" @click="scene.reset()">
+        ><button
+          v-if="moved"
+          class="glass round"
+          title="恢复视角"
+          aria-label="恢复视角"
+          @click="scene.reset()"
+        >
           <Crosshair />
         </button> </Transition
-      ><button class="glass round" title="拍张照片" aria-label="拍张照片" @click="snapshot"><Camera /></button>
+      ><button class="glass round" title="拍张照片" aria-label="拍张照片" @click="snapshot">
+        <Camera />
+      </button>
       <div class="glass zoom">
         <button aria-label="放大" title="放大" @click="scene.zoom(1.2)"><Plus /></button>
         <i></i>
@@ -505,6 +534,14 @@ async function action(type, value, message) {
               @equip="useItem"
               @open="open"
             />
+            <TravelPanel
+              v-else-if="panel === 'avatar' && own"
+              :island="island"
+              :busy="busy"
+              :run="runLife"
+              @open="open"
+            />
+            <MusicPanel v-else-if="panel === 'music' && username" :music="music" />
             <VisitPanel
               v-else-if="panel === 'host' && visiting"
               :destination="destination"
@@ -540,6 +577,7 @@ async function action(type, value, message) {
               :island="island"
               :username="username"
               :friends="friends"
+              :people="people"
               :busy="busy"
               :loading="!friendsLoaded && !friendsUnavailable"
               @input="clearFriendNotice"
@@ -557,7 +595,7 @@ async function action(type, value, message) {
             <template v-else-if="panel === 'account'">
               <template v-if="username">
                 <div class="stats owner">
-                  <img src="/art/cat.svg" alt="" />
+                  <img :src="portraitIcon(island.life.avatar)" alt="" />
                   <span
                     >{{ username }}<small>{{ island.name }} · 登岛第 {{ island.day }} 天</small></span
                   >
@@ -627,6 +665,8 @@ async function action(type, value, message) {
             <SettingsPanel
               v-else-if="panel === 'settings'"
               :account-label="accountLabel"
+              :avatar="island.life.avatar"
+              :music-status="music.status"
               :destination="destination"
               :own="own"
               :calm="calm"

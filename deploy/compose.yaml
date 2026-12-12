@@ -15,7 +15,9 @@ services:
     networks: [db]
     volumes:
       - ./cyber-island.jar:/app/island.jar:ro
+      - ./music:/app/music
     environment:
+      MUSIC_DIR: /app/music
       DB_URL: jdbc:mysql://mysql8:3306/springcloud?connectionTimeZone=Asia/Shanghai&sslMode=PREFERRED
       DB_USER: cyber_island_app
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}

@@ -35,6 +35,7 @@ const milestone = [
   [1, '种花、摘果，和猫咪相遇', 'cat'],
   [2, '码头钓鱼与鱼缸', 'fishing'],
   [3, '乘船拜访好友', 'friends'],
+  [5, '自定义出行小人', 'avatar'],
   [5, '升级花园小屋', 'build'],
   [8, '扩建菜园和水下世界', 'build'],
   [10, '踏上无人岛', 'explore'],
@@ -174,7 +175,7 @@ async function perform(type, value = '', extra = '', message = '') {
       </div>
       <h3>新能力与建造资格</h3>
       <div class="life-list">
-        <button v-for="[level, title, id] in milestone" :key="level" class="life-row" @click="go(id)">
+        <button v-for="[level, title, id] in milestone" :key="title" class="life-row" @click="go(id)">
           <b>{{ level }} 级</b>
           <span>{{ title }}</span>
           <Check v-if="level <= island.level" :size="18" aria-label="已解锁" />

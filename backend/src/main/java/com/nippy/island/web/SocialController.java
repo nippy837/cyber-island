@@ -53,7 +53,7 @@ public class SocialController {
     public ResponseEntity<VisitVO> visit(HttpServletRequest request, @RequestBody VisitDTO input) {
         IslandOwner owner = SessionSupport.requireOwner(request);
         VisitVO result = harborService.arrive(owner, input);
-        harborService.dock(owner, result.destination().username());
+        harborService.dock(owner, result);
 
         return SessionSupport.view(owner, result);
     }

@@ -14,7 +14,7 @@
 
 ## 玩法
 
-每累计 50 经验升一级。点「生活」底部的等级卡片看解锁进度，点右上角金币或「生活 → 去签到」领今日奖励。点左上角的橘猫头像查看升级进度或修改岛名。「设置 → 玩法说明」可随时查看玩法。
+每累计 50 经验升一级。点「生活」底部的等级卡片看解锁进度，点右上角金币或「生活 → 去签到」领今日奖励。点左上角的岛主头像查看升级进度或修改岛名。「设置 → 玩法说明」可随时查看玩法。
 
 | 活动 | 金币 | 经验 | 时间 |
 | --- | --- | --- | --- |
@@ -54,12 +54,25 @@
 
 ![戴着皇冠、披着红斗篷的小猫坐在国王高背椅上，游戏模型特写](docs/royal.png)
 
-在「商店」买下国王高背椅（120 金币），点椅背请小猫入座，再点一次让它下去玩。小皇冠（60 金币）和红斗篷（40 金币）买下后自动穿戴。在「生活」点猫咪的名字，或打开「背包」，就能分别穿脱两件衣物。
+在「商店」买下国王高背椅（120 金币），点椅背请小猫入座，再点一次让它下去玩。小皇冠（60 金币）和红斗篷（40 金币）买下后自动穿戴。在「生活」点猫咪的名字，或打开「背包」，就能继续搭配。
 
 1. **移动或旋转**　登录后长按岛上的物品，拖到想放的位置，再点「保存」。也可以从「背包 → 布置小岛」选中物品，点草坪上的白点定位。红圈表示位置不可用。小屋、两棵苹果树、九棵松树、十二颗苹果、国王高背椅、帐篷、气球和磨坊都能单独布置。帆船停在码头。
 2. **摆放苹果**　苹果默认跟着果树走。把一颗苹果移到草地，它就能独立生长、采摘。想放回树上时，选中这颗苹果，点「挂回原树」。收起果树时，挂在上面的苹果随树隐藏，草地上的苹果留在原处。
 3. **收起和放回**　收起后原地就空出来了。在「已收起」点「放回」优先回到原处，原处被占用会就近安置。也可以点「选址」自己挑位置。小屋等级和苹果成熟时间都会保留，隐藏的成熟苹果仍可在「种植」里采摘。
 4. **撤销和重置**　可以撤销上一次布置，也可以确认恢复初始布局。购买记录、穿搭、采摘收益和成长进度不受影响。好友来访时能看到已保存的布置和猫咪装扮，只有岛主能改动。
+
+### 带着装扮去做客
+
+![上排为小猫的花环、草裙和国王套装，下排为不同发型、肤色和衣帽颜色的出行小人](docs/travel.png)
+
+- **猫咪衣橱**　在商店挑选国王权杖（90 金币）、桑巴草裙（60 金币）和热带花环（45 金币）。头上一次只能戴花环或皇冠，换下的会留在背包里。权杖、草裙和红斗篷能一起穿戴。
+- **出行形象**　默认由穿着当前搭配的小猫乘船。达到 5 级（累计 200 经验）免费解锁小人，点「好友 → 出行形象」或「设置 → 出行形象」，选好发型、肤色和衣帽颜色，拖动预览旋转，点「保存出行形象」。切回小猫仍保留上次保存的小人搭配。岛上原来的猫咪伙伴一直都在。
+
+### 上传自己的背景音乐
+
+登录后点「设置 → 背景音乐 → 上传并播放」。每个账号能保存一首不超过 12 MiB 的 MP3 或 PCM WAV。音乐只给自己播放，出航后仍会循环。浏览器若拦截自动播放，轻点页面或播放键就可以开始。
+
+可以暂停、调音量或移除曲目。更换音乐前会先显示新文件名，取消或校验失败都会保留原曲。音乐开关和音量随账号保存，海浪和提示音可在设置里单独开关。
 
 ### 四季和天气
 
@@ -106,6 +119,8 @@ export DB_PASSWORD
 java -jar backend/target/cyber-island.jar
 ```
 
+本地音乐默认保存在工作目录下的 `data/music`，可用 `MUSIC_DIR` 指定独立可写目录。请勿将音频放入前端静态目录。
+
 只改前端时，保留 Java 进程并另开终端运行 `npm --prefix frontend run dev`。Vite 把同源的 `/api` 请求代理到本机 8080。生产构建把 Vue 产物打入同一个 Spring Boot Jar。
 
 ## 代码入口
@@ -120,6 +135,8 @@ java -jar backend/target/cyber-island.jar
 | [LifeService.java](backend/src/main/java/com/nippy/island/life/LifeService.java) | 生活操作、奖励及解锁条件 |
 | [IslandNature.java](backend/src/main/java/com/nippy/island/nature/IslandNature.java) | 岛上天气、离线重返和岛上生态 |
 | [HarborService.java](backend/src/main/java/com/nippy/island/social/HarborService.java) | 好友登岛、同屏、互动和双边存档事务 |
+| [出行形象](frontend/src/avatar/TravelPanel.vue) 和 [角色模型](frontend/src/world/traveler.js) | 小猫穿搭、小人定制、同屏出行和挥手 |
+| [音乐面板与播放器](frontend/src/music) 和 [音乐服务](backend/src/main/java/com/nippy/island/music) | 私有曲目校验、替换、播放和音量 |
 | [SailingPanel.vue](frontend/src/social/SailingPanel.vue) | 昵称申请、好友列表、出航与移除 |
 | [FriendService.java](backend/src/main/java/com/nippy/island/social/FriendService.java) | 双向好友关系、待处理申请和拜访校验 |
 | [useIsland.js](frontend/src/island/useIsland.js) | 会话同步、服务端时钟校准和冲突后重新读取 |
@@ -136,7 +153,7 @@ java -jar backend/target/cyber-island.jar
 
 ## 接口与数据
 
-先读 `GET /api/island`。所有 POST 和好友、日记、打卡历史、收支明细的 GET 都要把最近成功响应的 `X-Island-Context` 原样放入请求头。服务端通过 HttpOnly 会话识别账号，登录后响应头带 `X-Island-Account`。转入旧游客岛时，预览和注册请求都要带 `X-Island-Id`（UUID v4），预览时只查原存档版本。请勿在 URL 或日志中写入密码、会话、游客标识或账号。
+先读 `GET /api/island`。所有 POST、DELETE 和音乐、好友、日记、打卡历史、收支明细的 GET 都要把最近成功响应的 `X-Island-Context` 原样放入请求头。服务端通过 HttpOnly 会话识别账号，登录后响应头带 `X-Island-Account`。转入旧游客岛时，预览和注册请求都要带 `X-Island-Id`（UUID v4），预览时只查原存档版本。请勿在 URL 或日志中写入密码、会话、游客标识或账号。
 
 | 接口 | 行为 |
 | --- | --- |
@@ -153,6 +170,11 @@ java -jar backend/target/cyber-island.jar
 | `POST /api/island/visit` | 需登录。传好友昵称 username 和本人 revision，返回本人存档 home 和好友岛公开场景 destination |
 | `POST /api/island/life` | 需登录。传 type、value、extra 和本人 revision，只返回本次变化的顶层字段 |
 | `POST /api/island/harbor` | 前台每 4 秒同步同岛角色，传 host、wave、leave。host 留空表示自己家。访客需在同一会话中已登岛 |
+| `GET /api/island/music` | 本人曲目的名称、大小、开关、音量和 version。没有曲目时 version 为空 |
+| `POST /api/island/music/upload` | multipart 表单的 file 为音频，替换时还要传当前 version，成功后开启播放 |
+| `GET /api/island/music/content?version=…` | 按登录身份读取本人的音频，禁止缓存 |
+| `POST /api/island/music` | 传 version、enabled 及 0 到 100 的整数 volume。曲目版本不一致时返回 409 |
+| `DELETE /api/island/music?version=…` | 删除本人的指定版本并清空播放设置 |
 | `POST /api/island/interact` | 访客传 username、revision、type 和可选 value。支持 WATER、FEED、LETTER、FLOWER、FISH、SHELL，信件和鱼种用 value |
 
 记录接口只读当前账号，按每页 20 条返回 entries 和 hasMore。下一页取最后一行的 at、id 作为游标，同毫秒按主键倒序。id 为十进制字符串。日记不再限制最近 120 条。到访和留言按岛、访客、日期和类型去重，不会更新对方的布置版本。
@@ -176,11 +198,13 @@ java -jar backend/target/cyber-island.jar
 | PICK_APPLE | 字符串 `"0"` 至 `"11"`，对应 `appleReadyAt` 的下标 |
 | ADD_TODO | 1 至 50 个字符的标题。另可传 `daily`（默认 false）、`category`（goal、study、sport、work、sleep、water、code）和 `reward`（基础奖励默认 10，可选 10、15、20、25、30） |
 | COMPLETE_TODO、DELETE_TODO | 待办编号 `todos[].id`，分别用于完成和删除 |
-| BUY、TOGGLE | throne、crown、cape、tent、balloons、windmill、boat |
+| BUY、TOGGLE | throne、crown、cape、scepter、skirt、garland、tent、balloons、windmill、boat |
 
 `xp` 为累计经验，`level` 从 1 开始。`gullItem` 为本轮礼物，`gullReadyAt` 为可领取的毫秒时间戳，`collection` 按 fries、crumbs、rod、diamond 计数。每次出航都重新验证等级、帆船和好友关系，`destination` 只含 username、name、day、level、plots、placed、appleReadyAt、serverTime 和公开的 life 场景字段。
 
 生活操作使用 [LifeDTO](backend/src/main/java/com/nippy/island/life/LifeDTO.java)。`ADD_GOAL` 的 value 是目标名，extra 为分类和天数，如 `study,30`。钓鱼用 `CAST`、`REEL`，探索用 `EXPLORE` 和 `SOUVENIR`。完整列表见 [LifeService](backend/src/main/java/com/nippy/island/life/LifeService.java)。
+
+切换形象使用 `POST /api/island/life`，示例为 `{"type":"AVATAR","revision":12,"avatar":{"type":"human","skin":1,"hair":2,"color":3}}`。type 可选 cat 或 human，肤色 0 到 3，发型 0 到 2，衣帽配色 0 到 5。服务端按等级校验，并从背包推导穿戴。同岛角色 people 仅含 username、waving、avatar 和 outfit。使用小猫时，好友看不到此前保存的小人搭配。
 
 布置由 [LayoutService](backend/src/main/java/com/nippy/island/decoration/LayoutService.java) 校验归属、边界和碰撞，单独保存当前布局和一步撤销快照。`LAYOUT` 的 value 包含物品、平面坐标和朝向，如 `throne:-1.78,2.2,45`。`STOW`、`RESTORE`、`RESET_ITEM` 传单个物品 ID，分别收起、放回和恢复原位。`UNDO_LAYOUT` 和 `RESET_LAYOUT` 分别撤销上次调整和重置全岛布局。公开场景不返回已收起物品的位置及撤销记录。
 

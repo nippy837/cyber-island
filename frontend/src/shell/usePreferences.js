@@ -25,7 +25,7 @@ export function usePreferences(notify) {
       await setSound(!sound.value)
       sound.value = !sound.value
       if (sound.value) chime()
-      notify(sound.value ? '已开启自然声' : '已静音')
+      notify(sound.value ? '已开启自然声' : '已关闭自然声')
     } catch {
       notify('当前浏览器无法播放声音')
     }

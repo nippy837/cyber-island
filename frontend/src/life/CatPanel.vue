@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue'
 import { Heart, PawPrint, PencilLine } from '@lucide/vue'
-import { clothes, items } from '../decor/furnishings.js'
+import { clothes, items, wardrobeHint } from '../decor/furnishings.js'
 import MovingNumber from '../shared/MovingNumber.vue'
 import { catDetails } from './catalog.js'
 
@@ -84,7 +84,7 @@ async function saveName() {
         <img :src="'/art/' + items[id].art" width="46" height="46" alt="" />
         <span>
           <strong>{{ items[id].name }}</strong>
-          <small>{{ island.placed.includes(id) ? '穿戴中' : items[id].hint }}</small>
+          <small>{{ island.placed.includes(id) ? '穿戴中' : wardrobeHint(id, island.placed) }}</small>
         </span>
         <button v-if="island.owned.includes(id)" class="pill" :disabled="busy" @click="emit('equip', id)">
           {{ island.placed.includes(id) ? items[id].remove : items[id].wear }}
@@ -94,7 +94,7 @@ async function saveName() {
         </button>
       </div>
     </div>
-    <small class="life-note">买下就能穿戴，摘下后留在背包里。皇冠和斗篷可以一起穿。</small>
+    <small class="life-note">买下就能穿戴。花环和皇冠只能戴一件，换下的会留在背包里。</small>
   </div>
 </template>
 
@@ -115,6 +115,15 @@ async function saveName() {
 }
 
 @media (max-width: 375px) {
+  .cat .life-list .life-row {
+    gap: 6px;
+  }
+  .life-list .life-row img {
+    width: 36px;
+  }
+  .life-list .pill {
+    padding-inline: 9px;
+  }
   .pet-face {
     width: 50px;
     height: 50px;

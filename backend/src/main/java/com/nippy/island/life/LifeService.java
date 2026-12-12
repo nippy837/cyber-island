@@ -7,6 +7,7 @@ import com.nippy.island.fishing.FishingService;
 import com.nippy.island.goal.GoalService;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.home.model.LifeState;
+import com.nippy.island.home.model.TravelAvatar;
 import com.nippy.island.nature.IslandNature;
 import com.nippy.island.pet.PetService;
 
@@ -29,6 +30,7 @@ public final class LifeService {
 
         //2、指令只在这里解析，领域服务无需依赖外部请求 DTO
         switch (input.type()) {
+            case AVATAR -> TravelAvatar.choose(island, input.avatar());
             case NAME_CAT -> PetService.rename(life, value, now);
             case PET -> PetService.pet(life, today, now);
             case FEED -> PetService.feed(island, now);

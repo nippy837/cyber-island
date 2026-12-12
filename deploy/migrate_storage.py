@@ -44,7 +44,7 @@ def copy_island(row, save):
     placed = json.loads(row["placed"])
     check(len(owned) == len(set(owned)) and set(placed) <= set(owned), "存档中有重复或未知物品")
     check(len(placed) == len(set(placed)), "重复摆放物品")
-    check(set(owned) <= {"tent", "balloons", "windmill", "boat", "crown", "cape", "throne"}, "未知物品编号")
+    check(set(owned) <= {"tent", "balloons", "windmill", "boat", "crown", "cape", "throne", "garland", "skirt", "scepter"}, "未知物品编号")
     check(set(collection) <= {"fries", "crumbs", "rod", "diamond"}, "未知收藏物，请先确认迁移规则")
     recent = history[0] if history else {}
 

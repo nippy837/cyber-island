@@ -30,6 +30,9 @@ public class LifeState {
     // 可赠送的鲜花数
     private int flowers;
 
+    // 出行形象与上次选择的小人搭配
+    private TravelAvatar avatar = TravelAvatar.CAT;
+
     // 小猫的名字
     private String catName = "小橘";
 

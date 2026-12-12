@@ -1,6 +1,7 @@
 <script setup>
+import MovingNumber from '../shared/MovingNumber.vue'
 import { ChevronRight, Paintbrush, Sailboat } from '@lucide/vue'
-import { items, treasures } from './furnishings.js'
+import { items, treasures, wardrobeHint } from './furnishings.js'
 defineProps({ island: Object, busy: Boolean, inBag: Boolean, gullAway: Boolean, fallback: Boolean })
 const emit = defineEmits(['open', 'loot', 'item'])
 </script>
@@ -32,14 +33,15 @@ const emit = defineEmits(['open', 'loot', 'item'])
   <template v-else>
     <p class="between">
       {{ inBag ? '收起的装饰随时可以放回。' : '买下后自动摆放或穿戴。'
-      }}<b><img src="/art/coin.svg" alt="金币" />{{ island.coins }}</b>
+      }}<b><img src="/art/coin.svg" alt="金币" /><MovingNumber :value="island.coins" /></b>
     </p>
     <div class="catalog">
       <template v-for="(item, id) in items" :key="id">
         <div v-if="!inBag || island.owned.includes(id)">
           <img :src="'/art/' + item.art" alt="" />
           <strong>{{ item.name }}</strong>
-          <small v-if="item.hint">{{ item.hint }}</small>
+          <small v-if="item.wear && island.placed.includes(id)" role="status">穿戴中</small>
+          <small v-else-if="item.hint">{{ wardrobeHint(id, island.placed) }}</small>
           <button v-if="island.owned.includes(id)" class="pill" :disabled="busy" @click="emit('item', id)">
             {{ island.placed.includes(id) ? item.remove || '收起' : item.wear || '摆放' }}
           </button>

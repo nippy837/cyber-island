@@ -31,10 +31,10 @@ public interface IslandMapper extends BaseMapper<IslandEntity> {
         return island == null ? 0L : island.getRevision();
     }
 
-    // 访客心跳仅核对当前出航条件和存档版本
+    // 首次在线或版本变化时读取出行形象与出航条件
     default IslandEntity findSailingStatus(String islandId) {
         LambdaQueryWrapper<IslandEntity> query = Wrappers.lambdaQuery();
-        query.select(IslandEntity::getIslandId, IslandEntity::getRevision, IslandEntity::getXp);
+        query.select(IslandEntity::getIslandId, IslandEntity::getRevision, IslandEntity::getXp, IslandEntity::getLife);
         query.eq(IslandEntity::getIslandId, islandId);
 
         return selectOne(query);

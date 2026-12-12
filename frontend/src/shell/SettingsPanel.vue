@@ -3,6 +3,8 @@ import { ChevronRight, RotateCcw } from '@lucide/vue'
 import { seasons, skies } from '../weather/weather.js'
 defineProps({
   accountLabel: String,
+  avatar: Object,
+  musicStatus: String,
   destination: Object,
   own: Boolean,
   calm: Boolean,
@@ -28,7 +30,15 @@ const emit = defineEmits(['open', 'sound', 'motion', 'reset'])
     </button>
     <button v-if="own" @click="emit('open', 'life')">岛上生活<ChevronRight :size="19" /></button>
     <button v-if="own" @click="emit('open', 'friends')">我的好友<ChevronRight :size="19" /></button>
+    <button v-if="own" @click="emit('open', 'avatar')">
+      出行形象<span class="account-name">{{ avatar?.type === 'human' ? '小人' : '小猫' }}</span>
+      <ChevronRight :size="19" />
+    </button>
     <button v-if="own" @click="emit('open', 'profile')">修改岛名<ChevronRight :size="19" /></button>
+    <button v-if="own || destination" @click="emit('open', 'music')">
+      背景音乐<span class="account-name">{{ musicStatus }}</span>
+      <ChevronRight :size="19" />
+    </button>
     <button role="switch" :aria-checked="sound" @click="emit('sound')">自然声和提示音<i></i></button>
     <button role="switch" :disabled="noMotion" :aria-checked="calm" @click="emit('motion')">
       减少动态效果{{ noMotion ? '（跟随系统）' : '' }}<i></i>

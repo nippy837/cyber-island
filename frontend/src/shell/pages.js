@@ -11,6 +11,8 @@ export const lifePages = {
 }
 export const titles = {
   ...lifePages,
+  avatar: '出行形象',
+  music: '背景音乐',
   edit: '布置小岛',
   host: '拜访好友',
   daily: '每日签到',

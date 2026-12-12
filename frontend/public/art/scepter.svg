@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <defs>
+    <linearGradient id="gold"><stop stop-color="#da7412"/><stop offset=".28" stop-color="#ffec7f"/><stop offset=".53" stop-color="#ffca20"/><stop offset=".86" stop-color="#ffa215"/><stop offset="1" stop-color="#ffde5c"/></linearGradient>
+    <radialGradient id="pearl" cx=".32" cy=".25" r=".76"><stop stop-color="#fffde0"/><stop offset=".46" stop-color="#ffe447"/><stop offset="1" stop-color="#e07909"/></radialGradient>
+    <linearGradient id="ruby" x2=".34" y2="1"><stop stop-color="#ff9384"/><stop offset=".45" stop-color="#ff2549"/><stop offset="1" stop-color="#ae0043"/></linearGradient>
+  </defs>
+  <ellipse cx="42" cy="84" rx="32" ry="5" fill="#45235024"/>
+  <g transform="rotate(34 48 48)" stroke-linejoin="round">
+    <rect x="44" y="36" width="8" height="55" rx="3" fill="url(#gold)" stroke="#cc770f" stroke-width="2"/>
+    <rect x="43" y="60" width="10" height="19" rx="2" fill="url(#ruby)" stroke="#96222f" stroke-width="1.6"/>
+    <path d="m48 4 16 18-6 15H38L32 22Z" fill="url(#ruby)" stroke="#b11146" stroke-width="2"/>
+    <path d="m48 4-5 17-11 1Zm-5 17 5 15-10-1-6-13Z" fill="#ff7788"/>
+    <path d="m48 4 7 17h9L58 37H48l7-16Z" fill="#b20a45"/>
+    <path d="m41 15 5-6-4 11-5 1Z" fill="#fff0ed"/>
+    <path d="M28 18q10 16 20 14 12 1 20-14l-6 19-14 10-14-10Z" fill="url(#gold)" stroke="#ca7117" stroke-width="2.1"/>
+    <path d="M34 31q14 10 28 0" fill="none" stroke="#fff699" stroke-width="2.5"/>
+    <g fill="url(#gold)" stroke="#cf7415" stroke-width="1.5">
+      <rect x="40" y="43" width="16" height="6" rx="3"/>
+      <rect x="40" y="57" width="16" height="5" rx="2.5"/>
+      <rect x="40" y="76" width="16" height="5" rx="2.5"/>
+    </g>
+    <g fill="url(#pearl)" stroke="#dc8510" stroke-width="1">
+      <circle cx="48" cy="4" r="4.2"/><circle cx="28" cy="18" r="4.3"/><circle cx="68" cy="18" r="4.3"/><circle cx="48" cy="90" r="6"/>
+    </g>
+  </g>
+</svg>

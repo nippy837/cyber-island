@@ -12,6 +12,7 @@ import com.nippy.island.home.IslandVO;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.home.model.LifeState;
 import com.nippy.island.home.model.Plot;
+import com.nippy.island.home.model.TravelAvatar;
 import com.nippy.island.inventory.InventoryEntity;
 import com.nippy.island.inventory.InventoryService;
 import lombok.RequiredArgsConstructor;
@@ -220,11 +221,33 @@ public class HarborService {
     ) {
     }
 
+    // 穿戴来自本人已生效的背包状态。心跳不能指定物品、等级或外观。
+    private record Appearance(
+            // 存档版本，版本未变时复用已经校验过的出航条件和穿戴
+            long revision,
+            // 本次展示的出行形象
+            TravelAvatar avatar,
+            // 当前穿戴的小猫服饰
+            List<String> outfit
+    ) {
+        private static final List<String> CLOTHES = List.of("crown", "cape", "scepter", "skirt", "garland");
+
+        static Appearance of(long revision, TravelAvatar avatar, int level, List<String> placed) {
+            TravelAvatar visible = avatar.visible(level);
+            List<String> outfit = "cat".equals(visible.type())
+                    ? CLOTHES.stream().filter(placed::contains).toList() : List.of();
+
+            return new Appearance(revision, visible, outfit);
+        }
+    }
+
     private record Berth(
             // 当前停靠的小岛
             String host,
             // 绑定的登录会话
             String context,
+            // 当前出行形象
+            Appearance appearance,
             // 最近一次在线时间
             long seen,
             // 挥手动作的结束时间
@@ -236,7 +259,11 @@ public class HarborService {
             // 同岛角色的昵称
             String username,
             // 是否正在挥手
-            boolean waving
+            boolean waving,
+            // 本次展示的出行形象
+            TravelAvatar avatar,
+            // 小猫穿戴的服饰
+            List<String> outfit
     ) {
     }
 
@@ -256,8 +283,12 @@ public class HarborService {
     }
 
     // 一次成功登岛才签发临时停靠资格，单纯上报好友昵称不能进入房间
-    public void dock(IslandOwner owner, String host) {
-        berths.put(owner.username(), new Berth(host, owner.context(), System.currentTimeMillis(), 0L));
+    public void dock(IslandOwner owner, VisitVO visit) {
+        IslandVO home = visit.home();
+        Appearance appearance = Appearance.of(home.revision(), home.life().progress().getAvatar(),
+                home.level(), home.placed());
+        berths.put(owner.username(), new Berth(visit.destination().username(), owner.context(), appearance,
+                System.currentTimeMillis(), 0L));
     }
 
     // 在同一登录会话内完成靠岸，过期后重新登岛
@@ -278,31 +309,44 @@ public class HarborService {
         Berth previous = berths.get(name);
         berths.values().removeIf(entry -> now - entry.seen() > ONLINE_MILLIS);
         VisitVO.Destination destination = null;
-        long revision;
+        boolean visiting = !name.equals(host);
 
-        //1、离开、授权过期或解除好友时停止下发场景
-        if (!name.equals(host)) {
+        //1、拜访资格和好友关系每次校验，版本未变时无需重复加载自己的生活进度和背包
+        if (visiting) {
             checkDocked(owner, host, previous, now);
-            IslandEntity home = islandMapper.findSailingStatus(owner.islandId());
-            require(home != null, "请重新登录后再出航");
-            inventoryService.load(home);
-            checkSailing(home);
-            revision = home.getRevision();
-
+        }
+        Appearance appearance = appearance(owner, previous, visiting);
+        if (visiting) {
             IslandEntity target = friendService.destination(name, host);
             destination = SceneView.of(host, target, ZonedDateTime.now(ZONE));
-        } else {
-            revision = islandMapper.findRevision(owner.islandId());
         }
 
         //2、仅返回同一座岛的角色，不暴露会话标识和其他岛的动向
         long waveUntil = previous != null && previous.host().equals(host) ? previous.waveUntil() : 0L;
-        berths.put(name, new Berth(host, owner.context(), now, pulse.wave() ? now + WAVE_MILLIS : waveUntil));
+        berths.put(name, new Berth(host, owner.context(), appearance, now,
+                pulse.wave() ? now + WAVE_MILLIS : waveUntil));
         List<Person> people = berths.entrySet().stream()
                 .filter(entry -> entry.getValue().host().equals(host))
-                .map(entry -> new Person(entry.getKey(), entry.getValue().waveUntil() > now))
+                .map(entry -> new Person(entry.getKey(), entry.getValue().waveUntil() > now,
+                        entry.getValue().appearance().avatar(), entry.getValue().appearance().outfit()))
                 .sorted(Comparator.comparing(Person::username))
                 .toList();
-        return new Harbor(people, revision, destination);
+        return new Harbor(people, appearance.revision(), destination);
+    }
+
+    private Appearance appearance(IslandOwner owner, Berth previous, boolean visiting) {
+        if (previous != null && previous.context().equals(owner.context())
+                && previous.appearance().revision() == islandMapper.findRevision(owner.islandId())) {
+            return previous.appearance();
+        }
+
+        IslandEntity home = islandMapper.findSailingStatus(owner.islandId());
+        require(home != null, "请重新登录后再出航");
+        inventoryService.load(home);
+        if (visiting) {
+            checkSailing(home);
+        }
+
+        return Appearance.of(home.getRevision(), home.getLife().getAvatar(), home.level(), home.getPlaced());
     }
 }

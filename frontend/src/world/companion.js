@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { cylinder, oval, place, ring } from './shapes.js'
 import { model, sides, ink, ivory, gold, teal } from './lifeShapes.js'
+import { makeWardrobe, poseWardrobe, dressKitten } from './wardrobe.js'
 import { makeCrown, makeCape } from './royal.js'
 
 const fur = 0xffae48
@@ -11,9 +12,9 @@ export function makeKitten() {
   const cat = new T.Group()
   const body = model(cat, null, 0, 0.225, 0, (root) => {
     oval(root, fur, 0, 0.007, -0.047, 0.197, 0.213, 0.22)
-    oval(root, white, 0, -0.013, 0.064, 0.147, 0.165, 0.108)
+    oval(root, white, 0, -0.013, 0.092, 0.138, 0.165, 0.122)
     ring(root, teal, 0, 0.135, 0, 0.16, 0.021)
-    oval(root, gold, 0, 0.109, 0.172, 0.036)
+    oval(root, gold, 0, 0.109, 0.185, 0.036)
   })
   const head = model(cat, null, 0, 0.48, 0.03, (root) => {
     oval(root, fur, 0, 0, 0, 0.252, 0.212, 0.226)
@@ -39,18 +40,42 @@ export function makeKitten() {
   })
   const paws = sides.flatMap((side) =>
     sides.map((end) => {
-      const paw = oval(cat, white, side * 0.103, 0.066, end * 0.118, 0.076, 0.066, 0.098)
+      const paw = model(cat, null, side * 0.103, 0.066, end * 0.118, (root) =>
+        oval(root, white, 0, 0, 0, 0.076, 0.066, 0.098),
+      )
       return { paw, end, phase: side * end }
     }),
   )
   const crown = makeCrown(head)
   const cape = makeCape(body)
-  crown.visible = cape.visible = false
+  cat.userData.rig = { head, body, eyes, tail, paws, crown, cape, ...makeWardrobe(cat, head, body) }
+  dressKitten(cat)
   cat.traverse((m) => {
     m.castShadow = false
   })
-  cat.userData.rig = { head, body, eyes, tail, paws, crown, cape }
   return cat
+}
+
+// 同一海港共享网格和材质，骨架独立，换装和挥手不会串到其他访客。
+export function createKittenFactory() {
+  let template
+  return () => {
+    template ??= makeKitten()
+    const cat = new T.Group()
+    const copies = new Map([[template, cat]])
+    template.traverse((node) => {
+      if (node === template) return
+      const copy = node.clone(false)
+      copies.get(node.parent).add(copy)
+      copies.set(node, copy)
+    })
+    const { paws, ...parts } = template.userData.rig
+    const rig = {}
+    for (const [name, node] of Object.entries(parts)) rig[name] = copies.get(node)
+    rig.paws = paws.map(({ paw, ...rest }) => ({ paw: copies.get(paw), ...rest }))
+    cat.userData.rig = rig
+    return cat
+  }
 }
 
 // 走草地小径去门廊、遮阳伞和码头。两端有落差的路段由猫咪跳过。
@@ -99,7 +124,7 @@ function path(start, end) {
 }
 
 export function createCompanion(scene, cat) {
-  const { head, eyes, paws, tail, body, crown, cape } = cat.userData.rig
+  const { head, eyes, paws, tail, body, cape } = cat.userData.rig
   const vessel = cat.parent.children.find((node) => node.userData.part === 'boat')
   const throne = cat.parent.children.find((node) => node.userData.part === 'throne')
   const house = cat.parent.getObjectByName('houseAnchor')
@@ -196,8 +221,7 @@ export function createCompanion(scene, cat) {
 
   function sync(state, now, night, sky, own) {
     const life = state.life || {}
-    crown.visible = state.placed.includes('crown')
-    cape.visible = state.placed.includes('cape')
+    dressKitten(cat, state.placed)
     const changed = initial !== own
     const hasBoat = state.placed.includes('boat')
     available = own && state.placed.includes('throne')
@@ -331,6 +355,7 @@ export function createCompanion(scene, cat) {
       paw.position.y = 0.066 + Math.max(walk * phase, 0) * 0.069
       paw.position.z = end * (0.118 + stretch * 0.115 + sleeping * 0.061) + walk * phase * 0.061
     }
+    poseWardrobe(cat.userData.rig, walk, Math.min(1, jump * 2), sleeping)
     shadow.position.set(x, ground + 0.012, z)
     shadow.scale.set(0.292, 0.249, 1)
     shadow.material.opacity = Math.max(0, 0.18 - jump * 0.34)

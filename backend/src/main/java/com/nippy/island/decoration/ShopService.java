@@ -23,7 +23,13 @@ public final class ShopService {
             // 小猫皇冠
             "crown", 60,
             // 小猫红斗篷
-            "cape", 40
+            "cape", 40,
+            // 国王权杖
+            "scepter", 90,
+            // 桑巴草裙
+            "skirt", 60,
+            // 热带花环
+            "garland", 45
     );
 
     private ShopService() {
@@ -39,7 +45,7 @@ public final class ShopService {
         //2、扣款和归属变更随存档一并提交
         island.setCoins(island.getCoins() - price);
         island.getOwned().add(item);
-        LayoutService.placePurchase(island, item);
+        equip(island, item);
     }
 
     public static void toggle(IslandEntity island, String item) {
@@ -58,7 +64,17 @@ public final class ShopService {
 
         //2、帆船和服饰只切换展示状态，不覆盖布局撤销记录
         if (!island.getPlaced().remove(item)) {
-            island.getPlaced().add(item);
+            equip(island, item);
         }
+    }
+
+    // 购买和重新穿戴共用同一个头饰位，换下的头饰留在背包中
+    private static void equip(IslandEntity island, String item) {
+        if ("crown".equals(item)) {
+            island.getPlaced().remove("garland");
+        } else if ("garland".equals(item)) {
+            island.getPlaced().remove("crown");
+        }
+        LayoutService.placePurchase(island, item);
     }
 }
