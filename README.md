@@ -1,6 +1,6 @@
 # 小满岛 · 我的赛博小岛
 
-在海边种一份菜，摘颗苹果，回家给小猫煮碗汤。可以留在窗边看海，也可以去朋友的小岛串门。
+在海边种一份菜，摘颗苹果，回家给小猫煮碗汤。跟着小猫去潮汐湾找鱼，带回家养在窗边。
 
 ![小满岛实机画面](docs/island.png)
 
@@ -9,7 +9,7 @@
 直接点「种下第一份菜」。第一株蔬菜 8 秒就熟，等待时可以摘苹果、进屋摸猫。收菜后花 5 金币添个厨房，给小猫煮一碗汤。底部每次只提示下一步，点 × 跳过。想重新上手，在「设置 → 新手任务与玩法」继续。
 
 - **在岛上**　点实景中的菜地、苹果、小屋，也能用底栏。登录后，好友、背包、钓鱼、建设和日记都在「生活」。
-- **在屋里**　摸摸小猫，开灯、点壁炉、翻相册，点衣橱给它换装。想一键找到家具，点「屋内」或画面右边的取景框。点左上角「出门」回岛。
+- **在屋里**　摸摸小猫，开灯、点壁炉、翻相册，点衣橱给它换装。想一键找到家具，点「屋内」或画面右边的取景框。解锁楼层后点楼梯或楼层号上下楼。点左上角「出门」回岛。
 
 ## 登录与换岛
 
@@ -49,23 +49,47 @@
 
 | 菜园 | 五级小屋 |
 | --- | --- |
-| ![菜地里的胡萝卜、小番茄和南瓜](docs/garden.png) | ![夜晚的小屋、望远镜和花房](docs/cottage.png) |
+| ![菜地里的胡萝卜、小番茄和南瓜](docs/garden.png) | ![夜晚的一楼客厅、鱼缸和壁炉](docs/cottage.png) |
 
 | 小屋外观 | 岛主等级 | 本次材料 | 新增用途 |
 | --- | --- | --- | --- |
-| <img src="frontend/public/art/house-1.webp" width="72" alt="红瓦木屋"> ① 温馨木屋 | 1 | 初始拥有 | 壁炉、衣橱和沙发，屋外一块菜地 |
+| <img src="frontend/public/art/house-1.webp" width="72" alt="红瓦木屋"> ① 温馨木屋 | 1 | 初始拥有 | 壁炉、衣橱、鱼缸和沙发，屋外一块菜地 |
 | <img src="frontend/public/art/house-2.webp" width="72" alt="花园小屋"> ② 花园小屋 | 1 | 5 金币 | 多一块菜地。厨房消耗一份食材，亲密度 +2 |
-| <img src="frontend/public/art/house-3.webp" width="72" alt="蓝瓦阁楼"> ③ 阁楼海景房 | 3 | 180 金币、1 木材 | 再多一块菜地。晴夜用望远镜许愿 |
-| <img src="frontend/public/art/house-4.webp" width="72" alt="双层别墅"> ④ 双层别墅 | 8 | 600 金币、3 木材 | 用留声机听自己上传的音乐 |
-| <img src="frontend/public/art/house-5.webp" width="72" alt="玻璃花房"> ⑤ 玻璃花房庄园 | 12 | 1200 金币、4 木材 | 花房每天可浇一次水，所有生长中的花和菜剩余时间缩短四分之一 |
+| <img src="frontend/public/art/house-3.webp" width="72" alt="蓝瓦阁楼"> ③ 阁楼海景房 | 3 | 180 金币、1 木材 | 加盖二楼，再多一块菜地。晴夜用望远镜许愿 |
+| <img src="frontend/public/art/house-4.webp" width="72" alt="双层别墅"> ④ 双层别墅 | 8 | 600 金币、3 木材 | 扩建阳台和音乐角，用留声机听自己上传的音乐 |
+| <img src="frontend/public/art/house-5.webp" width="72" alt="玻璃花房"> ⑤ 玻璃花房庄园 | 12 | 1200 金币、4 木材 | 三楼花房每天可浇一次水，所有生长中的花和菜剩余时间缩短四分之一 |
 
 在「生活 → 建设」换回旧外观，已解锁的家具、功能和地块都会保留。岛主 4 级还可花 180 金币单独扩建一块菜地。已在旧版建过菜园的玩家自动拥有这块地。
 
-### 小猫的圣诞礼物
+### 给小猫换个造型
+
+| 奶油圆润 | 蓬松团子 | 糯米团子 |
+| --- | --- | --- |
+| ![奶油圆润，短毛和豆豆眼](docs/cream.png) | ![蓬松团子，长毛和眯眼笑](docs/cloud.png) | ![糯米团子，椭圆眼和短线腮红](docs/mochi.png) |
+
+进屋点「换装 → 小猫外观」。可以直接套用三种造型，也能保留自己的体型，只换一双耳朵或一种毛色。点滑杆微调毛长、蓬松度和圆润度。点右上角放大，拖动旋转，双指或滚轮缩放，轻点回正。隐藏穿搭只影响预览。
+
+- **留住搭配**　试玩点「应用外观」，登录后点「保存外观」。「收藏」可以记住最多六套造型和当前穿搭。换上收藏时，其他岛上的装饰不会跟着改动。
+- **圣诞礼物**　衣橱里的整套礼物免费。默认戴蝴蝶结、披红色小斗篷、拿苹果糖，也能把糖换成拐杖糖或姜饼人。
+- **和小猫玩**　取景框点「跟着小猫」。轻点摸摸它，近景按住再左右轻揉，小猫会眯着眼蹭手。摇动手指不会重复领亲密。雨天找屋檐，雪天看脚印，收菜后跟它沿小桥走一段。
+- **和朋友见面**　选择小猫出行时，好友可以看到小猫当前的外观和穿戴。相册保留拍照时的造型，之后换装不改旧照片。
 
 ![戴圣诞蝴蝶结、披红色小斗篷、手持苹果糖的小猫](docs/christmas.png)
 
-进屋点「换装」，免费领取整套圣诞礼物。蝴蝶结和红色小斗篷可以配苹果糖、圣诞拐杖糖或姜饼人。换下的物品保留在衣橱中。
+### 第一次出海
+
+游客点底栏「出海」，登录后点「生活 → 出海」，也可以点灯塔。新手从潮汐湾出发，免费且无需帆船。
+
+1. 从两件随机装备里选一件。鱼食袋适合多带几条鱼，轻帆便于多停留，探照灯有助于找锦鲤。
+2. 每趟最多四站。浅滩容易交朋友，下潜可能遇到稀有鱼。点亮的小鱼可以直接喂，鱼食用完可以消耗体力陪它。信任足够就邀请回家。
+3. 第二站后再选一次补给。想休息就去海草湾。遇到沉船时，搬木箱有固定收获，摸宝箱可能让本航次的金币、木材、贝壳减半。船上的鱼始终安全。
+4. 「返航」后再确认结算，每走一站获得 2 经验。中途可以稍后继续。潮汐湾每天前两趟有收获，其他航线各一次，以出发日计。之后可以畅游，畅游不带回鱼和航程物资。
+
+| 潮汐湾 | 查看小鱼 |
+| --- | --- |
+| ![在潮汐湾和带队小猫寻找小鱼](docs/bay.png) | ![在小屋的鱼缸观察和投喂小鱼](docs/aquarium.png) |
+
+**回家养鱼**　小屋一楼的鱼缸可摆在窗边或靠墙矮柜。能养 3 条，建设水下世界后增加到 10 条，多出的鱼先放进鱼篓。在鱼缸中轻点小鱼可跟随，双指可以放大。首次带回的小鱼有 5 点亲密度。每种鱼每天可以投喂一次，亲密度增加 10，最多 100。第一次喂有回礼，之后有机会收到木材、金币、贝壳或面包屑。达到 30 后，海里遇到同种鱼时更容易建立信任。
 
 ### 生活、建设和远航
 
@@ -76,7 +100,7 @@
 | 生活 → 钓鱼 | 2 级可借竿，抛竿后等浮漂动了再点「收竿」。普通鱼竿 4 至 8 秒，海鸥鱼竿 2 至 4 秒。8 种鱼随岛上天气、昼夜和奇观出现。每种鱼首次亲手钓起可得 5 经验，之前收到好友送的同种鱼也能获得。可卖出、放生、送好友或放进鱼缸。 |
 | 生活 → 建设 | 木屋有五个阶段，已解锁外观可以免费换回。在沙滩捡漂流木或出海探险可以获得木材。4 级可扩建菜园，8 级可建水下世界，15 级开放森林瀑布和温泉，20 级开放天文台，30 级可建私人群岛。 |
 | 生活 → 背包 → 布置小岛 | 从 1 级开始就能移动、旋转和收起物品。也可以从「生活 → 建设」进入。 |
-| 生活 → 出海 | 购买并摆放帆船后，10 级能去无人岛，12 级能潜入珊瑚礁，30 级建好私人群岛后能到访群岛。三条航线每天首次出发分别得 10、15、25 经验，木材分别为 1–3、2–4、3–5，贝壳分别为 1–5、2–6、3–7。每条航线首次抵达再得一颗钻石，首次收藏纪念物分别得 15、25、50 金币。当天点「再去看看」可以继续探索。 |
+| 生活 → 出海 | 购买并摆放帆船后，10 级能去无人岛，12 级能潜入珊瑚礁，30 级建好私人群岛后能到访群岛。三条航线每天首次出发分别得 10、15、25 经验，木材分别为 1–3、2–4、3–5，贝壳分别为 1–5、2–6、3–7。每条航线首次抵达再得一颗钻石，首次收藏纪念物分别得 15、25、50 金币。每天首次的航线奖励在出发时结算，航程中另得的收获在返航时结算。 |
 
 | 无人岛 | 珊瑚礁 | 私人群岛 |
 | --- | --- | --- |
@@ -84,7 +108,7 @@
 
 ### 给小猫布置一个王座
 
-![戴着皇冠、披着红斗篷的小猫坐在国王高背椅上，游戏模型特写](docs/royal.png)
+![小屋里的国王装扮，皇冠、红色斗篷和权杖](docs/royal.png)
 
 在「商店」买下国王高背椅（120 金币），点椅背请小猫入座，再点一次让它下去玩。小皇冠（60 金币）和红斗篷（40 金币）买下后自动穿戴。进屋点「换装」就能继续搭配。
 
@@ -95,7 +119,7 @@
 
 ### 带着装扮去做客
 
-![上排为小猫的花环、草裙和国王套装，下排为不同发型、肤色和衣帽颜色的出行小人](docs/travel.png)
+![出行形象面板显示本人在岛上保存的猫咪和穿搭](docs/travel.png)
 
 - **猫咪衣橱**　在商店挑选国王权杖（90 金币）、桑巴草裙（60 金币）和热带花环（45 金币）。同一部位只保留一件穿戴中的物品，头饰、斗篷、手持物和草裙可以搭配。
 - **出行形象**　默认由穿着当前搭配的小猫乘船。达到 5 级（累计 200 经验）免费解锁小人，点「生活 → 好友 → 出行形象」或「设置 → 出行形象」，选好发型、肤色和衣帽颜色，拖动预览旋转，点「保存出行形象」。切回小猫仍保留上次保存的小人搭配。岛上原来的猫咪伙伴一直都在。
@@ -115,7 +139,7 @@
 | ![斜雨落在海面上，灯塔和小屋亮起灯](docs/storm.png) | ![雪落在树梢和屋顶上，海鸥叼着薯条飞过](docs/snow.png) |
 
 - 小岛所在海域共用天气。按北京时间每周一换季，四周轮回。晴朗、多云、小雨、大雨、暴雨、雾和雪天的出现概率随季节变化，天气通常每 6 至 18 分钟变化一次。夏天多阵雨，冬天才会自然降雪。无需定位。
-- 点顶部天气或「设置 → 岛上天气」可预览不同季节的场景。30 秒后自动恢复，也可以点天气上的「×」提前结束。预览只影响自己的画面和环境音。实际生长、图鉴和钓鱼由服务端时间决定。
+- 点顶部天气或「设置 → 岛上天气」可预览季节、天气和晨光、午后、黄昏、月夜。30 秒后自动恢复，也可以点天气上的「×」提前结束。预览只影响自己的画面和环境音。实际生长、图鉴和钓鱼由服务端时间决定。
 - 雨中花和蔬菜以平时的 1.5 倍速度生长。雨势还会影响海色、水圈、风车和灯光。打开自然声可以听雨。下雪时，屋顶、草地和树梢会积雪。开启「减少动态效果」时，雨雪静止，礼物直接落地。
 - 晴天或多云时可能看见小鱼跃出海面。暖季晴天有蝴蝶，夜间有萤火虫。海边偶尔有漂流瓶，记得趁它漂走前点开读信。
 - 雨后留意蘑菇。晴朗或多云的白天，开花的花圃和菜园会吸引蜜蜂。鱼缸里有鱼或建成水下世界时，岸边会出现水獭。码头旁还可以依季节收集樱花签、金海星、枫叶和雪晶。
@@ -164,6 +188,8 @@ java -jar backend/target/cyber-island.jar
 | [AccountForm.vue](frontend/src/account/AccountForm.vue) | 注册、登录和游客岛转入选项 |
 | [AccountService.java](backend/src/main/java/com/nippy/island/account/AccountService.java) | 账号校验、密码摘要和游客岛迁移事务 |
 | [App.vue](frontend/src/App.vue) | 操作栏、对话框、键盘与触摸事件 |
+| [小猫造型](frontend/src/life/catLooks.js)、[骨架](frontend/src/world/companion.js)、[动作](frontend/src/world/catMotion.js)、[绒毛](frontend/src/world/fur.js) | 造型约束与默认值需要和 CatLook 对齐。造型选择与服装分开，预览、室内、出行复用同一套模型 |
+| [航程规则](backend/src/main/java/com/nippy/island/exploration/VoyageService.java)、[鱼缸](backend/src/main/java/com/nippy/island/fishing/AquariumService.java) | 服务器锁定手牌与结算，浏览器负责展示、选鱼与手势 |
 | [小屋](frontend/src/home)、[室内建模](frontend/src/world/interior) 和 [近景镜头](frontend/src/world/camera.js) | 室内交互、解锁能力、镜头控制 |
 | [FarmingService](backend/src/main/java/com/nippy/island/farming/FarmingService.java) 和 [菜园模型](frontend/src/world/kitchenGarden.js) | 花菜共用时间和结算规则，按地块显示生长阶段 |
 | [TrialController](backend/src/main/java/com/nippy/island/web/TrialController.java) | 服务端会话试玩、版本校验与注册转存 |
@@ -203,7 +229,7 @@ java -jar backend/target/cyber-island.jar
 | 接口 | 行为 |
 | --- | --- |
 | `GET /api/island` | 返回游客初始岛、当前会话试玩或登录账号的岛和规则，历史记录按需加载 |
-| `POST /api/island/trial` | 未登录，传 type、revision 和操作参数。支持播种、收获、摘苹果、免费换装、摸猫、升二级、煮汤和指引 |
+| `POST /api/island/trial` | 未登录，传 type、revision 和操作参数。支持播种、收获、摘苹果、免费换装、外观收藏、摸猫、升二级、煮汤、指引、潮汐湾和鱼缸 |
 | `GET /api/island/album` | 私人时间轴，后续页传 beforeAt 和 beforeId |
 | `POST /api/island/album` | 手动留念。服务端拍摄当前主岛，不接收上传的场景或时间，不改变游戏版本 |
 | `GET /api/island/goal-archive` | 本人纪念树，后续页传 beforeId，单棵查询传 id |
@@ -248,9 +274,18 @@ java -jar backend/target/cyber-island.jar
 | PICK_APPLE | 字符串 `"0"` 至 `"11"`，对应 `appleReadyAt` 的下标 |
 | BUY、TOGGLE | throne、crown、cape、scepter、skirt、garland、tent、balloons、windmill、boat、hollyBow、snowCape、candyApple、candyCane、gingerbread。BUY 还支持 christmasSet |
 
-`xp` 为累计经验，`level` 从 1 开始。`gullItem` 为本轮礼物，`gullReadyAt` 为可领取的毫秒时间戳，`collection` 按 fries、crumbs、rod、diamond 计数。每次出航都重新验证等级、帆船和好友关系，`destination` 只含 username、name、day、level、plots、beds、placed、appleReadyAt、serverTime 和公开的 life 场景字段。 食材和指引状态仅岛主可见。
+`xp` 为累计经验，`level` 从 1 开始。`gullItem` 为本轮礼物，`gullReadyAt` 为可领取的毫秒时间戳，`collection` 按 fries、crumbs、rod、diamond 计数。每次出航都重新验证等级、帆船和好友关系，`destination` 只含 username、name、day、level、plots、beds、placed、appleReadyAt、serverTime 和公开的 life 场景字段。食材和指引状态仅岛主可见。
 
-生活操作使用 [LifeDTO](backend/src/main/java/com/nippy/island/life/LifeDTO.java)。小屋与菜园使用 `UPGRADE`、`HOUSE`、`SOUP`、`WISH`、`IRRIGATE`。`GUIDE` 传 start 或 skip。钓鱼用 `CAST`、`REEL`，探索用 `EXPLORE` 和 `SOUVENIR`。完整列表见 [LifeService](backend/src/main/java/com/nippy/island/life/LifeService.java)。
+生活操作使用 [LifeDTO](backend/src/main/java/com/nippy/island/life/LifeDTO.java)。小屋与菜园使用 `UPGRADE`、`HOUSE`、`SOUP`、`WISH`、`IRRIGATE`。`GUIDE` 传 start 或 skip。钓鱼用 `CAST`、`REEL`，航程用 `VOYAGE`、`CHOOSE` 和 `LAND`。旧版 `EXPLORE` 仍可用，纪念物用 `SOUVENIR`。完整列表见 [LifeService](backend/src/main/java/com/nippy/island/life/LifeService.java)。
+
+| 操作 | 参数与约束 |
+| --- | --- |
+| `CAT_LOOK`、`CAT_PIN` | `catLook` 为 [CatLook](backend/src/main/java/com/nippy/island/home/model/CatLook.java) 的 14 项设置，数值为 0 到 100 的整数。前者应用外观，后者收藏外观和服务端的当前穿搭 |
+| `CAT_APPLY`、`CAT_UNPIN` | `value` 为当前账号的收藏 ID。应用时校验物品归属，仅切换穿搭槽 |
+| `VOYAGE` | `value` 为 tide、wild、reef、archipelago。每座岛至多保存一趟未完成航程 |
+| `CHOOSE`、`LAND` | 选择时只提交 `life.voyage.run.choices` 中的一个 `value`。返航不传收获清单。两者均校验版本 |
+| `FISH_FEED`、`TANK`、`UNTANK` | `value` 为鱼种编号。亲密和投喂次数按鱼种记录，取放鱼不会重置当日次数 |
+| `TANK_PLACE` | `value` 为 window 或 shelf，位置可随时切换 |
 
 切换形象使用 `POST /api/island/life`，示例为 `{"type":"AVATAR","revision":12,"avatar":{"type":"human","skin":1,"hair":2,"color":3}}`。type 可选 cat 或 human，肤色 0 到 3，发型 0 到 2，衣帽配色 0 到 5。服务端按等级校验，并从背包推导穿戴。同岛角色 people 仅含 username、waving、avatar 和 outfit。使用小猫时，好友看不到此前保存的小人搭配。
 
@@ -265,5 +300,7 @@ java -jar backend/target/cyber-island.jar
 ## 界面与验证
 
 参照 [apple-design-skill](https://github.com/dickwu/apple-design-skill/tree/244c4464ceac61de5aedbf5e406fe4734bade999) 实现。控件使用系统字体、Lucide 图标和手绘 SVG。玻璃材质只用于浮动操作层（`materials.md › Liquid Glass`）。移动端按 44 像素点击区域设计（`buttons.md › Best practices`）。支持系统减少动态效果（`motion.md › Best practices`）和浅深配色。三维场景、海浪和昼夜变化是本项目的设计选择。
+
+设置中的「画质」只影响当前设备。自动档按帧间隔调节分辨率和绒毛数量，省电档目标 30 帧，精细档保留更高像素预算。接触阴影会随猫咪的姿势调整，近景按设备负载启用基于深度的虚化。衣橱、鱼缸在前台时限制背景场景的刷新频率。
 
 无 WebGL 2 时使用静态全景，种植和小屋操作仍可通过底栏进入。[验收步骤](deploy/README.md#发布前验收)涵盖时间模拟、种植收益、并发请求、室内交互、触控镜头与装扮。移动端视口测试不能替代手机真机性能测试。

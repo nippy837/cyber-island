@@ -18,6 +18,22 @@
 | cyber_island_visit、cyber_island_album、cyber_island_goal_archive | SELECT、INSERT |
 | cyber_island_log | INSERT |
 
+### 小猫外观、收藏和航程
+
+适用于已有菜园版本。先查询列，再按需执行 [cat_look.sql](../backend/cat_look.sql) 和 [voyage.sql](../backend/voyage.sql)。三条 ALTER 在 MySQL 8 上使用 `ALGORITHM=INSTANT`，DDL 会独立提交。遇到锁等待或某列已存在时，重新查询，只加缺失的列。全新建库使用下方建表脚本即可。
+
+```sql
+SELECT table_name, column_name, data_type, is_nullable
+FROM information_schema.columns
+WHERE table_schema = DATABASE()
+  AND ((table_name = 'cyber_island' AND column_name IN ('cat_look','cat_styles','voyage'))
+    OR (table_name = 'cyber_island_album' AND column_name = 'cat_look'));
+```
+
+发布前确认四行均为可空 JSON。原有用户首次读取时沿用已存的毛色、花纹、耳朵、尾巴和瞳色，补齐其余参数。旧相册按照片中的历史外观渲染。新照片只保存当时的外观，收藏列表和未结算航程仅岛主可见。无需清空老岛、更新价格或重复执行小屋差价补偿。
+
+回滚到菜园版时保留新增列。旧包能继续读写原字段，期间新造型与进行中的航程在旧界面不可见。恢复新包后可继续。发布前后分别复核原岛屿和相册行数，并核对一次账号读档、试玩和访客模式。
+
 ### 菜园与小屋
 
 1. **先加列**　已分表的旧实例在发布前执行 [garden.sql](../backend/garden.sql)。先查 `information_schema.columns`，只执行缺失列对应的语句。MySQL 8 使用 `ALGORITHM=INSTANT`，分别增加可空的 `cyber_island.farm` 和 `cyber_island_album.beds`。DDL 会独立提交，遇到超时先核对状态。新库的建表脚本已含这两列。
@@ -84,17 +100,36 @@ EXPECTED_CURRENT_SHA256='已核对的64位校验值' ./deploy/publish.sh ubuntu@
 
 ## 发布前验收
 
-先执行 `./build.sh`。时间模拟从 Jar 加载 Java 21 领域代码。镜头测试只依赖前端已安装的 Three.js。这两项不连接数据库。带 --isolated 的检查会注册临时账号并写入数据，只能在连接独立测试库的本机实例上运行。实例监听 127.0.0.1:8080，使用 HTTP 时设置 COOKIE_SECURE=false。界面检查需要本地 Chrome 和可由 Node 加载的 Playwright。
+先执行 `./build.sh`。时间模拟从 Jar 加载 Java 21 领域代码。镜头和动作测试使用前端安装的 Three.js。这三项不连接数据库。带 --isolated 的检查只能在连接独立测试库的本机实例上运行，账号和接口用例会注册临时用户并写入测试数据。实例监听 127.0.0.1:8080，使用 HTTP 时设置 COOKIE_SECURE=false。界面检查需要本地 Chrome 和可由 Node 加载的 Playwright。
 
 ```bash
 ./deploy/verify-time.sh
 node deploy/verify-camera.mjs
+node deploy/verify-motion.mjs
 python3 -B deploy/verify.py --isolated
 node deploy/verify-outfit.cjs --isolated
 node deploy/verify-ui.cjs --isolated
+node deploy/verify-companion.cjs --isolated
+# 安装了 Playwright WebKit 时也可检查触摸布局与键盘缩放
+node deploy/verify-companion.cjs --isolated --webkit
 ```
 
-验收后清理独立测试实例与测试库。正式发布使用已验收的同一份 Jar。
+外观与航程验收走本机试玩，检查混搭、跨页保留草稿、收藏、重载、触控缩放、邀请小鱼、投喂和移动鱼缸。Chrome 用例还会让主画布失去 WebGL 上下文再恢复，验证减少动态时能重新绘制。换机型验证时应记录浏览器、设备像素比、画质档、实际画布分辨率和采样时长。模拟手机视口只反映布局和输入兼容性。验收后清理独立测试实例与测试库。正式发布使用已验收的同一份 Jar。
+
+### 实测帧间隔
+
+关闭其他渲染任务后依次执行。原始 JSON 写到标准输出，进度写到标准错误。使用本机隔离实例的匿名首页和独立浏览器上下文，不需要登录。
+
+```bash
+node deploy/measure-frames.cjs --isolated
+node deploy/measure-frames.cjs --isolated --fine
+node deploy/measure-frames.cjs --isolated --phone
+node deploy/measure-frames.cjs --isolated --phone --soft
+node deploy/measure-frames.cjs --isolated --phone --webkit
+node deploy/measure-frames.cjs --isolated --phone --cpu4
+```
+
+全岛、跟猫、室内和猫咪近景在稳定后各采样 8 秒。衣橱蓬松造型采样 4.8 秒，停下操作后再测 2.2 秒。脚本按画布记录主帧缓冲的颜色清屏，排除离屏通道。FPS 表示每秒提交的画面数，P95 是按帧间隔从小到大排列的第 95 百分位，单位为毫秒。衣橱闲置应停止绘制，背后的主场景主动降频。`--cpu4` 使用 Chrome 调试协议模拟 CPU 四倍降速。设备发热、续航、系统合成和屏幕实际显示帧率需另测。
 
 ## 排查请求
 
