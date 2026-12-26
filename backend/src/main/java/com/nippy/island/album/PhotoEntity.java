@@ -5,11 +5,13 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
+import com.nippy.island.home.model.Plot;
 import com.nippy.island.social.VisitVO;
 import lombok.Getter;
 import lombok.Setter;
 
 import java.time.LocalDate;
+import java.util.List;
 
 @Getter
 @Setter
@@ -35,4 +37,7 @@ public class PhotoEntity {
     // 只存重绘一帧所需的可见状态
     @TableField(typeHandler = JacksonTypeHandler.class)
     private VisitVO.Destination scene;
+
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private List<Plot> beds;
 }

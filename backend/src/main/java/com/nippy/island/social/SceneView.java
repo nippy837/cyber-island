@@ -20,6 +20,7 @@ public final class SceneView {
         long timestamp = now.toInstant().toEpochMilli();
         SeaWeather.Period period = SeaWeather.at(timestamp);
         LifeState life = target.getLife();
+        target.getFarm().unlock(life);
         // 拍下长成的瞬间。好友到访时只推算画面，不替岛主结算离线进度
         int treeTarget = life.isTreeMatured() || life.getArchivedGoals() == 0 ? IslandNature.TREE_DAYS : 0;
         int treeDays = (int) Math.min(day, treeTarget);
@@ -29,6 +30,6 @@ public final class SceneView {
                 LayoutService.visibleLayout(life, target.getPlaced()), life.getHidden(), life.getTrophies());
 
         return new VisitVO.Destination(username, target.getName(), day, target.getPlots(), target.getPlaced(),
-                target.getAppleReadyAt(), timestamp, target.level(), scene);
+                target.getAppleReadyAt(), timestamp, target.level(), scene, target.getFarm().getBeds());
     }
 }

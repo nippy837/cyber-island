@@ -30,6 +30,7 @@ public class IslandStore {
             }
         }
 
+        island.getFarm().unlock(island.getLife());
         return island;
     }
 

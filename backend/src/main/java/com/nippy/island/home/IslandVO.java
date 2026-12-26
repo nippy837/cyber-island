@@ -3,6 +3,7 @@ package com.nippy.island.home;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.nippy.island.exploration.ExplorationService;
 import com.nippy.island.farming.FarmingService;
+import com.nippy.island.home.model.FarmState;
 import com.nippy.island.home.model.LifeState;
 import com.nippy.island.home.model.Plot;
 import com.nippy.island.social.VisitTrace;
@@ -37,6 +38,7 @@ public record IslandVO(
         int harvests,
         // 三个花圃，未播种的位置为 null
         List<Plot> plots,
+        FarmState farm,
         // 已购买的装饰编号
         List<String> owned,
         // 已摆放的装饰编号
@@ -45,14 +47,16 @@ public record IslandVO(
         List<Long> appleReadyAt,
         // 北京时间今天的日期
         String today,
-        // 播种和收获共用的花期与奖励，按种子编号索引
-        Map<String, FarmingService.Flower> seeds,
+        // 播种和收获共用的生长期与奖励，按种子编号索引
+        Map<String, FarmingService.Seed> seeds,
         // 出航条件和奖励，按海域编号索引
         Map<String, ExplorationService.Route> routes,
         // 展示和结算共用的物价、奖励和解锁条件
         IslandRules rules,
         // 今日或昨日到访者留在本人岛上的痕迹
         List<VisitTrace> traces,
+        // 已开始的游客试玩，可随注册一起保存
+        boolean trial,
         // 服务端当前时间，Unix 毫秒时间戳
         long serverTime
 ) {

@@ -64,7 +64,7 @@ public interface IslandMapper extends BaseMapper<IslandEntity> {
     default IslandEntity findDestination(String islandId) {
         LambdaQueryWrapper<IslandEntity> query = Wrappers.lambdaQuery();
         query.select(IslandEntity::getIslandId, IslandEntity::getName, IslandEntity::getCreatedOn,
-                IslandEntity::getPlots, IslandEntity::getAppleReadyAt, IslandEntity::getXp,
+                IslandEntity::getPlots, IslandEntity::getFarm, IslandEntity::getAppleReadyAt, IslandEntity::getXp,
                 IslandEntity::getLife);
         query.eq(IslandEntity::getIslandId, islandId);
 

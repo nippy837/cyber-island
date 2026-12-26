@@ -56,12 +56,13 @@ public class IslandService {
         IslandEntity preview = new IslandEntity();
         preview.setCreatedOn(now.toLocalDate());
         preview.setGullItem("fries");
+        preview.getFarm().setGuide(true);
         if (guestId != null) {
             IslandEntity guest = islandMapper.guest(guestId);
             preview.setRevision(guest == null ? 0 : guest.getRevision());
         }
 
-        return view(preview, now);
+        return view(preview, now, false);
     }
 
     public IslandVO getIsland(String islandId) {
@@ -94,21 +95,25 @@ public class IslandService {
         inventoryService.load(island);
         inventoryService.loadLayout(island, false);
 
-        return view(island, now);
+        return view(island, now, false);
     }
 
-    private IslandVO view(IslandEntity island, ZonedDateTime now) {
+    public IslandVO trialView(IslandEntity trial, ZonedDateTime now) {
+        return view(trial, now, true);
+    }
+
+    private IslandVO view(IslandEntity island, ZonedDateTime now, boolean trial) {
         LocalDate today = now.toLocalDate();
         long day = ChronoUnit.DAYS.between(island.getCreatedOn(), today) + 1;
 
         return new IslandVO(island.getName(), island.getCoins(), island.getXp(), island.level(),
                 island.getGullItem(), island.getGullReadyAt(), island.getCollection(), IslandVO.Life.of(island.getLife()),
-                day, island.getRevision(), today.equals(island.getClaimedOn()), island.getHarvests(), island.getPlots(),
+                day, island.getRevision(), today.equals(island.getClaimedOn()), island.getHarvests(), island.getPlots(), island.getFarm(),
                 island.getOwned(), island.getPlaced(), island.getAppleReadyAt(), today.toString(),
                 FarmingService.SEEDS, ExplorationService.ROUTES,
                 IslandRules.CURRENT,
                 island.getIslandId() == null ? List.of() : visitMapper.recent(island.getIslandId(), today),
-                now.toInstant().toEpochMilli());
+                trial, now.toInstant().toEpochMilli());
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -146,6 +151,7 @@ public class IslandService {
 
         //2、只有业务规则能决定物品价格、进度及本次奖励
         IslandChange change = IslandChange.before(island, type, includeLife);
+        int previousCrops = island.getFarm().getHarvests();
         if (life != null) {
             if (layout) {
                 goalArchiveService.checkOwner(islandId, life.value());
@@ -168,7 +174,8 @@ public class IslandService {
         if (life != null && life.type() == LifeDTO.Type.UPGRADE) {
             albumService.milestone(island, now, AlbumService.Moment.HOUSE);
         }
-        walletService.settle(island, wallet, reason(type, life), timestamp);
+        String receipt = island.getFarm().getHarvests() > previousCrops ? "收获蔬菜" : reason(type, life);
+        walletService.settle(island, wallet, receipt, timestamp);
         if (stock) {
             inventoryService.save(island, items);
         }

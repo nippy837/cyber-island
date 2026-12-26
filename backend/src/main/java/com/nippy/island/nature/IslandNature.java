@@ -89,6 +89,8 @@ public final class IslandNature {
             life.setGreetAt(now);
             life.addMemory(now, life.getCatName() + "在小屋门口第一次见到了你。");
             add(life, "shell");
+            // 阁楼比第一条远航更早解锁，海边先留一份木材，避免升级要靠随机潮汐。
+            add(life, "wood");
         } else if (gap >= 10 * MINUTE) {
             returnHome(life, now, gap);
         }
@@ -180,7 +182,7 @@ public final class IslandNature {
         }
 
         if (rain > 0) {
-            life.addEntry(rain, "一场雨浇过花圃，雨中的花朵长得更快了。");
+            life.addEntry(rain, "一场雨浇过花圃和菜园，花和菜都长得更快了。");
         }
         if (storm > 0 && add(life, "chest")) {
             life.addEntry(storm, "暴雨在海边留下一个小宝箱。");
@@ -231,7 +233,8 @@ public final class IslandNature {
             environment.add("mushroom");
         }
         boolean flowering = island.getPlots().stream().anyMatch(plot -> plot != null && plot.readyAt() <= now);
-        if ((flowering || life.getAreas().contains("garden")) && !SeaWeather.night(now)
+        boolean growing = island.getFarm().getBeds().stream().anyMatch(java.util.Objects::nonNull);
+        if ((flowering || growing || life.getAreas().contains("garden")) && !SeaWeather.night(now)
                 && ("clear".equals(period.sky()) || "cloudy".equals(period.sky()))) {
             environment.add("bee");
         }
@@ -337,9 +340,9 @@ public final class IslandNature {
 
     public static void wish(IslandEntity island, long now, String today) {
         LifeState life = island.getLife();
-        boolean stargazing = life.getAreas().contains("observatory") && SeaWeather.night(now)
-                && "clear".equals(SeaWeather.at(now).sky());
-        require("meteor".equals(life.getWonder()) || stargazing, "等流星划过，或在晴夜登上观星台吧");
+        boolean stargazing = SeaWeather.night(now) && (life.getAreas().contains("observatory")
+                || life.getHouseLevel() >= 3 && "clear".equals(SeaWeather.at(now).sky()));
+        require("meteor".equals(life.getWonder()) || stargazing, "晴夜来阁楼许愿，天文台在阴雨夜也能观星");
         require(!today.equals(life.getWishDate()), "今天许下的心愿已经被星空收好了");
 
         life.setWishDate(today);

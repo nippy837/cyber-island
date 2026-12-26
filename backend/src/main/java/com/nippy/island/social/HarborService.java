@@ -3,8 +3,10 @@ package com.nippy.island.social;
 import com.nippy.island.account.AccountService;
 import com.nippy.island.account.IslandOwner;
 import com.nippy.island.album.AlbumService;
+import com.nippy.island.decoration.ShopService;
 import com.nippy.island.diary.DiaryEntry;
 import com.nippy.island.diary.DiaryService;
+import com.nippy.island.farming.FarmingService;
 import com.nippy.island.fishing.FishingService;
 import com.nippy.island.home.IslandMapper;
 import com.nippy.island.home.IslandService;
@@ -12,7 +14,6 @@ import com.nippy.island.home.IslandStore;
 import com.nippy.island.home.IslandVO;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.home.model.LifeState;
-import com.nippy.island.home.model.Plot;
 import com.nippy.island.home.model.TravelAvatar;
 import com.nippy.island.inventory.InventoryEntity;
 import com.nippy.island.inventory.InventoryService;
@@ -27,7 +28,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.IntStream;
 
 import static com.nippy.island.common.Rules.require;
 
@@ -64,7 +64,7 @@ public class HarborService {
     }
 
     public enum Activity {
-        // 给花圃浇水
+        // 给花圃和菜园浇水
         WATER,
         // 用面包屑喂猫
         FEED,
@@ -158,15 +158,8 @@ public class HarborService {
                 yield "留了一封信「" + value + "」";
             }
             case WATER -> {
-                List<Plot> plots = target.getPlots();
-                List<Integer> growing = IntStream.range(0, plots.size()).boxed()
-                        .filter(i -> plots.get(i) != null && plots.get(i).readyAt() > now).toList();
-                require(!growing.isEmpty(), "花圃里暂时没有需要浇水的花");
-                growing.forEach(i -> {
-                    Plot plot = plots.get(i);
-                    plots.set(i, new Plot(plot.kind(), now + (plot.readyAt() - now) * 3 / 4));
-                });
-                yield "给花圃浇了水，开花所需的剩余时间缩短了四分之一。";
+                FarmingService.water(target, now);
+                yield "帮花圃和菜园浇了水，剩余时间缩短了四分之一。";
             }
             case FEED -> {
                 int count = home.getCollection().getOrDefault("crumbs", 0);
@@ -233,12 +226,10 @@ public class HarborService {
             // 当前穿戴的小猫服饰
             List<String> outfit
     ) {
-        private static final List<String> CLOTHES = List.of("crown", "cape", "scepter", "skirt", "garland");
-
         static Appearance of(long revision, TravelAvatar avatar, int level, List<String> placed) {
             TravelAvatar visible = avatar.visible(level);
             List<String> outfit = "cat".equals(visible.type())
-                    ? CLOTHES.stream().filter(placed::contains).toList() : List.of();
+                    ? ShopService.outfit(placed) : List.of();
 
             return new Appearance(revision, visible, outfit);
         }

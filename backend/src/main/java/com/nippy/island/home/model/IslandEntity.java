@@ -55,7 +55,11 @@ public class IslandEntity {
     @TableField(typeHandler = JacksonTypeHandler.class)
     private LifeState life = new LifeState();
 
-    // 累计收获次数
+    // 旧岛未种过菜时数据库列可为空，保留一块初始菜地。
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private FarmState farm = new FarmState();
+
+    // 累计鲜花收获次数
     private int harvests;
 
     // 花圃顺序与页面一致，null 表示空位

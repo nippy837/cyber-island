@@ -1,7 +1,10 @@
 package com.nippy.island.account;
 
+import com.nippy.island.diary.DiaryService;
 import com.nippy.island.home.IslandMapper;
 import com.nippy.island.home.model.IslandEntity;
+import com.nippy.island.inventory.InventoryService;
+import com.nippy.island.wallet.WalletEntity;
 import com.nippy.island.wallet.WalletService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
@@ -14,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -36,10 +40,12 @@ public class AccountService {
     private final AccountMapper accountMapper;
     private final IslandMapper islandMapper;
     private final WalletService walletService;
+    private final InventoryService inventoryService;
+    private final DiaryService diaryService;
 
     // 注册与游客岛迁移在同一事务内完成，任一步失败都保留原岛
     @Transactional(rollbackFor = Exception.class)
-    public IslandOwner register(AccountDTO input, String guestId) {
+    public IslandOwner register(AccountDTO input, String guestId, IslandEntity trial) {
         //1、账号岛使用独立标识，游客接口仅接受标准 UUID
         String username = validate(input);
         String islandId = input.isImportGuest() ? claim(guestId, input.getRevision())
@@ -59,12 +65,20 @@ public class AccountService {
 
         //3、认领的旧岛已经迁入各领域表，仅新建岛需要开户
         if (!input.isImportGuest()) {
-            IslandEntity island = new IslandEntity();
+            IslandEntity island = trial == null ? new IslandEntity() : trial;
             island.setIslandId(islandId);
-            island.setCreatedOn(LocalDate.now(ZoneId.of("Asia/Shanghai")));
             island.setRevision(1L);
+            if (trial == null) {
+                island.setCreatedOn(LocalDate.now(ZoneId.of("Asia/Shanghai")));
+                island.getFarm().setGuide(true);
+            }
             islandMapper.insert(island);
-            walletService.open(islandId);
+            WalletEntity opening = walletService.open(islandId);
+            if (trial != null) {
+                walletService.settle(island, opening, "试玩结余", System.currentTimeMillis());
+                inventoryService.save(island, Map.of());
+                island.getLife().getPendingEntries().forEach(entry -> diaryService.append(islandId, entry));
+            }
         }
 
         return new IslandOwner(username, islandId);

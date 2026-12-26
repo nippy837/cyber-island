@@ -22,6 +22,8 @@ public record LifeDTO(
         PET,
         // 用面包屑喂猫
         FEED,
+        // 小屋厨房、花房和可跳过的新手引导
+        SOUP, IRRIGATE, GUIDE,
         // 观察生物或拾取物品
         COLLECT,
         // 雪天堆雪人

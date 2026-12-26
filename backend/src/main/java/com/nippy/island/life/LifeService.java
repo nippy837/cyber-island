@@ -3,6 +3,7 @@ package com.nippy.island.life;
 import com.nippy.island.construction.ConstructionService;
 import com.nippy.island.decoration.LayoutService;
 import com.nippy.island.exploration.ExplorationService;
+import com.nippy.island.farming.FarmingService;
 import com.nippy.island.fishing.FishingService;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.home.model.LifeState;
@@ -33,6 +34,15 @@ public final class LifeService {
             case NAME_CAT -> PetService.rename(life, value, now);
             case PET -> PetService.pet(life, today, now);
             case FEED -> PetService.feed(island, now);
+            case SOUP -> {
+                PetService.soup(island);
+                island.getFarm().setGuide(false);
+            }
+            case IRRIGATE -> FarmingService.irrigate(island, now, today);
+            case GUIDE -> {
+                if (!"start".equals(value) && !"skip".equals(value)) throw invalid("请选择指引状态");
+                island.getFarm().setGuide("start".equals(value));
+            }
 
             case COLLECT -> IslandNature.collect(island, value, now);
             case SNOWMAN -> IslandNature.snowman(island, now);

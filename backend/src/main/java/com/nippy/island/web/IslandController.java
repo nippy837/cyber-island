@@ -5,6 +5,7 @@ import com.nippy.island.home.IslandActionDTO;
 import com.nippy.island.home.IslandPatchVO;
 import com.nippy.island.home.IslandService;
 import com.nippy.island.home.IslandVO;
+import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.life.LifeDTO;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +15,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 
 @RestController
 @RequestMapping("/api/island")
@@ -28,6 +32,10 @@ public class IslandController {
         IslandOwner owner = SessionSupport.currentOwner(request);
 
         if (owner == null) {
+            IslandEntity trial = TrialController.current(request.getSession(false));
+            if (trial != null) {
+                return SessionSupport.view(null, islandService.trialView(trial, ZonedDateTime.now(ZoneId.of("Asia/Shanghai"))));
+            }
             return SessionSupport.view(null, islandService.preview(SessionSupport.guestId(request)));
         }
 

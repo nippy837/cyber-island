@@ -16,6 +16,9 @@ public class AccountDTO {
     // 仅注册时生效，是否带走本机游客岛
     private boolean importGuest;
 
+    // 仅可从当前服务端会话领取一次
+    private boolean keepTrial;
+
     // 迁移时校验用户刚看到的游客存档版本
     private Long revision;
 }

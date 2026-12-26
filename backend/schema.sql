@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS cyber_island (
     name       VARCHAR(10) NOT NULL COMMENT '岛名',
     harvests   INT UNSIGNED NOT NULL COMMENT '累计收获次数',
     plots      JSON NOT NULL COMMENT '三个花圃，空位为 null',
+    farm       JSON DEFAULT NULL COMMENT '菜地、厨房和新手指引',
     apple_ready_at JSON NOT NULL DEFAULT (JSON_ARRAY(0,0,0,0,0,0,0,0,0,0,0,0)) COMMENT '12 颗苹果下次成熟的毫秒时间戳',
     xp              INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '累计经验，每 50 点升一级',
     gull_item       VARCHAR(8) CHARACTER SET ascii DEFAULT NULL COMMENT '海鸥携带的物品编号',
@@ -99,6 +100,7 @@ CREATE TABLE IF NOT EXISTS cyber_island_album (
     slot TINYINT UNSIGNED NOT NULL COMMENT '0 为每日记录，1 至 12 为手动，20 起为纪念',
     taken_at BIGINT UNSIGNED NOT NULL COMMENT '拍摄时间戳，毫秒',
     scene JSON NOT NULL COMMENT '只读的单帧画面，不含历史、余额和私人正文',
+    beds JSON DEFAULT NULL COMMENT '拍照时的菜地',
     PRIMARY KEY (id),
     UNIQUE KEY uk_day_slot (island_id, taken_on, slot),
     KEY idx_album_time (island_id, taken_at, id)

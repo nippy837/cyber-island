@@ -1,6 +1,7 @@
 package com.nippy.island.home;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.nippy.island.home.model.FarmState;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.home.model.Plot;
 import lombok.Getter;
@@ -49,6 +50,8 @@ public class IslandPatchVO {
     // 生活进度与可见布置
     private IslandVO.Life life;
 
+    private FarmState farm;
+
     // 花圃变化
     private List<Plot> plots;
 
@@ -94,11 +97,16 @@ public class IslandPatchVO {
         if (change.includeLife()) {
             life = IslandVO.Life.of(island.getLife());
         }
-        if (change.action() != null) {
+        // 生活操作中的升级、烹饪与浇水也可能改变地块。
+        if (change.action() == null) {
+            farm = island.getFarm();
+            plots = island.getPlots();
+        } else {
             switch (change.action()) {
                 case CHECK_IN -> claimed = true;
                 case PICK_APPLE -> appleReadyAt = island.getAppleReadyAt();
                 case PLANT, HARVEST -> {
+                    farm = island.getFarm();
                     plots = island.getPlots();
                     harvests = island.getHarvests();
                 }

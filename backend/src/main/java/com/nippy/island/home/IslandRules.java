@@ -27,6 +27,8 @@ public record IslandRules(
         Reward apple,
         // 苹果再次成熟所需秒数
         int appleSeconds,
+        // 首次种菜到成熟的秒数
+        int starterSeconds,
         // 海鸥礼物经验
         int gullXp,
         // 首次亲钓经验
@@ -48,7 +50,7 @@ public record IslandRules(
             ShopService.PRICES, FishingService.FISH, ConstructionService.HOUSES, ConstructionService.AREAS,
             new Reward(IslandService.DAILY_COINS, IslandService.DAILY_XP),
             new Reward(FarmingService.APPLE_COINS, FarmingService.APPLE_XP),
-            FarmingService.APPLE_SECONDS, GullService.GULL_XP, FishingService.CATCH_XP, IslandEntity.XP_PER_LEVEL,
+            FarmingService.APPLE_SECONDS, FarmingService.STARTER_SECONDS, GullService.GULL_XP, FishingService.CATCH_XP, IslandEntity.XP_PER_LEVEL,
             FishingService.FISHING_LEVEL, HarborService.SAILING_LEVEL, TravelAvatar.HUMAN_LEVEL,
             FishingService.TANK_CAPACITY, FishingService.AQUARIUM_CAPACITY
     );

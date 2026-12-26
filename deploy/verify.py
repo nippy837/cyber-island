@@ -1,4 +1,4 @@
-"""在隔离实例创建两个临时岛，核验真实请求、存档、奖励和相册隔离。"""
+"""在隔离实例创建三个临时账号，核验真实请求、试玩转入、奖励和相册隔离。"""
 import json
 import re
 import secrets
@@ -37,7 +37,7 @@ def client():
             assert response.status in allowed, (path, response.status, result.get('message'))
             if response.status != 200:
                 return None
-            if path == '/register':
+            if path in ('/register', '/login', '/logout'):
                 context = response.headers['X-Island-Context']
             assert context and context == response.headers['X-Island-Context']
             return result
@@ -126,6 +126,9 @@ assert photos[0]['scene']['plots'][2]['kind'] == 'sunflower' and not any(photos[
 assert a()['revision'] == state['revision']
 assert '私人读书计划' not in json.dumps(photos, ensure_ascii=False)
 assert not {'goals', 'todos', 'catHint', 'coins', 'traces'} & photos[0]['scene']['life'].keys()
+# 未成功执行过指令的会话仍可普通注册。
+b('/trial', dict(type='BUY', value='boat', revision=0), (400,))
+assert not b()['trial']
 register(b)
 others = b('/album')['entries']
 assert len(others) == 1 and not any(others[0]['scene']['plots'])
@@ -133,3 +136,130 @@ assert b('/goal-archive')['entries'] == []
 receipts = a('/wallet')['entries']
 assert len(receipts) == 2 and receipts[0]['balance'] == 32
 print('通过：定点种植、跨账号隔离、每日单份快照、手动留念与余额')
+
+
+def live(kind, value='', allowed=(200,)):
+    result = a('/life', dict(type=kind, value=value, revision=state['revision']), allowed)
+    if result is not None:
+        state.update(result)
+
+
+# 试玩和账号岛一起播种，共用一次真实等待。试玩不能用普通账号接口或自报资产。
+guest = client()
+assert not guest()['trial']
+guest('/action', dict(type='PICK_APPLE', revision=0, value='0'), (401,))
+guest('/trial', dict(type='CHECK_IN', revision=0), (400,))
+guest('/trial', dict(type='BUY', value='boat', revision=0, coins=999), (400,))
+sow = dict(type='PLANT', plot=3, value='carrot', revision=0, coins=999)
+trial = guest('/trial', sow)
+assert trial['trial'] and trial['coins'] == 0 and 0 < trial['revision'] < 2**53
+
+# 一轮真实的种菜、断线重读、成熟和并发收获，第一份菜享受一次速熟。
+import time
+assert state['farm']['beds'] == [None]
+assert state['farm']['guide']
+for vegetable, flower in [('carrot', 'daisy'), ('tomato', 'tulip'), ('pumpkin', 'sunflower')]:
+    assert state['seeds'][vegetable]['vegetable']
+    for field in ('seconds', 'reward', 'xp'):
+        assert state['seeds'][vegetable][field] == state['seeds'][flower][field]
+live('SOUP', allowed=(400,))
+live('IRRIGATE', allowed=(400,))
+live('GUIDE', 'skip')
+assert not a()['farm']['guide']
+live('GUIDE', 'start')
+act('PLANT', 'carrot', plot=0, allowed=(400,))
+act('PLANT', 'pumpkin', plot=4, allowed=(400,))
+act('HARVEST', '3', allowed=(400,))
+act('PLANT', 'carrot', plot=3)
+bed = state['farm']['beds'][0]
+assert bed['readyAt'] - state['serverTime'] == state['rules']['starterSeconds'] * 1000
+assert bed == a()['farm']['beds'][0] and bed['kind'] == 'carrot'
+act('PLANT', 'carrot', plot=3, allowed=(400,))
+act('HARVEST', '3', allowed=(400,))
+photo = a('/album', {})
+assert photo['scene']['beds'] == [bed] and 'farm' not in photo['scene']
+assert a('/album')['entries'][0]['scene']['beds'] == [bed]
+assert all('produce' not in e['scene'] for e in a('/album')['entries'])
+act('BUY', 'christmasSet')
+act('BUY', 'christmasSet')
+gifts = {'candyApple', 'candyCane', 'gingerbread', 'hollyBow', 'snowCape'}
+assert set(state['owned']) == gifts and len(state['owned']) == 5 and state['coins'] == 32
+assert set(a()['placed']) == {'candyCane', 'hollyBow', 'snowCape'}
+act('TOGGLE', 'gingerbread')
+act('TOGGLE', 'candyApple')
+assert set(a()['placed']) == {'candyApple', 'hollyBow', 'snowCape'}
+act('BUY', 'candyApple', allowed=(400,))
+state = a()
+time.sleep(max(0, (bed['readyAt'] - state['serverTime']) / 1000) + .1)
+payload = dict(type='HARVEST', value='3', revision=state['revision'])
+with ThreadPoolExecutor(max_workers=2) as pool:
+    results = list(pool.map(lambda _: a('/action', payload, (200, 400, 409)), range(2)))
+assert sum(r is not None for r in results) == 1
+state = a()
+assert state['farm']['beds'] == [None] and state['farm']['produce'] == 1
+assert state['life']['flowers'] == state['harvests'] == 0
+assert (state['coins'], state['xp']) == (37, 12)
+assert a('/wallet')['entries'][0]['reason'] == '收获蔬菜'
+live('UPGRADE')
+assert state['life']['houseLevel'] == 2 and state['coins'] == 32 and len(state['farm']['beds']) == 2
+live('HOUSE', '1')
+live('UPGRADE', allowed=(400,))
+act('PLANT', 'carrot', plot=4)
+assert state['farm']['beds'][1]['readyAt'] > state['serverTime'] + 8000
+act('PLANT', 'tomato', plot=3)
+assert [p['kind'] for p in state['farm']['beds']] == ['tomato', 'carrot']
+bond = state['life']['bond']
+live('SOUP')
+live('SOUP', allowed=(400,))
+state = a()
+assert state['life']['bond'] == bond + 2 and state['farm']['produce'] == 0
+assert state['life']['house'] == 1 and state['life']['houseLevel'] == 2
+assert state['coins'] == 32 and state['xp'] == 12 and len(a('/wallet')['entries']) == 4
+assert b()['farm']['beds'] == [None]
+print('通过：首收计时、跨端读回、并发只入账一次、种植分区、相册、圣诞套装与换装、厨房和低阶外观')
+
+# 空白旧窗口不能覆盖进行中的试玩。新会话即使恰好执行相同步数也不能承接过期指令。
+outsider = client()
+creds = dict(username='trial_' + secrets.token_hex(6), password=secrets.token_urlsafe(20))
+transfer = dict(**creds, keepTrial=True, revision=trial['revision'])
+assert outsider()['coins'] == 0 and not outsider()['trial']
+outsider('/register', transfer, (409,))
+other = outsider('/trial', sow)
+assert other['revision'] != trial['revision']
+outsider('/trial', dict(type='PICK_APPLE', value='0', revision=trial['revision']), (409,))
+outsider('/register', transfer, (409,))
+assert outsider()['coins'] == 0
+guest('/register', dict(**creds, revision=0), (409,))
+guest('/register', dict(**creds, revision=trial['revision']), (409,))
+guest('/trial', dict(type='PICK_APPLE', value='0', revision=0), (409,))
+for kind, value in [('PICK_APPLE', '1'), ('PET', ''), ('BUY', 'christmasSet'), ('HARVEST', '3')]:
+    trial = guest('/trial', dict(type=kind, value=value, revision=trial['revision']))
+harvested_at = trial['serverTime']
+payload = dict(type='UPGRADE', revision=trial['revision'])
+with ThreadPoolExecutor(max_workers=2) as pool:
+    results = list(pool.map(lambda _: guest('/trial', payload, (200, 409)), range(2)))
+assert sum(r is not None for r in results) == 1
+trial = guest()
+assert trial['life']['houseLevel'] == 2 and trial['farm']['produce'] == 1
+trial = guest('/trial', dict(type='PLANT', plot=4, value='tomato', revision=trial['revision']))
+assert guest()['life']['bond'] == 1 and trial['coins'] == 2
+guest('/register', transfer, (409,))
+transfer['revision'] = trial['revision']
+guest('/register', {**transfer, 'username': 'x'}, (400,))
+result = guest('/register', transfer)
+assert not result['trial'] and result['coins'] == 2 and result['farm'] == trial['farm']
+assert result['life']['bond'] == 1 and set(result['placed']) == set(trial['placed'])
+receipts = guest('/wallet')['entries']
+assert len(receipts) == 1 and receipts[0]['balance'] == 2
+assert guest()['farm']['beds'] == trial['farm']['beds']
+memories = guest('/diary?kind=MEMORY')['entries']
+assert [e['at'] for e in memories if '第一次丰收' in e['text']] == [harvested_at]
+assert sum('花园小屋' in e['text'] for e in memories) == 1
+assert [e['text'] for e in guest('/diary?kind=DAILY')['entries']].count(trial['life']['catHint']) == 1
+guest('/trial', dict(type='PET', revision=0), (400,))
+outsider('/login', dict(**creds, revision=0), (409,))
+restored = outsider('/login', dict(**creds, revision=other['revision']))
+assert not restored['trial'] and restored['farm'] == trial['farm']
+assert not outsider('/logout', {})['trial']
+assert outsider('/login', creds)['coins'] == 2
+print('通过：试玩隔离、旧窗口拦截、并发只扣一次、转入菜地服装与日记、登录不合并')

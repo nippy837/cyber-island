@@ -27,9 +27,17 @@ final class SessionSupport {
     private SessionSupport() {
     }
 
+    static Object attribute(HttpSession session, String key) {
+        try {
+            return session == null ? null : session.getAttribute(key);
+        } catch (IllegalStateException expired) {
+            // 同浏览器另一窗口在本次请求等待期间已完成登录或退出。
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "登录状态已变化，已重新载入小岛");
+        }
+    }
+
     static IslandOwner currentOwner(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        IslandOwner owner = session == null ? null : (IslandOwner) session.getAttribute(OWNER_KEY);
+        IslandOwner owner = (IslandOwner) attribute(request.getSession(false), OWNER_KEY);
         RequestLogFilter.account(owner);
 
         return owner;

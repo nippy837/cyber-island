@@ -16,6 +16,16 @@ import com.nippy.island.home.model.*;
 import com.nippy.island.nature.*;
 import com.nippy.island.fishing.FishingService;
 import com.nippy.island.farming.FarmingService;
+import com.nippy.island.construction.ConstructionService;
+import com.nippy.island.pet.PetService;
+void denied(Runnable action) {
+    try { action.run(); }
+    catch (org.springframework.web.server.ResponseStatusException expected) {
+        if (expected.getStatusCode().value() == 400) return;
+        throw expected;
+    }
+    throw new AssertionError("越级或重复操作不应成功");
+}
 {
     var start = ZonedDateTime.of(2026, 12, 12, 12, 0, 0, 0, ZoneId.of("Asia/Shanghai"));
     long epoch = start.toInstant().toEpochMilli();
@@ -69,6 +79,78 @@ import com.nippy.island.farming.FarmingService;
         FishingService.reel(angler, epoch + 1);
         if (angler.getXp() != 5 || progress.getPendingEntries().size() != 1) throw new AssertionError("首次亲钓");
     }
+    // 首株任意菜均速熟，再种时恢复对应花种的周期、雨水加速与结算。
+    var crops = Map.of("carrot", "daisy", "tomato", "tulip", "pumpkin", "sunflower");
+    for (var pair : crops.entrySet()) {
+        var field = new IslandEntity();
+        var first = field.getFarm();
+        var seed = FarmingService.SEEDS.get(pair.getValue());
+        FarmingService.plant(field, pair.getKey(), 3, start);
+        var crop = first.getBeds().get(0);
+        if (crop.readyAt() != epoch + 8000 || crop.starterSeconds() != 8) throw new AssertionError("首种速熟");
+        denied(() -> FarmingService.harvest(field, "3", start.plusSeconds(7)));
+        FarmingService.harvest(field, "3", start.plusSeconds(8));
+        denied(() -> FarmingService.harvest(field, "3", start.plusSeconds(9)));
+        if (field.getCoins() != seed.reward() || field.getXp() != seed.xp() || first.getProduce() != 1)
+            throw new AssertionError("首收结算");
+        denied(() -> PetService.soup(field));
+        var next = start.plusMinutes(2);
+        FarmingService.plant(field, pair.getKey(), 3, next);
+        FarmingService.plant(field, pair.getValue(), 0, next);
+        if (first.getBeds().get(0).readyAt() != field.getPlots().get(0).readyAt() ||
+                first.getBeds().get(0).starterSeconds() != null) throw new AssertionError("花菜生长周期");
+        FarmingService.harvest(field, "0", next.plusHours(1));
+        FarmingService.harvest(field, "3", next.plusHours(1));
+        if (field.getCoins() != seed.reward()*3 || field.getXp() != seed.xp()*3 ||
+                first.getHarvests() != 2 || field.getLife().getFlowers() != 1) throw new AssertionError("花菜分账");
+    }
+    var villa = new IslandEntity();
+    var home = villa.getLife();
+    var farm = villa.getFarm();
+    villa.setCoins(5);
+    ConstructionService.upgrade(villa, epoch);
+    if (home.getHouseLevel() != 2 || villa.getCoins() != 0 || farm.getBeds().size() != 2)
+        throw new AssertionError("二阶菜地");
+    denied(() -> ConstructionService.upgrade(villa, epoch));
+    denied(() -> FarmingService.irrigate(villa, epoch, "2026-12-12"));
+    villa.setXp(550);
+    villa.setCoins(2160);
+    home.setWood(8);
+    for (int level = 3; level <= 5; level++) {
+        ConstructionService.upgrade(villa, epoch);
+        if (home.getHouse() != level || home.getHouseLevel() != level || farm.getBeds().size() != 3)
+            throw new AssertionError("房屋升级");
+    }
+    ConstructionService.build(villa, "garden", epoch);
+    ConstructionService.chooseHouse(home, "1");
+    if (home.getHouseLevel() != 5 || home.getHouse() != 1 || villa.getCoins() != 0 ||
+            home.getWood() != 0 || farm.getBeds().size() != 4) throw new AssertionError("扩建与外观");
+    denied(() -> ConstructionService.upgrade(villa, epoch));
+    denied(() -> FarmingService.irrigate(villa, epoch, "2026-12-12"));
+    var late = start.withHour(23).withMinute(59);
+    long night = late.toInstant().toEpochMilli();
+    FarmingService.plant(villa, "tomato", 6, late);
+    FarmingService.plant(villa, "sunflower", 1, late);
+    var flowers = villa.getPlots();
+    long before = flowers.get(1).readyAt();
+    FarmingService.irrigate(villa, night, "2026-12-12");
+    if (farm.getBeds().get(3).readyAt() != night+6000 || flowers.get(1).readyAt() != night+(before-night)*3/4)
+        throw new AssertionError("花房共同灌溉");
+    denied(() -> FarmingService.irrigate(villa, night+1, "2026-12-12"));
+    FarmingService.irrigate(villa, night+60000, "2026-12-13");
+    FarmingService.harvest(villa, "6", late.plusMinutes(1));
+    PetService.soup(villa);
+    if (home.getBond() != 2 || farm.getProduce() != 0 || villa.getCoins() != 20) throw new AssertionError("厨房");
+    long clearNight = java.util.stream.LongStream.range(0, 24 * 30).map(t -> epoch+t*3600000)
+        .filter(t -> SeaWeather.night(t) && "clear".equals(SeaWeather.at(t).sky())).findFirst().orElseThrow();
+    var stars = new IslandEntity();
+    denied(() -> IslandNature.wish(stars, clearNight, "same-day"));
+    stars.getLife().setHouseLevel(3);
+    IslandNature.wish(stars, clearNight, "same-day");
+    stars.getLife().getAreas().add("observatory");
+    denied(() -> IslandNature.wish(stars, clearNight, "same-day"));
+    if (stars.getCollection().get("diamond") != 1) throw new AssertionError("观星共享日限");
+    System.out.println("种植、五阶住宅、外观切换、灌溉跨日与观星日限通过");
     System.out.println("模拟通过");
 }
 /exit

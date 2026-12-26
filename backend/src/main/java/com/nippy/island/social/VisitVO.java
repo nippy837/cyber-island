@@ -1,5 +1,6 @@
 package com.nippy.island.social;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.nippy.island.home.IslandVO;
 import com.nippy.island.home.model.LifeState;
 import com.nippy.island.home.model.Plot;
@@ -31,7 +32,11 @@ public record VisitVO(
             // 对方小岛的等级
             int level,
             // 去除日记与个人背包的公开生活场景
-            LifeState.Scene life
+            LifeState.Scene life,
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<Plot> beds
     ) {
+        public Destination withBeds(List<Plot> visible) {
+            return new Destination(username, name, day, plots, placed, appleReadyAt, serverTime, level, life, visible);
+        }
     }
 }

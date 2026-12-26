@@ -118,7 +118,9 @@ public class AlbumService {
         row.setTakenOn(now.toLocalDate());
         row.setTakenAt(now.toInstant().toEpochMilli());
         row.setSlot(slot);
-        row.setScene(SceneView.of(null, island, now));
+        VisitVO.Destination visible = SceneView.of(null, island, now);
+        row.setScene(visible.withBeds(null));
+        row.setBeds(visible.beds());
         photoMapper.insert(row);
 
         return view(row);
@@ -134,6 +136,6 @@ public class AlbumService {
                 .map(item -> item.label).findFirst().orElse("");
         boolean manual = row.getSlot() >= 1 && row.getSlot() <= DAILY_LIMIT;
 
-        return new Photo(row.getId().toString(), row.getTakenAt(), manual, title, row.getScene());
+        return new Photo(row.getId().toString(), row.getTakenAt(), manual, title, row.getScene().withBeds(row.getBeds()));
     }
 }

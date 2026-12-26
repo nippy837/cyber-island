@@ -34,13 +34,14 @@ public class WalletService {
     ) {
     }
 
-    public void open(String islandId) {
+    public WalletEntity open(String islandId) {
         WalletEntity wallet = new WalletEntity();
         wallet.setIslandId(islandId);
         wallet.setCoins(0);
         wallet.setDiamonds(0);
 
         walletMapper.insert(wallet);
+        return wallet;
     }
 
     public WalletEntity load(IslandEntity island) {
