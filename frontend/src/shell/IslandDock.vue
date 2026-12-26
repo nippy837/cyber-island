@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { ArrowRight, RotateCcw, Sailboat, X } from '@lucide/vue'
-import { souvenirs } from '../life/catalog.js'
+import VoyageDeck from '../life/VoyageDeck.vue'
 const props = defineProps({
   own: Boolean,
   indoor: Boolean,
@@ -16,9 +16,20 @@ const props = defineProps({
   offline: Boolean,
   busy: Boolean,
   toast: String,
+  toastLink: String,
   showSave: Boolean,
 })
-const emit = defineEmits(['refresh', 'open', 'souvenir', 'home', 'advance', 'skip'])
+const emit = defineEmits([
+  'refresh',
+  'open',
+  'souvenir',
+  'home',
+  'advance',
+  'skip',
+  'choose',
+  'land',
+  'pause',
+])
 const dock = computed(() => {
   if (props.indoor)
     return [
@@ -36,7 +47,7 @@ const dock = computed(() => {
           ['life', '生活', 'life.svg'],
         ]
       : [
-          ['wardrobe', '换装', 'hollyBow.svg'],
+          ['explore', '出海', 'boat.webp'],
           ['account', props.island?.trial ? '保存' : '登录', 'friends.svg'],
         ]),
   ]
@@ -48,6 +59,10 @@ const dock = computed(() => {
     <Transition name="notify">
       <button v-if="offline" class="glass notice" @click="emit('refresh')" :disabled="busy">
         <RotateCcw :size="17" /> {{ busy ? '正在连接…' : '连接中断，点此重试' }}
+      </button>
+      <button v-else-if="toast && toastLink" class="glass notice catch" @click="emit('open', toastLink)">
+        <span>{{ toast }}</span
+        ><b>看鱼缸 <ArrowRight :size="15" /></b>
       </button>
       <div v-else-if="toast" :key="toast" class="glass notice" role="status">{{ toast }}</div>
       <div v-else-if="task" class="glass notice quest" key="task" role="group" aria-label="新手任务">
@@ -92,16 +107,21 @@ const dock = computed(() => {
         {{ label }}
       </button>
     </nav>
+    <VoyageDeck
+      v-else-if="destination?.expedition && island?.life.voyage?.run?.route === destination.expedition"
+      :run="island.life.voyage.run"
+      :stops="island.rules.voyageStops"
+      :busy="busy"
+      :found="souvenirFound"
+      :fallback="fallback"
+      @choose="emit('choose', $event)"
+      @land="emit('land')"
+      @pause="emit('pause')"
+      @souvenir="emit('souvenir', $event)"
+    />
     <div v-else-if="island && destination" class="glass mooring">
       <img src="/art/boat.webp" alt="" />
-      <div v-if="destination.expedition">
-        <strong>{{ destination.name }}</strong>
-        <small v-if="souvenirFound">已收藏 · {{ souvenirs[destination.expedition][0] }}</small>
-        <button v-else-if="fallback" class="pill" @click="emit('souvenir', destination.expedition)">
-          搜寻纪念物
-        </button>
-        <small v-else>{{ souvenirs[destination.expedition][1] }}</small>
-      </div>
+      <strong v-if="destination.expedition">{{ destination.name }}</strong>
       <div v-else-if="visiting">
         <strong>{{ destination.username }}</strong>
         <small>{{ destination.name }} · 第 {{ destination.day }} 天</small>
@@ -114,6 +134,8 @@ const dock = computed(() => {
   </div>
 </template>
 <style scoped>
+.catch { font-size:.85rem; text-align:left; padding:8px 14px; gap:10px; max-width:min(calc(100vw - 32px),430px) }
+.catch b { display:flex; align-items:center; flex:none; gap:4px; color:var(--accent-text) }
 .dock { width:min(348px,calc(100vw - 30px)); border-radius:30px; padding:6px 9px; gap:4px }
 .dock button { font-weight:600; font-size:.83rem; gap:1px; padding:4px 0 }
 .dock img { width:43px; height:43px }

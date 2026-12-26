@@ -30,13 +30,13 @@ export function rod(parent, color, from, to, bottom, top = bottom) {
 }
 
 // 海上礁台，所有摆件共享 y=0.33 的台面。宽度、纵深用半径表示。
-export function islet(root, width, depth, top = 0x8bcf5a) {
+export function islet(root, width, depth, top = 0x8bcf5a, surf = true) {
   const rock = group(root, 0, 0, 0)
   rock.scale.set(width, 1, depth)
   cylinder(rock, 0xf6c17b, 0, 0.04, 0, 0.93, 1.13, 0.28, 21)
   cylinder(rock, 0xffdf92, 0, 0.21, 0, 0.86, 0.96, 0.08, 21)
   cylinder(rock, top, 0, 0.28, 0, 0.79, 0.89, 0.1, 21)
-  ring(rock, 0xb5ffff, 0, 0.018, 0, 1.14, 0.016)
+  if (surf) ring(rock, 0xb5ffff, 0, 0.018, 0, 1.14, 0.016)
   for (let i = 0; i < 7; i++) {
     const t = i * 2.35
     const r = 0.09 + 0.069 * Math.cos(t * 3)

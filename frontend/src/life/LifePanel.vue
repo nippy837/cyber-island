@@ -14,6 +14,7 @@ import './panels.css'
 
 const props = defineProps({
   page: String,
+  trial: Boolean,
   incoming: Number,
   island: Object,
   now: Number,
@@ -159,6 +160,7 @@ async function perform(type, value = '', message = '') {
     <component
       v-else
       :is="subpages[page]"
+      v-bind="page === 'explore' ? { trial } : {}"
       :island="island"
       :life="life"
       :busy="busy"

@@ -26,6 +26,27 @@ export function createCamera(indoor = false) {
     span = 1,
     minPitch = 0.2
   let moving = false
+  let diving = false
+  let tier = 1
+
+  // 取景跟着所在海域和屋脊高度变化。只要玩家自己移动了镜头，升级和换装就不抢回视角。
+  function framing() {
+    const portrait = width < height
+    home.pitch = diving ? 0.43 : portrait ? 0.72 : 0.59
+    home.scale = diving ? (portrait ? 0.643 : 0.64) : 1
+    home.y = diving ? 0.12 : tier >= 5 ? 1.62 : tier >= 3 ? 1.18 : 0.94
+    home.z = diving ? 0.54 : 0
+  }
+
+  function frame(underwater, house) {
+    if (indoor || (diving === underwater && tier === house)) return
+    const crossing = diving !== underwater
+    const natural = !changed()
+    diving = underwater
+    tier = house
+    framing()
+    if (crossing || natural) reset(crossing)
+  }
 
   function axes(pose) {
     const c = Math.cos(pose.yaw),
@@ -92,9 +113,11 @@ export function createCamera(indoor = false) {
       ? Math.max(9.15, (8.25 * width) / height)
       : Math.max(13.05, ((height < 780 ? 11.45 : 11.1) * width) / height)
     if (!indoor) {
-      const pitch = width < height ? 0.72 : 0.59
-      if (goal.pitch === home.pitch) goal.pitch = view.pitch = pitch
-      home.pitch = pitch
+      const pitch = home.pitch
+      const scale = home.scale
+      framing()
+      if (goal.pitch === pitch) goal.pitch = view.pitch = home.pitch
+      if (goal.scale === scale) goal.scale = view.scale = home.scale
       minPitch = Math.max(0.2, Math.asin(Math.min(0.7, (span * height * 0.66) / (width * 50))))
       view.pitch = Math.max(view.pitch, minPitch)
       goal.pitch = Math.max(goal.pitch, minPitch)
@@ -208,6 +231,7 @@ export function createCamera(indoor = false) {
 
   return {
     camera,
+    frame,
     resize,
     move,
     rotate,
@@ -221,6 +245,12 @@ export function createCamera(indoor = false) {
     snapshot: () => ({ ...goal }),
     get aspect() {
       return width / height
+    },
+    get distance() {
+      return camera.position.distanceTo(target)
+    },
+    get yaw() {
+      return view.yaw
     },
     get magnification() {
       return 1 / view.scale

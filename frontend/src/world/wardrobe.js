@@ -1,52 +1,92 @@
+import { gloss, tintScarf } from './catDetails.js'
 import { cylinder, group, mesh, oval, ring, tau } from './shapes.js'
 import { model, gold, ivory, sides } from './lifeShapes.js'
 import * as T from 'three'
-import { candyApple, candyCane, gingerbread, hollyBow, snowCape } from './festive.js'
+import {
+  appleGlaze,
+  carrot,
+  candyApple,
+  candyCane,
+  gingerbread,
+  hollyBow,
+  snowCape,
+  whiteTrim,
+} from './festive.js'
+import { bead, fabric } from './tailoring.js'
 
-const petals = [0xff3960, 0xffac1b, ivory, 0xf3509d]
-const leaves = [0x049a63, 0x46c455, 0x9ad72d, 0x11b983]
+const petals = [0xec4762, 0xf7ac45, ivory, 0xeb7891]
+const leaves = [0x278759, 0x61a654, 0x90b744, 0x4d9e64]
+
+function blade(parent, color, length, width) {
+  fabric(
+    parent,
+    color,
+    8,
+    7,
+    (u, v) => {
+      const a = tau * u
+      const span = width * Math.sin(v * Math.PI) ** 0.712
+      const x = span * Math.sin(a)
+      return [
+        x,
+        -length * v,
+        span * (0.31 * Math.cos(a) - 0.27 * Math.abs(Math.sin(a))) + length * v * v * 0.107,
+      ]
+    },
+    (c, u, v) => c.setScalar(0.317 + 0.58 * v + 0.153 * Math.abs(Math.sin(u * tau)))
+  )
+}
 
 function blossom(parent, color, x, y, z, size) {
   const bud = group(parent, x, y, z)
   bud.scale.setScalar(size)
-  bud.rotation.x = -0.47
+  bud.rotation.x = -0.249
   for (let j = 0; j < 5; j++) {
-    const a = (j * tau) / 5
-    oval(bud, color, 0.51 * Math.sin(a), 0.51 * Math.cos(a), 0, 0.4, 0.56, 0.32, true).rotation.z = -a
+    const petal = group(bud, 0, 0, 0)
+    petal.rotation.z = (j * tau) / 5
+    fabric(
+      petal,
+      color,
+      6,
+      6,
+      (u, v) => {
+        const a = u * tau
+        const r = Math.sin(Math.PI * v) ** 0.88 * (0.569 + v * 0.84)
+        return [
+          0.398 * Math.sin(a) * r,
+          0.5 - 0.5 * Math.cos(v * Math.PI),
+          0.157 * r * Math.cos(a) + 0.276 * v ** 2,
+        ]
+      },
+      (c, u, v) => c.setScalar(0.42 + 0.66 * v + 0.14 * Math.sin(tau * u))
+    )
   }
-  oval(bud, 0xffcd23, 0, 0, 0.31, 0.38, 0.38, 0.24, true)
+  bead(bud, 0xffb835, 0, 0, 0.139, 0.289, 0.289, 0.173)
 }
 
 function garland(root) {
-  ring(root, 0x259445, 0, 0, 0, 0.19, 0.023)
+  ring(root, 0x4c7d3c, 0, 0, 0, 0.19, 0.019)
   for (let i = 0; i < 12; i++) {
     const sprig = group(root, 0, 0, 0, (i * tau) / 12)
-    oval(sprig, leaves[i % 4], 0.05, 0.026, 0.2, 0.03, 0.062, 0.018, true).rotation.z = -0.69
-    blossom(sprig, petals[i % 4], 0, i % 2 ? 0.019 : -0.003, 0.21, i % 3 ? 0.053 : 0.071)
+    const leaf = group(sprig, 0.007, -0.013, 0.199)
+    leaf.rotation.z = 2.263 + 0.143 * Math.sin(i * 3.74)
+    blade(leaf, leaves[i % 4], 0.108, 0.031)
+    blossom(sprig, petals[i % 4], 0, i % 2 ? 0.017 : -0.004, 0.208, i % 3 ? 0.051 : 0.065)
   }
 }
 
 // 两层错开的叶尖绕腰旋转，只给整条裙子设置一个关节。
 function skirt(root) {
-  cylinder(root, 0x118b50, 0, -0.055, 0, 0.208, 0.268, 0.12, 20)
+  cylinder(root, 0x397747, 0, -0.049, 0, 0.208, 0.248, 0.096, 24)
   for (let i = 0; i < 22; i++) {
-    const leaf = group(root, 0, 0, 0, (i * tau) / 22)
+    const stem = group(root, 0, 0, 0, (i * tau) / 22)
     const lower = i % 2
-    const blade = oval(
-      leaf,
-      leaves[i % 4],
-      0,
-      lower ? -0.082 : -0.062,
-      lower ? 0.24 : 0.254,
-      0.063,
-      lower ? 0.105 : 0.086,
-      0.029,
-      true
-    )
-    blade.rotation.x = lower ? -0.46 : -0.65
-    blade.rotation.z = 0.18
+    const leaf = group(stem, 0, 0, lower ? 0.212 : 0.219)
+    leaf.rotation.x = lower ? -0.406 : -0.62
+    leaf.rotation.z = 0.138
+    blade(leaf, leaves[i % 4], lower ? 0.197 : 0.164, 0.061)
   }
-  ring(root, 0xffb434, 0, 0, 0, 0.221, 0.016)
+  ring(root, 0x84a946, 0, 0, 0, 0.221, 0.016)
   for (let i = -2; i <= 2; i++) {
     blossom(group(root, 0, 0, 0, i * 0.42), petals[(i + 2) % 4], 0, -0.008, 0.241, i === 0 ? 0.059 : 0.047)
   }
@@ -74,15 +114,26 @@ const inHand = Object.keys(pawItems)
 const hats = ['hollyBow', 'garland', 'crown']
 const cloaks = ['snowCape', 'cape']
 
-export function makeWardrobe(cat, head, body) {
+export function makeWardrobe(hand, head, body) {
   const pieces = {
-    garland: model(head, null, 0, 0.144, 0, garland),
-    hollyBow: model(head, null, 0.035, 0.214, 0.111, hollyBow),
-    skirt: model(body, null, 0, -0.012, -0.027, skirt),
-    snowCape: model(body, null, 0, 0.094, -0.016, snowCape),
-    foreleg: model(cat, null, 0, 0, 0, (root) => oval(root, 0xffae48, 0, 0.5, 0, 1, 0.71, 1)),
+    garland: model(head, null, 0, 0.145, 0, garland),
+    hollyBow: model(head, null, 0.154, 0.131, 0.119, hollyBow),
+    skirt: model(body, null, 0, -0.003, -0.009, skirt),
+    snowCape: model(body, null, 0, 0.152, 0, snowCape),
+    carrot: model(hand, null, 0, 0, 0, carrot),
   }
-  for (const id of inHand) pieces[id] = model(cat, null, -0.22, 0.226, 0.19, pawItems[id])
+  pieces.hollyBow.scale.setScalar(0.61)
+  pieces.whiteTrim = model(pieces.snowCape, null, 0, 0, 0, whiteTrim)
+  pieces.whiteTrim.userData.plush = 'trim'
+  pieces.skirt.scale.setScalar(0.839)
+  for (const id of inHand) {
+    pieces[id] = model(hand, null, 0, 0, 0, pawItems[id])
+    pieces[id].scale.setScalar(0.581)
+  }
+  gloss(model(pieces.candyApple, null, 0, 0.246, 0, appleGlaze), 'glazed')
+  gloss(pieces.candyCane, 'glazed')
+  gloss(pieces.scepter, 'gold')
+  gloss(pieces.gingerbread, 'baked')
   return pieces
 }
 
@@ -92,42 +143,99 @@ export function dressKitten(cat, outfit = []) {
   for (const slot of [hats, cloaks, inHand]) {
     const active = slot.find((id) => outfit?.includes(id))
     for (const id of slot) rig[id].visible = id === active
+    if (slot === inHand) rig.held = active
   }
-  rig.foreleg.visible = inHand.some((id) => rig[id].visible)
+  rig.foreleg.visible = !!rig.held
+  rig.carrot.visible = false
+  tintScarf(rig, rig.neck)
 }
 
 const up = new T.Vector3(0, 1, 0)
 const reach = new T.Vector3()
+const goal = new T.Vector3()
+const { smoothstep, lerp } = T.MathUtils
 
-export function poseWardrobe(rig, stride, raise, sleeping = 0) {
-  const { skirt, paws, hollyBow, snowCape, foreleg } = rig
-  if (skirt.visible) {
-    skirt.rotation.y = 0.13 * stride
-    skirt.rotation.z = 0.067 * stride
-  }
-  if (hollyBow.visible) hollyBow.rotation.z = 0.055 * stride + 0.09 * raise
+function connect(limb, target) {
+  reach.subVectors(target, limb.position)
+  limb.scale.y = reach.length() / 0.13
+  limb.quaternion.setFromUnitVectors(up, reach.normalize())
+}
+
+// 手脚始终由同一套活动关节驱动，临时动作只借用手掌，不改玩家的穿戴记录。
+export function poseWardrobe(rig, stride, raise, sleeping = 0, options = {}) {
+  const { skirt, paws, hollyBow, snowCape, foreleg, carrot } = rig
+  const { lick = 0, wash = 0, sip = 0, yawn = 0, turn = 0, lag = 0, breath = 0, speed = 0 } = options
+  const hug = options.carrot || 0
+  const taste = options.tongue ?? Math.max(lick, wash, sip)
+  rig.lids.visible = rig.eyes.scale.y < 0.28
+  rig.eyes.visible = !rig.lids.visible
+  rig.lip.visible = yawn > 0.04
+  rig.lip.scale.y = yawn
+  rig.tongue.visible = taste > 0.02 || yawn > 0.11
+  rig.tongue.scale.y = Math.max(taste, 0.47 * yawn)
+  rig.tongue.position.set(-0.008 * lick, -0.01 - 0.014 * taste - yawn * 0.012, 0.222 + 0.012 * taste)
+  rig.mouth.visible = yawn < 0.65
+  if (skirt.visible) skirt.rotation.set(0, 0.09 * stride, 0.04 * stride)
+  hollyBow.rotation.z = -0.569 + 0.023 * stride + 0.043 * raise + 0.379 * rig.ears[1].rotation.z
+  const sway = -0.115 * speed + 0.042 * lag - 0.048 * raise + 0.018 * breath
+  snowCape.rotation.set(sway, 0.063 * lag + 0.086 * turn, 0.022 * stride)
+  rig.cape.rotation.set(sway, 0.048 * lag + 0.067 * turn, 0.018 * stride)
   if (snowCape.visible) {
-    snowCape.rotation.y = 0.075 * stride
-    snowCape.rotation.z = 0.055 * stride
-    snowCape.rotation.x = -0.044 - 0.18 * raise
+    // 系带和铃铛随衣领摆动，避免转身时脱节。
+    rig.bell.position
+      .set(0, -0.044, 0.184)
+      .applyQuaternion(snowCape.quaternion)
+      .add(snowCape.position)
+      .add(rig.body.position)
   }
+
   const grip = paws[1].paw
-  if (!foreleg.visible) {
-    grip.position.x = -0.103
-    return
+  const other = paws[3].paw
+  // 双手从披风开襟里伸出，避免袖口切进手掌。
+  const occupied = Math.max(wash, sip, sleeping, hug)
+  if (snowCape.visible) {
+    for (const palm of [grip, other]) {
+      const hand = palm.position
+      const rest = (1 - smoothstep(occupied, 0, 0.57)) * (1 - smoothstep(hand.y, 0.189, 0.258))
+      hand.y = lerp(hand.y, 0.143 + 0.009 * stride, rest)
+      hand.z = lerp(hand.z, 0.182, rest)
+    }
   }
-  // 前爪关节带动手持物，手臂按实际伸展距离衔接身体。跳跃与趴下时都保持握持。
-  grip.position.set(-0.209, 0.204 + 0.021 * stride + 0.089 * raise - 0.054 * sleeping, 0.2 + 0.084 * sleeping)
-  foreleg.position.set(-0.127, 0.186 - 0.05 * sleeping, 0.053 + 0.056 * sleeping)
-  reach.subVectors(grip.position, foreleg.position)
-  foreleg.scale.set(0.06, reach.length(), 0.06)
-  foreleg.quaternion.setFromUnitVectors(up, reach.normalize())
-  for (const id of inHand) {
-    const item = rig[id]
-    if (!item.visible) continue
+  const hold = 1 - smoothstep(occupied, 0, 0.48)
+  foreleg.visible = !!rig.held || hug > 0
+  if (rig.held) {
+    const item = rig[rig.held]
+    const bite = rig.held === 'candyApple' ? lick : 0
+    grip.position.lerp(goal.set(-0.194, 0.224 + 0.016 * stride + 0.038 * raise, 0.196), hold)
+    grip.position.lerp(goal.set(-0.158, 0.174, 0.256), bite)
+    item.visible = hold > 0.015
     item.position.copy(grip.position)
-    item.position.x -= id === 'gingerbread' ? 0.053 : 0.027
-    item.rotation.z = (id === 'candyCane' ? 0.27 : 0.39) + 0.068 * stride - 0.09 * raise + 0.43 * sleeping
-    item.rotation.y = 0.12
+    item.position.x -= 0.014 * (1 - bite)
+    item.position.z += 0.006
+    item.rotation.z = lerp(0.182 + 0.061 * stride - 0.075 * raise, -0.586, bite)
+    item.rotation.y = 0.068
+    item.scale.setScalar((rig.held === 'candyApple' ? 0.587 : 0.607) * hold)
+  }
+  carrot.visible = hug > 0.08
+  if (carrot.visible) {
+    const amount = smoothstep(hug, 0.08, 0.74)
+    grip.position.lerp(goal.set(0.024, 0.214, 0.224), amount)
+    other.position.lerp(goal.set(0.143, 0.25, 0.19), amount)
+    carrot.position.set(0.085, 0.246 + 0.006 * stride, 0.185)
+    carrot.scale.setScalar(amount)
+    carrot.rotation.z = -0.47 + 0.043 * lag
+  }
+  for (let i = 0; i < 2; i++) {
+    const side = sides[i]
+    const arm = rig.arms[i],
+      leg = rig.legs[i]
+    arm.position.set(side * 0.092, 0.197, 0.038)
+    connect(arm, paws[2 * i + 1].paw.position)
+    leg.position
+      .set(side * 0.065, 0.016, 0.007)
+      .multiply(rig.spine.scale)
+      .applyQuaternion(rig.spine.quaternion)
+      .add(rig.spine.position)
+    connect(leg, paws[2 * i].paw.position)
   }
 }

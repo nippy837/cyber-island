@@ -51,6 +51,13 @@ export function useHome(store, ui) {
     runLife,
   } = ui
   const indoor = ref(false)
+  const floor = ref(1)
+  function moveTo(next) {
+    if (!indoor.value || !scene.value?.changeFloor(next)) return
+    close()
+    clearFeedback()
+    floor.value = next
+  }
   const task = computed(() => {
     if (destination.value || mode.value || legacy.value) return
     return nextTask(island.value, plots.value, indoor.value, now.value)
@@ -76,6 +83,7 @@ export function useHome(store, ui) {
     if (!scene.value?.enterRoom()) return
     enteredHouse = island.value.life.house
     indoor.value = true
+    floor.value = 1
     nextTick(() => ui.canvas.value?.focus({ preventScroll: true }))
   }
 
@@ -90,13 +98,16 @@ export function useHome(store, ui) {
     }
   }
 
-  function observe(subject) {
-    close()
+  function observe(subject, keepPanel = false) {
+    if (!keepPanel) close()
+    if (indoor.value && subject === 'watch') react('watch')
     if (!scene.value?.lookAtPart(subject) && !fallback.value) notify('先把它放回小岛吧')
+    if (indoor.value) floor.value = scene.value.floor
   }
 
   function react(id) {
     scene.value?.react(id)
+    if (indoor.value) floor.value = scene.value.floor
     if (sound.value && ['lamp', 'tree', 'window'].includes(id)) chime()
   }
 
@@ -108,13 +119,19 @@ export function useHome(store, ui) {
   }
 
   async function pet(point) {
-    if (busy.value || destination.value) return
+    if (destination.value) return
     if (legacy.value) return open('account')
     close()
     const before = island.value.life.bond
     if (indoor.value) react('cat')
-    else scene.value?.burst('cat')
+    else {
+      scene.value?.catReact('pet')
+      scene.value?.burst('cat')
+    }
     celebrate(point)
+    // 连续轻抚仍有动作。奖励领完或请求在途时无需让相同的存档反复落库。
+    const { life, today } = island.value
+    if (busy.value || (life.petDate === today && life.petCount >= 3)) return
     if (await runLife('PET')) {
       const gained = island.value.life.bond - before
       if (gained) notify(island.value.life.catName + ' · 亲密 +' + gained)
@@ -165,6 +182,9 @@ export function useHome(store, ui) {
 
   async function interact(id) {
     if (destination.value || mode.value) return
+    if (id === 'up' || id === 'down') return moveTo(floor.value + (id === 'up' ? 1 : -1))
+    if (id === 'grow') return open('grow', island.value.plots.length)
+    if (id === 'aquarium') return open('aquarium')
     const simple = ['lamp', 'window', 'fireplace', 'sofa']
     if (simple.includes(id)) {
       close()
@@ -180,7 +200,7 @@ export function useHome(store, ui) {
     if (id === 'cat') return pet()
     if (id === 'tree' || id === 'wardrobe') {
       if (id === 'tree') react(id)
-      return open('wardrobe')
+      return open('wardrobe', id)
     }
     if (id === 'stove') return open('kitchen')
     if (id === 'scope') {
@@ -214,6 +234,9 @@ export function useHome(store, ui) {
 
   return {
     indoor,
+    floor,
+    moveTo,
+    react,
     showSave,
     task,
     heart,

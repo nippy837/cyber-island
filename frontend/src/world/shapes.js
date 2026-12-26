@@ -99,7 +99,15 @@ export function batch(root) {
       vector.fromBufferAttribute(a.normal, i).applyNormalMatrix(matrix)
       normals.setXYZ(j, vector.x, vector.y, vector.z)
       const shade = m.geometry === sphere ? 0.83 + 0.17 * a.position.getY(i) : 1
-      colors.setXYZ(j, color.r * shade, color.g * shade, color.b * shade)
+      // 允许局部模型在曲面上烘焙渐变，合批后仍共用材料和拾取编号。
+      if (a.color) {
+        colors.setXYZ(
+          j,
+          color.r * shade * a.color.getX(i),
+          color.g * shade * a.color.getY(i),
+          color.b * shade * a.color.getZ(i)
+        )
+      } else colors.setXYZ(j, color.r * shade, color.g * shade, color.b * shade)
     }
     for (let i = 0; i < (index?.count ?? a.position.count); i++) {
       indices.push(offset + (index ? index.getX(i) : i))
@@ -121,14 +129,14 @@ export function batch(root) {
 }
 
 // 接触阴影只用一张渐变贴图，弥补散射光下物体脚部缺少的遮蔽。
-export function contactShadows(scene, spots) {
+export function contactShadows(scene, spots, tint = '#253023') {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 64
   const ctx = canvas.getContext('2d')
   const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
-  grad.addColorStop(0, '#25302392')
-  grad.addColorStop(0.5, '#24383644')
-  grad.addColorStop(1, '#2a433900')
+  grad.addColorStop(0, tint + '92')
+  grad.addColorStop(0.5, tint + '44')
+  grad.addColorStop(1, tint + '00')
   ctx.fillStyle = grad
   ctx.fillRect(0, 0, 64, 64)
   const material = new T.MeshBasicMaterial({

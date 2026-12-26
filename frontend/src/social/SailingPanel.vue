@@ -100,7 +100,7 @@ watch(() => props.username, () => {
     </div>
 
     <button class="friends-link" @click="emit('open', 'avatar')">
-      <img :src="portraitIcon(island.life.avatar)" width="36" height="36" alt="" />
+      <img :src="portraitIcon(island.life.avatar, island.life.catLook)" width="36" height="36" alt="" />
       出行形象
       <small>{{ island.life.avatar?.type === 'human' ? '小人' : '小猫' }}</small>
       <ChevronRight :size="18" />

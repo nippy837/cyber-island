@@ -1,32 +1,68 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Check, Gift, Rotate3D, Shirt, X } from '@lucide/vue'
+import { Cat, Check, Gift, Maximize2, Minimize2, Rotate3D, Shirt, X } from '@lucide/vue'
+import CatLookEditor from './CatLookEditor.vue'
+import { catOptions, catParts, normalizeCatLook, sameLook, rebaseLook } from './catLooks.js'
 import { clothes, items, gifts, festive, tryOn, wardrobeHint } from '../decor/furnishings.js'
 
-const props = defineProps({ island: Object, busy: Boolean, trial: Boolean })
-const emit = defineEmits(['equip'])
+const props = defineProps({
+  island: Object,
+  busy: Boolean,
+  trial: Boolean,
+  run: Function,
+  giftFirst: Boolean,
+})
+const emit = defineEmits(['equip', 'save'])
 const regular = clothes.filter((id) => !gifts.includes(id))
-const holiday = ref(true)
-const preview = ref('')
-const wearing = computed(() => props.island.placed ?? [])
-const owned = (id) => props.island.owned?.includes(id)
-const worn = (id) => wearing.value.includes(id)
-const shown = computed(() => (preview.value ? tryOn(wearing.value, preview.value) : wearing.value))
-const dressed = computed(() => festive.every(worn) && gifts.every(owned))
-const missing = computed(() => props.island.rules.prices[preview.value] - props.island.coins)
-const outfitLabel = computed(() =>
-  shown.value
-    .filter((id) => items[id]?.slot)
-    .map((id) => items[id].name)
+const section = ref(props.giftFirst ? 'holiday' : 'style')
+const holiday = computed(() => section.value === 'holiday')
+const styling = computed(() => section.value === 'style')
+const saved = computed(() => normalizeCatLook(props.island.life.catLook))
+const draft = ref({ ...saved.value })
+const changed = computed(() => !sameLook(saved.value, draft.value))
+const detail = computed(() =>
+  Object.keys(catParts)
+    .map((key) => catOptions[key][draft.value[key]])
     .join('、')
 )
+const undressed = ref(false)
+const editor = ref(null)
+let subject = 'body',
+  happy = false
+const preview = ref('')
+const wearing = computed(() => (props.island.placed ?? []).filter((id) => items[id]?.slot))
+const owned = (id) => props.island.owned?.includes(id)
+const worn = (id) => wearing.value.includes(id)
+const shown = computed(() =>
+  styling.value && undressed.value ? [] : preview.value ? tryOn(wearing.value, preview.value) : wearing.value
+)
+const dressed = computed(() => festive.every(worn) && gifts.every(owned))
+const missing = computed(() => props.island.rules.prices[preview.value] - props.island.coins)
+const outfitLabel = computed(() => shown.value.map((id) => items[id].name).join('、'))
 const canvas = ref(null)
+const enlarged = ref(false)
+const touched = ref(false)
 const ready = ref(false)
+const unavailable = ref(false)
 let portrait
 
-function showSeason(value) {
+function shrink(event) {
+  if (!enlarged.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  enlarged.value = false
+}
+function selectPage(value) {
   preview.value = ''
-  holiday.value = value
+  section.value = value
+  if (styling.value) editor.value?.pose()
+  else pose()
+}
+function pose(part = 'body', smile = false) {
+  subject = part
+  happy = smile
+  portrait?.show(subject)
+  portrait?.smile(happy)
 }
 
 function choose(id) {
@@ -47,9 +83,16 @@ function describe(id) {
   return '免费领取' + name
 }
 
+function lostPreview() {
+  ready.value = false
+  unavailable.value = true
+  enlarged.value = false
+}
 function draw() {
   if (!portrait) return
-  portrait.sync({ type: 'cat' }, shown.value)
+  const catLook = styling.value && undressed.value ? { ...draft.value, neck: 'none' } : draft.value
+  portrait.sync({ type: 'cat', catLook }, shown.value)
+  unavailable.value = false
   ready.value = true
 }
 watch(
@@ -60,27 +103,36 @@ watch(
 )
 watch(
   () => props.trial,
-  () => showSeason(true)
+  () => {
+    selectPage('holiday')
+    draft.value = { ...saved.value }
+  }
 )
-watch(shown, draw)
+watch(saved, (next, old) => {
+  if (!sameLook(next, old)) draft.value = rebaseLook(next, old, draft.value)
+})
+watch([shown, draft, undressed], draw)
 onMounted(async () => {
   try {
     const { createPortrait } = await import('../world/portrait.js')
     if (!canvas.value) return
     portrait = createPortrait(canvas.value)
     draw()
+    if (styling.value) editor.value?.pose()
+    else pose(subject, happy)
   } catch {
     // 没有 WebGL 仍可换装，当前穿戴以图标和选中态展示。
     portrait?.dispose()
     portrait = null
+    lostPreview()
   }
 })
 onBeforeUnmount(() => portrait?.dispose())
 </script>
 
 <template>
-  <div class="wardrobe">
-    <div class="studio" :class="{ holiday }">
+  <div class="wardrobe" :class="{ enlarged }" @keydown.esc="shrink">
+    <div class="studio" :class="{ holiday, styling }">
       <svg class="landscape" viewBox="0 0 400 220" preserveAspectRatio="none" aria-hidden="true">
         <g fill="#fff7d7">
           <circle
@@ -110,11 +162,8 @@ onBeforeUnmount(() => portrait?.dispose())
         <path fill="#e3f4ff" d="M0 167Q88 138 181 168T400 151V220H0Z" />
         <path fill="#f9fbf8" d="M0 156Q83 179 180 172T400 175V220H0Z" />
       </svg>
-      <div v-if="!ready" class="flat">
-        <img src="/art/cat.svg" width="85" height="85" alt="" />
-        <template v-for="id in shown" :key="id">
-          <img v-if="items[id]?.wear" :src="'/art/' + items[id].art" :alt="items[id].name" />
-        </template>
+      <div v-if="!ready" class="flat" role="status">
+        {{ unavailable ? '此设备暂时无法预览 3D 小猫' : '小猫准备中…' }}
       </div>
       <canvas
         ref="canvas"
@@ -122,62 +171,124 @@ onBeforeUnmount(() => portrait?.dispose())
         :tabindex="ready ? 0 : -1"
         :aria-hidden="!ready"
         role="img"
-        :aria-label="'小猫' + outfitLabel + '，拖动或用左右键旋转，轻点或回车回正'"
-        @webglcontextlost="ready = false"
+        :aria-label="
+          '小猫，' +
+          detail +
+          (outfitLabel ? '、' + outfitLabel : '') +
+          '，拖动或左右键旋转，双指、滚轮或加减键缩放，轻点或回车回正'
+        "
+        @webglcontextlost="lostPreview"
+        @keydown.+.prevent="portrait.zoom(1.25)"
+        @keydown.-.prevent="portrait.zoom(0.8)"
+        @keydown.home.prevent="portrait.reset()"
+        @pointerdown="touched = true"
+        @wheel="touched = true"
         @webglcontextrestored="draw"
         @keydown.left.prevent="portrait.rotate(-Math.PI / 8)"
         @keydown.right.prevent="portrait.rotate(Math.PI / 8)"
         @keydown.enter.prevent="portrait.reset()"
       ></canvas>
-      <span v-if="ready" class="rotate"><Rotate3D :size="16" />拖动旋转</span>
-      <span v-if="preview" class="trying">试穿</span>
+      <button
+        v-if="ready"
+        class="expand"
+        :aria-label="enlarged ? '收起预览' : '放大预览'"
+        :aria-pressed="enlarged"
+        @click="enlarged = !enlarged"
+      >
+        <component :is="enlarged ? Minimize2 : Maximize2" :size="18" />
+      </button>
+      <span v-if="ready && !touched" class="rotate"><Rotate3D :size="16" />拖动旋转 · 双指缩放</span>
+      <button
+        v-if="styling"
+        class="hide-outfit"
+        :title="undressed ? '显示穿搭' : '暂时隐藏穿搭'"
+        :aria-pressed="undressed"
+        @click="undressed = !undressed"
+      >
+        <Shirt :size="15" />{{ undressed ? '显示穿搭' : '隐藏穿搭' }}
+      </button>
+      <button
+        v-if="!styling && changed"
+        class="hide-outfit"
+        :aria-label="trial ? '应用外观' : '保存外观'"
+        :disabled="busy"
+        @click="emit('save', draft)"
+      >
+        <Check :size="16" />{{ trial ? '应用外观' : '保存外观' }}
+      </button>
+      <span v-if="preview" class="trying" :class="{ pending: changed }">试穿</span>
     </div>
 
-    <div v-if="!trial" class="categories" role="group" aria-label="衣橱分类" :class="{ regular: !holiday }">
-      <button :aria-pressed="holiday" @click="showSeason(true)"><Gift :size="17" />圣诞礼物</button>
-      <button :aria-pressed="!holiday" @click="showSeason(false)"><Shirt :size="17" />日常衣橱</button>
-    </div>
-    <div :key="holiday" class="garments" role="group" aria-label="猫咪装扮">
-      <button
-        v-for="id in holiday ? gifts : regular"
-        :key="id"
-        :aria-pressed="shown.includes(id)"
-        :aria-label="describe(id)"
-        :title="wardrobeHint(id, wearing)"
-        :disabled="busy"
-        @click="choose(id)"
-      >
-        <img :src="'/art/' + items[id].art" alt="" />
-        <span>{{ items[id].name }}</span>
-        <small v-if="!holiday && !owned(id)"
-          ><img src="/art/coin.svg" alt="金币" />{{ island.rules.prices[id] }}</small
-        >
-        <Check v-if="shown.includes(id)" :size="18" />
-      </button>
-    </div>
-    <button
-      v-if="holiday"
-      class="primary festive"
-      :class="{ dressed }"
-      :disabled="busy || dressed"
-      :aria-label="dressed ? '圣诞套装已穿好' : '一键穿上圣诞套装'"
-      @click="emit('equip', 'christmasSet')"
+    <div
+      v-show="!enlarged"
+      class="categories"
+      role="group"
+      aria-label="衣橱分类"
+      :class="[section, { trial }]"
     >
-      <Check v-if="dressed" :size="19" /><Gift v-else :size="19" />
-      {{ dressed ? '圣诞套装已穿好' : '一键穿上圣诞套装' }}
-      <span v-if="!dressed && !trial">免费</span>
-    </button>
-    <div v-else-if="preview" class="buy" :key="preview">
-      <button class="round" aria-label="取消试穿" @click="preview = ''"><X :size="20" /></button>
-      <button class="primary" :disabled="busy || missing > 0" @click="emit('equip', preview)">
-        {{
-          missing > 0
-            ? '还差 ' + missing + ' 金币'
-            : island.rules.prices[preview] + ' 金币购买' + items[preview].name
-        }}
+      <button :aria-pressed="holiday" @click="selectPage('holiday')"><Gift :size="17" />圣诞礼物</button>
+      <button :aria-pressed="styling" @click="selectPage('style')"><Cat :size="17" />小猫外观</button>
+      <button v-if="!trial" :aria-pressed="section === 'regular'" @click="selectPage('regular')">
+        <Shirt :size="17" />日常衣橱
       </button>
     </div>
-    <small v-else class="tip">选一件试穿 · 余额 {{ island.coins }} 金币</small>
+    <CatLookEditor
+      v-show="styling && !enlarged"
+      ref="editor"
+      :island="island"
+      :run="run"
+      @applied="undressed = false"
+      v-model="draft"
+      :saved="saved"
+      :changed="changed"
+      :busy="busy"
+      :trial="trial"
+      @pose="pose"
+      @save="emit('save', $event)"
+    />
+    <template v-if="!styling && !enlarged">
+      <div :key="holiday" class="garments" role="group" aria-label="猫咪装扮">
+        <button
+          v-for="id in holiday ? gifts : regular"
+          :key="id"
+          :aria-pressed="shown.includes(id)"
+          :aria-label="describe(id)"
+          :title="wardrobeHint(id, wearing)"
+          :disabled="busy"
+          @click="choose(id)"
+        >
+          <img :src="'/art/' + items[id].art" alt="" />
+          <span>{{ items[id].name }}</span>
+          <small v-if="!holiday && !owned(id)"
+            ><img src="/art/coin.svg" alt="金币" />{{ island.rules.prices[id] }}</small
+          >
+          <Check v-if="shown.includes(id)" :size="18" />
+        </button>
+      </div>
+      <button
+        v-if="holiday"
+        class="primary festive"
+        :class="{ dressed }"
+        :disabled="busy || dressed"
+        :aria-label="dressed ? '圣诞套装已穿好' : '一键穿上圣诞套装'"
+        @click="emit('equip', 'christmasSet')"
+      >
+        <Check v-if="dressed" :size="19" /><Gift v-else :size="19" />
+        {{ dressed ? '圣诞套装已穿好' : '一键穿上圣诞套装' }}
+        <span v-if="!dressed && !trial">免费</span>
+      </button>
+      <div v-else-if="preview" class="buy" :key="preview">
+        <button class="round" aria-label="取消试穿" @click="preview = ''"><X :size="20" /></button>
+        <button class="primary" :disabled="busy || missing > 0" @click="emit('equip', preview)">
+          {{
+            missing > 0
+              ? '还差 ' + missing + ' 金币'
+              : island.rules.prices[preview] + ' 金币购买' + items[preview].name
+          }}
+        </button>
+      </div>
+      <small v-else class="tip">选一件试穿 · 余额 {{ island.coins }} 金币</small>
+    </template>
   </div>
 </template>
 <style scoped>
@@ -198,7 +309,12 @@ onBeforeUnmount(() => portrait?.dispose())
   background: radial-gradient(ellipse at 50% 105%, #ffd598, transparent 64%),
     linear-gradient(160deg, #1b3b5b 2%, #427699 62%, #9ed9ea);
 }
-.studio canvas { touch-action: pan-y }
+.studio.styling {
+  background: radial-gradient(ellipse at 55% 52%, #fff9ed, #ffe7cf 78%, #f7d4ba);
+  height: clamp(175px, 32dvh, 300px);
+}
+.studio canvas { touch-action: none; cursor: grab }
+.studio canvas:active { cursor: grabbing }
 .landscape { position: absolute; width: 100%; height: 100%; transition: opacity var(--motion-change) }
 .studio:not(.holiday) .landscape { opacity: 0 }
 .flat {
@@ -209,7 +325,8 @@ onBeforeUnmount(() => portrait?.dispose())
   justify-content: center;
   gap: 4px;
 }
-.flat img:not(:first-child) { width: 40px }
+.flat { color:#634433; font-size:.84rem }
+.holiday .flat { color:white }
 .rotate, .trying {
   display: flex;
   position: absolute;
@@ -223,6 +340,7 @@ onBeforeUnmount(() => portrait?.dispose())
   font-size: .75rem;
 }
 .trying { inset: 10px auto auto 12px; color: #16554e }
+.trying.pending { inset: auto auto 7px 12px }
 .categories {
   position: relative;
   isolation: isolate;
@@ -236,15 +354,20 @@ onBeforeUnmount(() => portrait?.dispose())
   content: '';
   position: absolute;
   inset: 3px auto 3px 3px;
-  width: calc(50% - 3px);
+  width: calc((100% - 6px) / 3);
   z-index: -1;
   border-radius: 13px;
   background: var(--bg-cell);
   box-shadow: 0 1px 3px #15374b1c;
   transition: transform var(--motion-panel) var(--ease-out);
 }
-.categories.regular::before { transform: translateX(100%) }
-.categories button { flex: 1; border-radius: 13px; font-size: .9375rem; color: var(--label-2) }
+.categories.style::before { transform: translateX(100%) }
+.categories.regular::before { transform: translateX(200%) }
+.categories.trial::before { width: calc(50% - 3px) }
+.hide-outfit { position: absolute; left: 6px; top: 6px; color: #265165; background: #ffffffac; padding: 0 10px; border-radius: 20px; font-size: .78rem; min-height: 36px }
+@media (max-width: 405px) { .categories:not(.trial) svg { display: none } }
+@media (max-width: 345px) { .categories button { font-size: .8125rem } }
+.categories button { flex: 1; padding: 0; gap: 4px; border-radius: 13px; font-size: .9375rem; color: var(--label-2) }
 .categories button[aria-pressed=true] { color: var(--accent-text) }
 .garments { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 8px; animation: life-reveal var(--motion-change) var(--ease-out) }
 .garments button {
@@ -290,7 +413,7 @@ onBeforeUnmount(() => portrait?.dispose())
 .buy { display: flex; align-items: center; gap: 6px }
 .buy .round { background: var(--bg-cell); flex: none; width: 44px; height: 44px }
 @media (max-height: 690px) {
-  .studio { height: clamp(110px, 22dvh, 157px) }
+  .studio, .studio.styling { height: clamp(110px, 22dvh, 157px) }
   .wardrobe, .garments { gap: 6px }
   .garments button { padding-block: 5px; font-size: .8125rem; gap: 2px }
   .garments button > img { width: 36px }
@@ -302,7 +425,9 @@ onBeforeUnmount(() => portrait?.dispose())
 }
 @media (orientation: landscape) and (max-height: 520px) {
   .wardrobe { grid-template-columns: minmax(0,.91fr) minmax(0,1.09fr) }
-  .studio { grid-row: 1 / span 3; height: 100%; min-height: 140px }
+  .categories button { min-height: 36px }
+  .studio, .studio.styling { grid-row: 1 / span 3; height: 100%; min-height: 140px }
+  .hide-outfit { font-size: .68rem }
   .rotate { font-size: 0; bottom: 4px; right: 4px }
   .garments { grid-template-columns: repeat(5,minmax(0,1fr)); gap: 2px }
   .garments button:nth-child(n) { grid-column: auto; padding-inline: 0; font-size: 0; border-radius: 10px }
@@ -311,5 +436,23 @@ onBeforeUnmount(() => portrait?.dispose())
   .garments svg { right: 1px; top: 1px }
   .categories button, .primary { font-size: .8125rem; gap: 2px; padding-inline: 2px }
   .categories svg, .festive span { display: none }
+}
+.expand { position:absolute; top:6px; right:6px; color:#234b59; background:#fff9; border-radius:50%; min-height:38px; width:38px; padding:0 }
+.wardrobe.enlarged { display:block }
+.enlarged .studio { height: min(650px,calc(88dvh - 114px - var(--safe-bottom))); min-height:140px; animation:life-reveal var(--motion-panel) var(--ease-out) }
+:global(dialog:has(.body:not(.page-leave-active) .wardrobe.enlarged)) { width:min(860px, 100vw) }
+@media (max-height: 720px) {
+  .rotate { font-size:0; bottom:8px; gap:0 }
+  .hide-outfit { font-size:.72rem }
+}
+@media (orientation: landscape) and (max-height: 370px) {
+  :global(dialog:has(.body:not(.page-leave-active) .wardrobe)) { max-height: 99dvh; --title-height: 54px }
+  :global(dialog:has(.body:not(.page-leave-active) .wardrobe) > section) { max-height: 99dvh }
+  :global(dialog:has(.body:not(.page-leave-active) .wardrobe) .title) { padding-block: 10px 0 }
+  :global(.body:has(.wardrobe)) { padding-bottom: max(8px, var(--safe-bottom)) }
+  .enlarged .studio { height:calc(99dvh - 58px - max(8px, var(--safe-bottom))) }
+}
+@media (max-width:350px) and (max-height:650px) {
+  .hide-outfit { width:37px; font-size:0; padding:0; gap:0 }
 }
 </style>

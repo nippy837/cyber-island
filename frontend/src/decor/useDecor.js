@@ -22,6 +22,7 @@ export function useDecor(
     if (!(await life(type, value))) return
     await nextTick()
     scene.value.edit(null)
+    if (type === 'LAYOUT') scene.value.catReact('curious')
     if (sound.value) chime()
     if (type === 'STOW')
       return notify(
@@ -61,6 +62,7 @@ export function useDecor(
     }
     if (dialog.value.open) close()
     if (sound.value) chime()
+    scene.value?.catReact('gift')
     const message = treasures[item] + '收入背包，经验 +' + island.value.rules.gullXp
     if (point) say(message, point)
     else notify(message)

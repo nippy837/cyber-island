@@ -50,7 +50,7 @@ export function useIsland() {
   }
 
   function life(type, value = '') {
-    const details = type === 'AVATAR' ? { avatar: value } : { value }
+    const details = type === 'AVATAR' ? { avatar: value } : ['CAT_LOOK', 'CAT_PIN'].includes(type) ? { catLook: value } : { value }
     return play('life', { type, ...details })
   }
 

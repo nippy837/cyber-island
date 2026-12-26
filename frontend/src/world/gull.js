@@ -5,6 +5,71 @@ const cream = 0xfffdf0
 const dark = 0x293d59
 const orange = 0xff9915
 
+// 海鸥共用躯干和双翼几何。投递会临时改写整只海鸥的位置和交互名，翅膀仍独立扇动。
+export function createFlock(scene, birds) {
+  const body = new T.Group()
+  oval(body, 0xfffafa, 0, 0, 0, 0.157, 0.069, 0.079)
+  oval(body, 0xffffff, 0.12, 0.055, 0, 0.076)
+  const beak = cylinder(body, 0xffa82b, 0.208, 0.05, 0, 0.007, 0.031, 0.1, 9)
+  beak.rotation.z = -1.66
+  beak.scale.x = 0.68
+  for (const s of [-1, 1]) {
+    oval(body, 0x282138, 0.149, 0.071, s * 0.067, 0.012, 0.015, 0.009)
+    oval(body, 0xffac80, 0.127, 0.045, s * 0.073, 0.017, 0.009, 0.005)
+    oval(body, 0xeaf4ff, -0.156, 0.008, s * 0.032, 0.087, 0.018, 0.042).rotation.y = s * 0.24
+  }
+  const wing = new T.Group()
+  oval(wing, 0xfffff7, 0.004, 0.005, 0.139, 0.099, 0.029, 0.186).rotation.x = -0.12
+  oval(wing, 0xe1ebfc, -0.025, 0.011, 0.266, 0.08, 0.021, 0.117).rotation.x = 0.24
+  for (let j = 0; j < 4; j++) {
+    const feather = oval(
+      wing,
+      j === 0 ? 0x334969 : j === 1 ? 0x496381 : 0xc0cfe5,
+      0.014 - j * 0.039,
+      -0.022 + j * 0.003,
+      0.366 - j * 0.024,
+      0.027,
+      0.014,
+      0.137 - j * 0.013
+    )
+    feather.rotation.set(0.362, -0.327 - j * 0.04, 0)
+  }
+  const trunk = batch(body)
+  const fin = batch(wing)
+  trunk.castShadow = fin.castShadow = false
+  // 一个材质、两份几何，避免飞过视野时每次重新提交喙、眼睛和羽毛。
+  fin.material = trunk.material
+  const flock = Array.from({ length: 5 }, () => {
+    const bird = group(scene, 0, 0, 0)
+    bird.userData.part = 'gull'
+    const left = fin.clone(),
+      right = fin.clone()
+    left.position.y = right.position.y = 0.015
+    left.scale.z = -1
+    bird.add(trunk.clone(), left, right)
+    birds.push(bird)
+    return { bird, left, right }
+  })
+  return (time, close) =>
+    flock.forEach(({ bird, left, right }, i) => {
+      const angle = time * 0.115 + i * 0.24 + (i > 2 ? 2.99 : 0.1)
+      bird.position.set(
+        Math.sin(angle) * (6.7 + i * 0.29),
+        1.4 + close * 2.6 + Math.sin(angle * 3 + i * 0.7) * 0.32,
+        -Math.cos(angle) * 5.15
+      )
+      bird.rotation.y = -angle
+      bird.rotation.z = Math.cos(3 * angle) * 0.13
+      const stroke = Math.max(0, Math.sin(time * 0.8 + i * 0.74))
+      const phase = time * 6.7 + i
+      const lift = 0.23 + stroke * (0.54 * Math.sin(phase) + 0.058 * Math.sin(2 * phase))
+      left.rotation.x = lift
+      right.rotation.x = -lift
+      right.scale.z = 1 - stroke * 0.077 * (1 + Math.cos(phase))
+      left.scale.z = -right.scale.z
+    })
+}
+
 function fries(root) {
   const carton = cylinder(root, 0xf44435, 0, 0.176, 0, 0.238, 0.177, 0.35, 12)
   carton.scale.z = 0.62
@@ -20,7 +85,7 @@ function fries(root) {
       0.063,
       0.43 - Math.abs(i) * 0.058,
       0.072,
-      0.014,
+      0.014
     ).rotation.z = -i * 0.126
   }
 }
@@ -119,7 +184,11 @@ function depart(bird, sand, time) {
   for (let i = 1; i <= steps; i++) {
     const angle = a + (arc * i) / steps
     points.push(
-      new T.Vector3(6.25 * Math.sin(angle), 2.44 + Math.sin((i / steps) * Math.PI) * 0.55, -5.4 * Math.cos(angle)),
+      new T.Vector3(
+        6.25 * Math.sin(angle),
+        2.44 + Math.sin((i / steps) * Math.PI) * 0.55,
+        -5.4 * Math.cos(angle)
+      )
     )
   }
   points.push(new T.Vector3(sand.x + 0.82, 1.7, sand.z + 0.08))
@@ -155,7 +224,7 @@ export function createDelivery(scene, birds) {
   }
   const shadow = new T.Mesh(
     new T.CircleGeometry(0.22, 24),
-    new T.MeshBasicMaterial({ color: 0xb46a1d, transparent: true, opacity: 0.29, depthWrite: false }),
+    new T.MeshBasicMaterial({ color: 0xb46a1d, transparent: true, opacity: 0.29, depthWrite: false })
   )
   shadow.rotation.x = -Math.PI / 2
   root.add(shadow)
@@ -203,9 +272,13 @@ export function createDelivery(scene, birds) {
     const pitch = T.MathUtils.lerp(
       T.MathUtils.clamp(Math.asin(direction.y) + climb, -0.35, 0.35),
       target.z,
-      weight,
+      weight
     )
-    bird.rotation.z = T.MathUtils.clamp(pitch, (flight.pitch ?? pitch) - limit, (flight.pitch ?? pitch) + limit)
+    bird.rotation.z = T.MathUtils.clamp(
+      pitch,
+      (flight.pitch ?? pitch) - limit,
+      (flight.pitch ?? pitch) + limit
+    )
     flight.yaw = bird.rotation.y
     flight.pitch = bird.rotation.z
     flight.last = time
@@ -293,7 +366,7 @@ export function createDelivery(scene, birds) {
     item.rotation.set(
       0,
       -0.29 + (still ? 0 : 0.12 * Math.sin(time * 1.45) * T.MathUtils.smoothstep(age, fallTime, 1.2)),
-      Math.sin(falling * Math.PI) * -0.32 + Math.sin(bounce * Math.PI) * 0.148,
+      Math.sin(falling * Math.PI) * -0.32 + Math.sin(bounce * Math.PI) * 0.148
     )
     return changed
   }

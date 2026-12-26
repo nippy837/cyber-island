@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { box, cylinder, group, oval, randomSequence, tau } from './shapes.js'
+import { box, cylinder, group, oval, randomSequence, ring, tau } from './shapes.js'
 import {
   evergreen,
   flame,
@@ -15,7 +15,11 @@ import {
   sides,
   teal,
 } from './lifeShapes.js'
-import { chest, fishModel } from './habitat.js'
+import { chest } from './habitat.js'
+import { createShoal } from './shoal.js'
+import { bubbles, meadow, fanCoral, sandStar } from './shallows.js'
+import { bead, fabric } from './tailoring.js'
+import { buildBay, caustics } from './tide.js'
 
 function palm(root, x, z, size, slant) {
   const tree = group(root, x, 0.321, z)
@@ -92,12 +96,12 @@ function wild(root) {
 }
 
 // 深海背景固定在相机远端。折射光束由海面向下扩散，靠近海床逐渐消失。
-function sunbeams(root) {
+function sunbeams(root, shallow = false) {
   const clock = { value: 0 }
   const ocean = new T.Mesh(
     new T.PlaneGeometry(2, 2),
     new T.ShaderMaterial({
-      uniforms: { time: clock },
+      uniforms: { time: clock, shallow: { value: shallow } },
       vertexShader: `
       varying vec2 p;
       void main(){ p=uv; gl_Position=vec4(position.xy,.999,1.); }
@@ -105,20 +109,39 @@ function sunbeams(root) {
       fragmentShader: `
       varying vec2 p;
       uniform float time;
+      uniform bool shallow;
       void main(){
-        float t = time * .34;
-        float a = (p.x - .58) / (1.39 - .68 * p.y);
-        float ripple = a * 31. + sin(a * 8. - t) + .26 * sin(33. * a + t);
-        float edge = sin(ripple) + .36 * sin(2.67 * ripple - t);
-        float beam = .52 * smoothstep(-.4,1.29,edge)
-                   + .23 * smoothstep(.18,1.,sin(3.6*ripple + t))
-                   + .25 * smoothstep(.44,.99,cos(9.*ripple - t));
-        float light = pow(p.y,1.4) * (1. - .72 * abs(p.x - .58));
-        vec3 sea = mix(vec3(.021,.123,.281),vec3(.036,.664,.794),light);
-        gl_FragColor = vec4(sea + vec3(.26,.39,.33) * beam * light,1.);
+        float t = time * .225;
+        float y = p.y;
+        float x = p.x - .36;
+        float radius = dot(vec2(x, 1.-y),vec2(x, 1.-y));
+        float glow = exp(-4.26 * radius);
+        float light = .67 * smoothstep(.031,1.,y) + .33 * glow;
+        vec3 deep = shallow ? vec3(.04,.348,.505) : vec3(.025,.091,.206);
+        vec3 sky = shallow ? vec3(.212,.793,.844) : vec3(.061,.542,.738);
+        vec3 sea = mix(deep, sky, light);
+        // 斜向、边缘柔和的光柱，向下散开并消失在远处的薄雾里。
+        float a = (x + .29 * (1.-y)) / (1.86 - .77 * y);
+        float q = 20.*a + .26*sin(t + 2.7*y) + .41*sin(9.3*a + t);
+        float shaft = .52 * smoothstep(-.91,1.,cos(q + .27*t))
+                    + .31 * smoothstep(-.75,1.,cos(2.57*q - t))
+                    + .17 * smoothstep(-.46,1.,sin(4.61*q + .69*t));
+        float veil = (.72 + .28 * cos(8.35*a)) * shaft * smoothstep(.16,.99,y);
+        sea += vec3(.224,.197,.156) * veil + vec3(.276,.168,.081) * glow;
+        // 俯视水面时折射出的宽窄波纹，只在高处保留，不覆盖鱼与海床。
+        vec2 r = vec2(x * 13., (1.-y) * 67.);
+        r += vec2(sin(r.y * .31 + t), .79*cos(r.x * 1.66 - t));
+        float wave = sin(r.x + r.y + t) + .716 * sin(1.9*r.x - .77*r.y - t) + .62 * cos(1.42*r.y+t);
+        float lace = (1. - smoothstep(.04,.391,abs(wave))) * smoothstep(.751,1.,y);
+        sea += vec3(.101,.103,.073) * lace + vec3(.077,.049,.037) * wave * smoothstep(.771,1.,y);
+        // 淡淡的远礁遮住底部一角，留出中央的观察空间。
+        float rim = .16 + .219*pow(abs(2.*p.x-1.),2.45);
+        float ridge = rim + .058*sin(8.*p.x) + .028*sin(23.*p.x) + .009*sin(61.*p.x);
+        sea = mix(sea, deep * vec3(.66,.88,.92), .33 * (1.-smoothstep(ridge-.081,ridge+.068,y)));
+        gl_FragColor = vec4(sea,1.);
       }
     `,
-    }),
+    })
   )
   ocean.raycast = () => {}
   ocean.frustumCulled = false
@@ -129,7 +152,7 @@ function sunbeams(root) {
 function reef(root) {
   const rng = randomSequence(3812)
   const clock = sunbeams(root)
-  model(root, null, 0, 0, 0, (p) => {
+  const floor = model(root, null, 0, 0, 0, (p) => {
     const ridge = group(p, 0, 0, 0)
     ridge.scale.set(4.525, 1, 3.602)
     cylinder(ridge, 0x244665, 0, -0.541, 0, 1.02, 0.75, 1.275, 21)
@@ -146,9 +169,29 @@ function reef(root) {
         0.417,
         0.206 + 0.221 * Math.cos(i) ** 2,
         0.36,
-        true,
+        true
       )
     }
+    const glints = randomSequence(379)
+    for (let i = 0; i < 117; i++) {
+      const a = 2.396 * i
+      const r = 0.213 + glints() * 0.706
+      const size = 0.032 + glints() ** 2 * 0.081
+      bead(
+        p,
+        [ivory, 0x9ae4cc, 0x6ebeb1, 0xffd9ae][i % 4],
+        r * 4.4 * Math.sin(a),
+        r > 0.812 ? 0.29 : 0.331,
+        r * 3.44 * Math.cos(a),
+        size,
+        size * 0.683,
+        size * 1.21
+      )
+    }
+    fanCoral(p, -2.405, 0.496, 0.692, 4.319)
+    fanCoral(p, 2.296, 0.423, -1.582, 6.561, 0xff699a)
+    sandStar(p, -1.529, 0.355, 1.114, 3.814)
+    sandStar(p, 1.503, 0.368, 0.461, 2.716)
     const palette = [0xf56984, 0x7b5adc, 0xfc8b26, 0x40bc88, 0xb083f0]
     for (let i = 0; i < 34; i++) {
       const a = (i * tau) / 34,
@@ -163,8 +206,21 @@ function reef(root) {
       if (i % 2) {
         for (let n = -1; n <= 1; n++) {
           const h = 0.358 + rng() * 0.399
-          cylinder(coral, color, n * 0.218, 0.214 + h / 2, 0, 0.109, 0.082, h, 8)
-          cylinder(coral, ink, n * 0.218, 0.213 + h, 0, 0.076, 0.058, 0.009, 8)
+          const sponge = group(coral, n * 0.162, 0.207, 0)
+          sponge.rotation.z = -n * 0.227
+          fabric(
+            sponge,
+            color,
+            11,
+            5,
+            (u, v) => {
+              const r = 0.082 + v * 0.033 + 0.013 * Math.cos(v * 6.28)
+              return [r * Math.cos(tau * u) + 0.047 * Math.sin(v * 3), v * h, r * Math.sin(tau * u)]
+            },
+            (c, u, v) => c.setScalar(0.64 + v * 0.51 + 0.136 * Math.sin(u * tau * 4))
+          )
+          cylinder(sponge, ink, 0.005, h, 0, 0.094, 0.087, 0.012, 11)
+          ring(sponge, color, 0.005, h + 0.001, 0, 0.102, 0.022)
         }
       } else {
         cylinder(coral, color, 0, 0.599, 0, 0.055, 0.105, 0.887, 7)
@@ -172,57 +228,69 @@ function reef(root) {
           const arm = group(coral, 0, 0.264 + 0.13 * k, 0, 2.39 * k)
           rod(arm, color, [0, 0, 0], [0.216, 0.151, 0], 0.057, 0.046)
           rod(arm, color, [0.216, 0.151, 0], [0.22, 0.313, 0], 0.046, 0.041)
+          bead(arm, i % 3 ? 0xffb383 : 0xefb8ff, 0.22, 0.313, 0, 0.048)
         }
       }
     }
-    const oyster = group(p, -0.196, 0.535, 0.186, 0.193)
+    const oyster = group(p, -1.227, 0.489, 0.115, 0.193)
+    oyster.scale.setScalar(0.894)
     oyster.userData.part = 'souvenir:reef'
     for (let i = -5; i <= 5; i++) {
       const rib = group(oyster, 0, 0, -0.672, i * 0.199)
       oval(rib, 0xf6a4b4, 0, 0, 0.786, 0.187, 0.121, 0.823)
       oval(rib, 0xfcbece, 0, 0.609, 0.461, 0.191, 0.812, 0.116).rotation.x = 0.55
     }
-    oval(oyster, 0xfff4c8, 0, 0.511, 0.51, 0.457)
+    fabric(
+      oyster,
+      0xffffff,
+      32,
+      18,
+      (u, v) => {
+        const r = 0.457 * Math.sin(v * Math.PI)
+        return [r * Math.cos(tau * u), 0.511 - 0.457 * Math.cos(v * Math.PI), 0.51 + r * Math.sin(tau * u)]
+      },
+      (c, u, v) => c.setHSL(0.928 + 0.351 * v, 0.789, 0.794 + 0.155 * v)
+    )
     oval(oyster, 0xffffff, -0.127, 0.788, 0.842, 0.087)
+    bead(oyster, ivory, -0.008, 0.84, 0.84, 0.04)
   })
-  const school = ['clown', 'rainfish', 'bluefish', 'jelly', 'koi', 'lantern', 'clown', 'puffer', 'jelly'].map(
-    (id, i) => {
-      const fish = model(root, 'reefFish:' + id, 0, 0, 0, (p) => fishModel(p, id))
-      fish.scale.setScalar(i % 3 ? 1.578 : 1.947)
-      fish.castShadow = false
-      return fish
+  caustics(floor, clock)
+  const plants = [
+    [-3.14, 0.51, 3.16],
+    [2.86, -0.31, 4.82],
+    [-1.159, -2.22, 5.4],
+  ]
+  return waterLife(root, 'reef', clock, plants)
+}
+
+function tide(root) {
+  const clock = sunbeams(root, true)
+  return waterLife(root, 'tide', clock, buildBay(root, clock))
+}
+
+function waterLife(root, route, clock, spots) {
+  const school = createShoal(root, route)
+  const drift = bubbles(root, 4.492, 0.319, 3.959, 2.39, route === 'reef' ? 65 : 45)
+  const plants = spots.map(([x, z, scale], i) => meadow(root, x, 0.286, z, scale, 87 + i * 37))
+  const native =
+    route === 'reef'
+      ? ['rainfish', 'bluefish', 'jelly', 'koi', 'lantern', 'clown', 'puffer', 'jelly']
+      : ['clown', 'puffer', 'bluefish', 'koi', 'clown', 'bluefish']
+  return {
+    sync(target) {
+      const fish = Array.isArray(target) ? target[0] : target
+      const ids = fish ? [fish, ...native.filter((id) => id !== fish)] : native
+      school.sync(ids, null, fish)
     },
-  )
-  const bubble = new T.InstancedMesh(
-    new T.SphereGeometry(1, 8, 6),
-    new T.MeshPhongMaterial({ color: 0xc2ffff, opacity: 0.461, transparent: true, depthWrite: false }),
-    55,
-  )
-  root.add(bubble)
-  const dummy = new T.Object3D()
-  return (t) => {
-    clock.value = t
-    for (let i = 0; i < 55; i++) {
-      const u = (i * 0.413 + t * 0.129) % 1
-      dummy.position.set(
-        Math.sin(11.76 * i) * 3.66 + 0.228 * Math.cos(t + i),
-        0.339 + u * 3.993,
-        Math.cos(9.223 * i) * 2.38,
-      )
-      dummy.scale.setScalar((0.052 + 0.033 * Math.cos(i)) * Math.sin(u * Math.PI))
-      dummy.updateMatrix()
-      bubble.setMatrixAt(i, dummy.matrix)
-    }
-    bubble.instanceMatrix.needsUpdate = true
-    school.forEach((fish, i) => {
-      const a = t * 0.361 + i * 2.397
-      fish.position.set(
-        3.23 * Math.sin(a),
-        1.79 + 0.504 * Math.sin(i * 15) + 0.173 * Math.cos(i + t),
-        2.134 * Math.cos(a),
-      )
-      fish.rotation.y = Math.atan2(0.91 * Math.sin(a), Math.cos(a))
-    })
+    feed: school.feed,
+    tick(t) {
+      clock.value = t
+      drift(t)
+      plants.forEach((plant, i) => {
+        plant.rotation.z = 0.094 * Math.sin(t * 1.18 + i)
+      })
+      school.tick(t)
+    },
   }
 }
 
@@ -251,7 +319,13 @@ function archipelago(root) {
         box(wing, ivory, -0.319, 0.369, 0.303, 0.641, 0.041, 0.382)
       } else {
         for (let i = 0; i < 5; i++) {
-          evergreen(wing, Math.cos(i * 2.48) * 0.529, 0.33, Math.sin(i * 2.48) * 0.49, 0.608 + 0.561 * (i % 3))
+          evergreen(
+            wing,
+            Math.cos(i * 2.48) * 0.529,
+            0.33,
+            Math.sin(i * 2.48) * 0.49,
+            0.608 + 0.561 * (i % 3)
+          )
         }
         const chestOnShore = group(wing, 0.117, 0.322, 0.727)
         chestOnShore.userData.part = 'souvenir:archipelago'
@@ -259,7 +333,8 @@ function archipelago(root) {
         chest(chestOnShore)
       }
     }
-    for (let i = 0; i < 12; i++) grassTuft(main, Math.sin(i * 2.377) * 1.508, Math.cos(i * 2.377) * 1.332, 0.918)
+    for (let i = 0; i < 12; i++)
+      grassTuft(main, Math.sin(i * 2.377) * 1.508, Math.cos(i * 2.377) * 1.332, 0.918)
     const tower = group(main, 0, 0.33, -0.126)
     tower.userData.part = 'castle'
     cylinder(tower, 0xffebbb, 0, 0.581, 0, 0.922, 1.012, 1.163, 16)
@@ -283,25 +358,60 @@ function archipelago(root) {
   })
 }
 
-const build = { wild, reef, archipelago }
+// 陆地航线的向导鱼露出水面，保留原有的瀑布、藏宝箱和桥梁。
+function inlet(root, route, animate) {
+  const edge = group(root, 0, -1.094, route === 'wild' ? 2.928 : 2.298)
+  const school = createShoal(edge, route)
+  const wave = ring(root, 0xc8fcfb, 0, 0.036, 0, 0.646, 0.019)
+  wave.raycast = () => {}
+  let fish
+  return {
+    sync(target) {
+      fish = Array.isArray(target) ? target[0] : target
+      school.sync(fish ? [fish] : [], null, fish)
+      wave.visible = !!school.target(fish)
+    },
+    feed: school.feed,
+    tick(t) {
+      animate?.(t)
+      if (!wave.visible) return
+      school.tick(t)
+      const { x, z } = school.target(fish).position
+      wave.position.set(x, 0.036, z + edge.position.z)
+      wave.scale.set(1.05 + 0.09 * Math.sin(t * 2), 0.691 + 0.112 * Math.sin(t * 2), 1)
+    },
+  }
+}
+
+const build = {
+  wild: (root) => inlet(root, 'wild', wild(root)),
+  reef,
+  tide,
+  archipelago: (root) => inlet(root, 'archipelago', archipelago(root)),
+}
 
 export function createExpeditions(scene) {
   const visited = new Map()
   let active
   return {
-    sync(id) {
-      if (active?.id === id) return
-      if (active) active.root.visible = false
-      if (id && !visited.has(id) && Object.hasOwn(build, id)) {
-        const root = group(scene, 0, 0, 0)
-        root.userData.part = 'explore:' + id
-        visited.set(id, { root, id, animate: build[id](root) })
+    sync(id, target) {
+      if (active?.id !== id) {
+        if (active) active.root.visible = false
+        if (id && !visited.has(id) && Object.hasOwn(build, id)) {
+          const root = group(scene, 0, 0, 0)
+          root.userData.part = 'explore:' + id
+          visited.set(id, { root, id, ...build[id](root) })
+        }
+        active = visited.get(id)
+        if (active) active.root.visible = true
       }
-      active = visited.get(id)
-      if (active) active.root.visible = true
+      active?.sync?.(target)
+    },
+    feed(id) {
+      active?.feed?.(id)
     },
     tick(time) {
-      active?.animate?.(time)
+      active?.tick?.(time)
     },
   }
 }

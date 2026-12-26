@@ -112,7 +112,7 @@ async function verifyHarbor() {
   const balance = state.coins
   await act('BUY', 'christmasSet')
   await check(festive)
-  await act('TOGGLE', 'candyCane')
+  await act('TOGGLE', 'candyApple')
   await check(['hollyBow', 'snowCape'])
   await act('TOGGLE', 'cape')
   await check(['hollyBow', 'cape'])

@@ -1,12 +1,18 @@
 import * as T from 'three'
-import { batch, cylinder, group, oval, place, randomSequence, partOfHit } from './shapes.js'
-import { makeIsland, plotX, flower } from './island.js'
+import { batch, group, oval, place, randomSequence, partOfHit } from './shapes.js'
+import { makeIsland, plotX } from './island.js'
+import { createNursery, flower } from './botany.js'
 import { makeThrone } from './royal.js'
 import { makeDecoration } from './decorations.js'
+import { displayMode } from '../shell/display.js'
+import { createQuality } from './quality.js'
+import { createLens } from './lens.js'
+import { setFurFrame } from './fur.js'
+import { surfaceAtlas } from './surface.js'
 import { makeSea } from './sea.js'
 import { createGrowth } from './growth.js'
 import { createClimate } from './climate.js'
-import { createDelivery } from './gull.js'
+import { createDelivery, createFlock } from './gull.js'
 import { createLifeScene } from './lifeScene.js'
 import { createHarbor } from './harbor.js'
 import { createEditor } from './layout.js'
@@ -94,6 +100,15 @@ function atmosphere(scene, house, chimney, birds) {
     const cloud = place(scene, batch(root), x, 1.62, z)
     cloud.userData.part = 'cloud'
     cloud.castShadow = cloud.receiveShadow = false
+    cloud.material.transparent = true
+    cloud.material.side = T.FrontSide
+    cloud.material.depthWrite = false
+    cloud.material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `diffuseColor.a*=smoothstep(.02,.36,abs(normal.z));\n#include <opaque_fragment>`
+      )
+    }
     cloud.scale.setScalar(s)
     return { cloud, x }
   })
@@ -106,21 +121,12 @@ function atmosphere(scene, house, chimney, birds) {
     house.add(obj)
     return obj
   })
-  for (let i = 0; i < 5; i++) {
-    const body = group(scene, 0, 0, 0)
-    oval(body, 0xfffafa, 0, 0, 0, 0.15, 0.065, 0.072)
-    oval(body, 0xffffff, 0.12, 0.055, 0, 0.071)
-    cylinder(body, 0xff9b20, 0.21, 0.05, 0, 0.006, 0.037, 0.105, 6).rotation.z = -Math.PI / 2
-    for (const side of [-1, 1]) {
-      const wing = group(body, 0, 0.015, 0)
-      oval(wing, 0xfffff1, 0, 0, side * 0.148, 0.099, 0.034, 0.229)
-      oval(wing, 0x47627a, -0.03, -0.04, side * 0.347, 0.055, 0.022, 0.136).rotation.x = side * 0.38
-    }
-    body.userData.part = 'gull'
-    birds.push(body)
-  }
-  return (time, wind, breeze, homeVisible) => {
+  const fly = createFlock(scene, birds)
+  return (time, wind, breeze, homeVisible, zoom) => {
+    const close = T.MathUtils.smoothstep(zoom, 1.45, 3.15)
     clouds.forEach(({ cloud, x }, i) => {
+      cloud.material.opacity = 1 - close
+      cloud.visible = close < 0.991
       cloud.position.x = x + Math.sin(breeze * 0.075 + i) * 0.85
     })
     smoke.forEach((obj, i) => {
@@ -132,19 +138,7 @@ function atmosphere(scene, house, chimney, birds) {
       obj.scale.setScalar(0.062 + step * 0.19)
       obj.material.opacity = (1 - step) * 0.63
     })
-    birds.forEach((bird, i) => {
-      const angle = time * 0.115 + i * 0.24 + (i > 2 ? 2.99 : 0.1)
-      bird.position.set(
-        Math.sin(angle) * (6.7 + i * 0.29),
-        1.4 + Math.sin(angle * 3 + i * 0.7) * 0.32,
-        -Math.cos(angle) * 5.15
-      )
-      bird.rotation.y = -angle
-      bird.rotation.z = Math.cos(3 * angle) * 0.13
-      const lift = Math.max(0, Math.sin(time * 0.8 + i * 0.74)) * 0.58 * Math.sin(time * 6.7 + i)
-      bird.children[3].rotation.x = 0.24 + lift
-      bird.children[4].rotation.x = -0.24 - lift
-    })
+    fly(time, close)
   }
 }
 
@@ -215,12 +209,17 @@ export function createScene(
   canvas,
   { reduced, onMove, onGarden, onTalk, onPick, onDrag, onLootMove, onBoatMove, onEdit, onFishMove }
 ) {
+  const quality = createQuality(
+    displayMode.value,
+    navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4
+  )
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: true,
     alpha: false,
     powerPreference: 'low-power',
   })
+  const lens = createLens(renderer)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
   renderer.shadowMap.autoUpdate = false
@@ -229,23 +228,26 @@ export function createScene(
   const outside = createCamera()
   const inside = createCamera(true)
   const camera = outside.camera
-  const hemi = new T.HemisphereLight(0xfffcff, 0xffdfdf, 1.93)
+  const hemi = new T.HemisphereLight(0xfffcff, 0xffddb7, 1.6)
   const sun = new T.DirectionalLight(0xfff2d6, 2.25)
   sun.position.set(-6, 10, 5)
   sun.castShadow = true
   Object.assign(sun.shadow.camera, { left: -8, right: 8, bottom: -8, top: 8, near: 0.5, far: 27 })
   sun.shadow.mapSize.set(2048, 2048)
-  sun.shadow.normalBias = 0.022
+  sun.shadow.normalBias = 0.012
   sun.shadow.bias = -0.00028
-  sun.shadow.radius = 3
+  sun.shadow.radius = 2.1
   const rim = new T.DirectionalLight(0xd8faff, 0.73)
   rim.position.set(4, 3, -5)
   scene.add(hemi, sun, rim)
-  const updateSea = makeSea(scene)
+  const texture = surfaceAtlas()
+  const updateSea = makeSea(scene, texture)
   const home = new T.Group()
   scene.add(home)
   const { chimney, kitten, lamps, apples, fixtures } = makeIsland(home)
   const house = home.getObjectByName('houseAnchor')
+  const porch = new T.PointLight(0xffaf53, 0, 3.5, 1.7)
+  scene.add(porch)
   const focus = createFocus(scene, fixtures, kitten)
   const growth = createGrowth(scene, apples, renderer, project)
   const ray = new T.Raycaster()
@@ -256,8 +258,8 @@ export function createScene(
   const decorations = buildDecorations(home)
   const voyage = createVoyage(home, decorations.find((d) => d.id === 'boat').obj)
   const delivery = createDelivery(home, birds)
-  const climate = createClimate(scene, hemi, sun, rim, glow)
-  const lifeScene = createLifeScene(scene, kitten)
+  const climate = createClimate(scene, hemi, sun, rim, glow, texture)
+  const lifeScene = createLifeScene(scene, kitten, invalidate)
   const harbor = createHarbor(home)
   const editor = createEditor(home, [...fixtures, ...decorations], camera, canvas, onEdit, () => {
     invalidate()
@@ -266,25 +268,21 @@ export function createScene(
   const moveFish = marker(onFishMove)
   const moveLoot = marker(onLootMove)
   const moveBoat = marker(onBoatMove)
-  const flowers = plotX.map((x, index) => {
-    const kinds = {}
-    for (const kind of ['daisy', 'tulip', 'sunflower']) {
-      const plant = place(home, flower(kind), x, 0.806, 1.36)
-      plant.userData.part = 'flower' + index
-      plant.visible = false
-      kinds[kind] = plant
-    }
-    return kinds
-  })
+  const plantAt = createNursery(flower)
+  const flowers = plotX.map((x, i) => plantAt(home, [x, 0.806, 1.36], 'flower' + i))
   const clock = { last: performance.now(), elapsed: 0, gust: 0, room: 0 }
   let room, previousView, island, transition, waterTouch
   let changed = false,
     indoors = false,
     width = 1,
     height = 1,
-    frame = null
+    frame = null,
+    contextLost = false
   let night = 0,
-    catTime = -2,
+    harvestAt = null,
+    returnToGarden = false,
+    covered = false,
+    harvestTimeout,
     canEdit = false,
     dirty = true,
     isDark = false
@@ -303,14 +301,14 @@ export function createScene(
     height = Math.max(1, canvas.clientHeight)
     outside.resize(width, height)
     inside.resize(width, height)
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(4200000 / (width * height))))
+    renderer.setPixelRatio(quality.ratio(devicePixelRatio || 1, width * height))
     renderer.setSize(width, height, false)
     invalidate()
   }
 
   // 同一帧内合并多个编辑、缩放或同步请求。静态模式不空转。
   function schedule() {
-    if (!document.hidden && frame === null) frame = requestAnimationFrame(draw)
+    if (!document.hidden && !contextLost && frame === null) frame = requestAnimationFrame(draw)
   }
 
   function invalidate() {
@@ -320,9 +318,16 @@ export function createScene(
 
   function draw(now) {
     frame = null
-    const dt = T.MathUtils.clamp((now - clock.last) / 1000, 0, 0.05)
+    if (contextLost) return
+    const delta = now - clock.last
+    const dt = T.MathUtils.clamp(delta / 1000, 0, 0.05)
     const still = reduced()
     if (!still) schedule()
+    if (still && harvestAt != null && !harvestTimeout) harvestTimeout = setTimeout(endHarvest, 3400)
+    // 衣橱、旅伴和鱼缸拥有独立画布。主场景让出 GPU，自动画质忽略主动降频。
+    if (!still && !dirty && (covered ? delta < 82 : quality.economy && delta < 31)) return
+    if (!covered && !still && quality.observe(delta))
+      renderer.setPixelRatio(quality.ratio(devicePixelRatio || 1, width * height))
     const ease = still ? 1 : 1 - Math.exp(-dt * 11)
     clock.last = now
     if (still && !dirty) return
@@ -333,7 +338,8 @@ export function createScene(
       focus.follow(inside)
       if (inside.tick(dt, still) || dirty) onMove(null, inside.changed())
       dirty = false
-      renderer.render(room.scene, inside.camera)
+      setFurFrame(renderer, still ? 0 : clock.room, quality.quality)
+      lens.render(room.scene, inside, quality.quality)
       return
     }
     if (!still) clock.elapsed += dt
@@ -367,9 +373,11 @@ export function createScene(
       }
     }
     growth.tick(time, still)
-    updateAir(time, wind, breeze, home.visible)
+    if (home.visible) for (const plant of flowers) plant.tick(breeze, dt, still)
+    updateAir(time, wind, breeze, home.visible, outside.magnification)
     delivery.tick(time, still)
-    lifeScene.tick(time, dt, still, catTime)
+    lifeScene.tick(time, dt, still, outside.yaw)
+    if (harvestAt != null && !still && time - harvestAt > 4.48) endHarvest()
     harbor.tick(time, still)
     focus.follow(outside)
     if (outside.tick(dt, still) || dirty) {
@@ -384,15 +392,50 @@ export function createScene(
     hemi.intensity += (0.61 * night + 0.38 * cloud) * close
     hemi.color.lerp(bounce, 0.56 * night * close)
     glow.opacity *= 1 - 0.78 * close
-    updateSea(breeze, night, cloud, wind, snow)
+    porch.intensity = home.visible && house.visible ? night * 1.15 + 0.24 * cloud + 0.67 * climate.solar.y : 0
+    if (porch.intensity > 0) house.localToWorld(porch.position.set(-0.05, 0.95, 1.46))
+    if (island?.expedition === 'tide' || island?.expedition === 'reef') {
+      hemi.color.set(0xd1f7ff)
+      hemi.intensity = 1.86 - 0.16 * night
+      sun.color.set(0xfff4d8)
+      sun.intensity = 2.09 - 0.36 * night
+      rim.intensity = 0.81
+    }
+    updateSea(breeze, night, cloud, wind, snow, home.visible, climate.solar)
     const pins = home.visible && !changed
     moveLoot(pins ? delivery.marker(project) : null)
     moveFish(pins && island?.life?.biteAt ? project(0.71, 1.22, 4.87) : null)
     moveBoat(pins ? voyage.marker(project) : null)
-    renderer.render(scene, camera)
+    setFurFrame(renderer, still ? 0 : clock.elapsed, quality.quality)
+    lens.render(scene, outside, quality.quality)
   }
 
   const events = new AbortController()
+  // 手机切回前台时 WebGL 资源可能已回收，静态模式也要重新绘制阴影和第一帧。
+  canvas.addEventListener(
+    'webglcontextlost',
+    (event) => {
+      event.preventDefault()
+      contextLost = true
+      cancelAnimationFrame(frame)
+      frame = null
+      cancelWarmup()
+      cancelInput()
+    },
+    { signal: events.signal }
+  )
+  canvas.addEventListener(
+    'webglcontextrestored',
+    () => {
+      contextLost = false
+      renderer.shadowMap.needsUpdate = true
+      clock.last = performance.now()
+      resize()
+      warmup()
+      invalidate()
+    },
+    { signal: events.signal }
+  )
   // 面板只接管输入。整个页面不可见时才暂停，回来时不快进角色动作。
   document.addEventListener(
     'visibilitychange',
@@ -426,6 +469,11 @@ export function createScene(
   function tap(point, pointerType) {
     const contact = hit(point)
     let part = contact?.part || 'sea'
+    if (island?.expedition && part === 'skipper') {
+      lifeScene.greetSkipper()
+      invalidate()
+      return
+    }
     if (inRoom()) {
       if (part.startsWith('room:')) onTalk(part, point)
       return
@@ -455,10 +503,21 @@ export function createScene(
     if (part.startsWith('plot')) return onGarden(Number(part.slice(4)), point)
     if (part.startsWith('flower')) return onGarden(Number(part.slice(6)), point)
     if (part.startsWith('apple')) return onPick(Number(part.slice(5)), point)
-    if (part === 'cat') catTime = clock.elapsed
     onTalk(part, point)
   }
+  // 玩家移动了相机就取消自动拉回。减少动态时没有逐帧时钟，给抱萝卜留一个静止瞬间。
+  function endHarvest() {
+    clearTimeout(harvestTimeout)
+    harvestTimeout = undefined
+    if (harvestAt == null) return
+    harvestAt = null
+    lifeScene.catReact('harvestEnd')
+    if (returnToGarden && !indoors && home.visible && !previousView) focus.aim('garden', outside)
+    returnToGarden = false
+    invalidate()
+  }
   function interrupt() {
+    returnToGarden = false
     focus.release()
     onDrag()
   }
@@ -471,6 +530,19 @@ export function createScene(
     editor,
     reduced,
     onDrag: interrupt,
+    beginStroke(point) {
+      if (previousView || !island?.rules || island.expedition) return
+      const inside = inRoom()
+      const part = inside ? 'room:cat' : 'cat'
+      if (hit(point)?.part !== part) return
+      onTalk(part, point)
+      return (direction) => {
+        if (inside !== inRoom() || previousView || reduced() || !island?.rules) return
+        if (inside) room.react('stroke', direction)
+        else lifeScene.catReact('stroke', direction)
+        invalidate()
+      }
+    },
     beginEdit(point) {
       if (indoors || previousView || !canEdit) return false
       const part = hit(point)?.part
@@ -483,6 +555,8 @@ export function createScene(
   })
 
   function changeStage() {
+    returnToGarden = false
+    endHarvest()
     waterTouch?.clear()
     cancelInput()
     interrupt()
@@ -508,7 +582,7 @@ export function createScene(
     warmId = null
   }
   function warmup() {
-    if (indoors || document.hidden || warmId != null || navigator.deviceMemory <= 2) return
+    if (contextLost || indoors || document.hidden || warmId != null || navigator.deviceMemory <= 2) return
     const step = () => {
       warmId = null
       if (document.hidden || indoors) return
@@ -523,14 +597,58 @@ export function createScene(
   resize()
   warmup()
 
+  function changeFloor(level) {
+    if (!inRoom()) return false
+    if (room.floor === level) return true
+    if (!room.setFloor(level)) return false
+    inside.reset(true)
+    changeStage()
+    return true
+  }
+
   return {
     invalidate,
+    backdrop(open) {
+      covered = open
+      invalidate()
+    },
+    catReact(id) {
+      if (previousView || island?.expedition) return
+      if (inRoom()) room.react(id)
+      else {
+        if (id === 'harvest') {
+          clearTimeout(harvestTimeout)
+          harvestAt = clock.elapsed
+          returnToGarden = focus.aim('harvest', outside)
+          // 仅在静止模式使用实时时钟，动态模式跟随游戏帧。
+          harvestTimeout = undefined
+        }
+        lifeScene.catReact(id)
+      }
+      invalidate()
+    },
+    graphics(mode) {
+      quality.choose(mode)
+      resize()
+    },
+    changeFloor,
+    get floor() {
+      return room?.floor ?? 1
+    },
+    feedFish(id) {
+      if (island?.expedition && !reduced()) {
+        lifeScene.feedFish(id)
+        invalidate()
+      }
+    },
     enterRoom() {
       if (indoors) return true
       if (!island || island.expedition || previousView || editor.active()) return false
       cancelWarmup()
       room ??= createInterior()
       room.sync(island, isDark)
+      room.setFloor(1)
+      inside.reset(true)
       indoors = true
       if (!reduced()) {
         const pose = inside.snapshot()
@@ -547,6 +665,7 @@ export function createScene(
     },
     react(id) {
       if (!inRoom()) return
+      if (!changeFloor(room.floorOf(id))) return
       room.react(id)
       invalidate()
     },
@@ -556,14 +675,22 @@ export function createScene(
       invalidate()
     },
     lookAtPart(id) {
+      returnToGarden = false
       if (previousView || editor.active() || island?.expedition) return false
+      if (inRoom() && !changeFloor(room.floorOf(id))) return false
       const found = focus.aim(id, activeView(), inRoom() ? room : null)
       if (found) invalidate()
       return found
     },
-    burst(id) {
+    waterCrops() {
       if (reduced() || indoors || previousView || island?.expedition) return
-      focus.burst(id, clock.elapsed)
+      const plot = island?.plots?.findIndex(Boolean) ?? -1
+      focus.burst(plot < 0 ? 'garden' : 'plots', clock.elapsed, 'water')
+      invalidate()
+    },
+    burst(id, type) {
+      if (reduced() || indoors || previousView || island?.expedition) return
+      focus.burst(id, clock.elapsed, type)
       invalidate()
     },
     focus(mode) {
@@ -590,6 +717,8 @@ export function createScene(
       if (inRoom() && (island !== state || isDark !== dark)) room.sync(state, dark)
       if (island?.expedition !== state.expedition) waterTouch?.clear()
       if (island !== state) {
+        const diving = state.expedition === 'tide' || state.expedition === 'reef'
+        outside.frame(diving, state.life?.house ?? 1)
         if (editor.active() && !own) editor.end(state)
         else editor.sync(state)
         home.visible = !state.expedition
@@ -600,27 +729,16 @@ export function createScene(
         renderer.shadowMap.needsUpdate = true
         dirty = true
       }
-      if (climate.sync(conditions)) dirty = true
+      if (climate.sync(conditions, serverTime, dark)) dirty = true
       island = state
       if (isDark !== dark) dirty = true
       isDark = dark
       if (delivery.sync(state, serverTime, clock.elapsed, own)) dirty = true
       if (home.visible && growth.sync(state, serverTime)) dirty = true
-      state.plots.forEach((plot, i) => {
-        for (const [kind, obj] of Object.entries(flowers[i])) {
-          const visible = kind === plot?.kind
-          if (obj.visible !== visible) {
-            obj.visible = visible
-            renderer.shadowMap.needsUpdate = true
-            dirty = true
-          }
-          if (!visible) continue
-          const duration = seeds[kind].seconds * 1000
-          const scale = 1 - 0.77 * T.MathUtils.clamp((plot.readyAt - serverTime) / duration, 0, 1)
-          if (obj.scale.x !== scale) {
-            obj.scale.setScalar(scale)
-            dirty = true
-          }
+      flowers.forEach((plant, i) => {
+        if (plant.sync(state.plots[i], serverTime, seeds)) {
+          renderer.shadowMap.needsUpdate = true
+          dirty = true
         }
       })
       if (dirty) schedule()
@@ -645,11 +763,13 @@ export function createScene(
       return growth.drop(index, clock.elapsed, reduced())
     },
     zoom(ratio) {
+      returnToGarden = false
       onDrag()
       activeView().zoom(ratio)
       invalidate()
     },
     rotate(value, pitch = 0) {
+      returnToGarden = false
       onDrag()
       activeView().rotate(value, pitch)
       invalidate()
@@ -668,6 +788,7 @@ export function createScene(
     reset(newIsland = false) {
       interrupt()
       if (newIsland) {
+        endHarvest()
         // 换岛时不沿用上一位岛主屋内的取景、灯光和临时互动。
         indoors = false
         previousView = null
@@ -684,10 +805,12 @@ export function createScene(
       invalidate()
     },
     photo() {
-      renderer.render(activeScene(), activeView().camera)
+      setFurFrame(renderer, reduced() ? 0 : inRoom() ? clock.room : clock.elapsed, quality.quality)
+      lens.render(activeScene(), activeView(), quality.quality)
       return canvas.toDataURL('image/png')
     },
     dispose() {
+      clearTimeout(harvestTimeout)
       cancelWarmup()
       waterTouch?.clear()
       cancelInput()
@@ -702,7 +825,10 @@ export function createScene(
         obj.material?.dispose()
         if (obj.isInstancedMesh) obj.dispose()
       })
+      texture.dispose()
       sun.shadow.dispose()
+      lens.dispose()
+      lifeScene.dispose()
       renderer.dispose()
     },
   }

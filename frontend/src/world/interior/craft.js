@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { box, cylinder, group, mesh, oval, place, ring, tau } from '../shapes.js'
 import { model, sides } from '../lifeShapes.js'
+import { finish } from './finish.js'
 
 export const wood = 0xad5f39
 export const walnut = 0x673621
@@ -17,14 +18,18 @@ export const ink = 0x212c36
 export function station(scene, id, x, z, yaw, build) {
   const root = group(scene, x, 0, z, yaw)
   root.name = root.userData.part = 'room:' + id
-  if (build) model(root, null, 0, 0, 0, build)
+  if (build) {
+    const piece = model(root, null, 0, 0, 0, build)
+    if (['wardrobe', 'diary', 'album', 'fireplace', 'radio', 'window'].includes(id)) finish(scene, piece)
+  }
   return root
 }
 
 // 小物件用低面数模型。经 batch 烘焙后无需每一粒装饰单独绘制。
 const beadGeo = new T.SphereGeometry(1, 8, 5)
+const stud = new T.SphereGeometry(1, 6, 4)
 export function bead(p, color, x, y, z, w, h = w, d = w) {
-  const obj = mesh(p, beadGeo, color, x, y, z)
+  const obj = mesh(p, Math.max(w, h, d) < 0.055 ? stud : beadGeo, color, x, y, z)
   obj.scale.set(w, h, d)
   return obj
 }

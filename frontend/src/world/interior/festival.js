@@ -48,7 +48,7 @@ function garland(p, width, sections) {
           s * 0.59
       }
       if (j % 5 === 1) bead(sprig, baubles[j % 3], 0, -0.03, 0.086, 0.043)
-      if (j % 9 === 4) {
+      if (j % 9 === 4 && (width < 6 || x < 2.09 || x > 4.53)) {
         cylinder(sprig, gilt, 0, -0.149, 0, 0.006, 0.006, 0.17, 5)
         bead(sprig, j % 2 ? gilt : red, 0, -0.208, 0, 0.071)
       }
@@ -209,11 +209,22 @@ function hearth(p) {
   box(p, honey, 0, 1.135, 0.025, 1.751, 0.218, 0.681, 0.021)
   box(p, walnut, 0, 1.299, 0.054, 1.912, 0.145, 0.879, 0.035)
   box(p, wood, 0, 1.382, 0.057, 1.953, 0.088, 0.907, 0.035)
-  box(p, 0xc58667, 0, 0.099, 0.115, 1.963, 0.17, 1.004, 0.044)
+  box(p, 0xc58667, 0, 0.099, 0.088, 1.94, 0.17, 0.94, 0.044)
+  box(p, 0x873f21, 0, 0.064, 0.09, 1.884, 0.05, 0.941, 0.021)
   box(p, ink, 0, 0.196, 0.417, 1.049, 0.043, 0.307, 0.014)
-  for (const x of [-0.26, 0, 0.26]) {
-    rod(p, walnut, [x - 0.16, 0.236, 0.538], [x + 0.181, 0.319, 0.375], 0.081)
-    bead(p, wood, x - 0.16, 0.236, 0.538, 0.073, 0.074, 0.071)
+  for (const x of [-0.323, -0.107, 0.107, 0.323]) {
+    const log = group(p, x, 0.258, 0.469, 0.195)
+    log.rotation.x = 1.694
+    cylinder(log, 0x572d27, 0, 0, 0, 0.068, 0.069, 0.226, 14)
+    cylinder(log, 0xaa6041, 0, 0.112, 0, 0.054, 0.056, 0.009, 14)
+    cylinder(log, 0x723528, 0, 0.116, 0, 0.034, 0.036, 0.009, 14)
+  }
+  for (const h of [0, 0.074]) {
+    rod(p, 0x45262b, [-0.493, 0.259 + h, 0.621], [0.493, 0.259 + h, 0.621], 0.014)
+  }
+  for (let j = -3; j <= 3; j++) {
+    rod(p, 0x45262b, [j * 0.151, 0.186, 0.608], [j * 0.151, 0.359, 0.622], 0.014)
+    bead(p, 0xb67141, j * 0.151, 0.36, 0.622, 0.021)
   }
   for (const s of sides) {
     const stocking = group(p, s * 0.566, 1.212, 0.51, -0.21)
@@ -227,13 +238,20 @@ function hearth(p) {
       const x = (0.605 + 0.145 * i) * s
       const h = i ? 0.291 : 0.187
       cylinder(p, cream, x, 1.43 + h / 2, 0.188, 0.061, 0.061, h)
+      cylinder(p, 0xae7134, x, 1.436, 0.188, 0.076, 0.076, 0.022)
+      bead(p, 0xffedaf, x - 0.015, 1.43 + h - 0.029, 0.242, 0.014, 0.037, 0.012)
+      cylinder(p, walnut, x, 1.438 + h, 0.188, 0.005, 0.005, 0.041, 6)
     }
   }
   wreath(p, 0, 2.135, -0.383)
 }
 
 function fireplace(scene) {
-  const root = station(scene, 'fireplace', -2.706, -1.147, 1.36, hearth)
+  const root = station(scene, 'fireplace', -2.821, -1.014, 1.551, hearth)
+  contactShadows(
+    root,
+    sides.flatMap((s) => [0, 1].map((i) => [(0.605 + 0.145 * i) * s, 1.421, 0.188, 0.124, 0.138]))
+  )
   const candles = emissive(
     model(root, null, 0, 0, 0, (p) => {
       for (const s of sides) {
@@ -245,33 +263,42 @@ function fireplace(scene) {
     0.94
   )
   const kindling = group(root, 0, 0.257, 0.41)
+  // 两层错相起伏的火焰。根部的暖白向顶部橙红自然衰减，保持火芯的层次。
   const wick = new T.LatheGeometry(
     [
       [0, 0],
-      [0.67, 0.03],
-      [0.94, 0.13],
-      [1, 0.25],
-      [0.78, 0.51],
-      [0.29, 0.76],
+      [0.61, 0.032],
+      [0.98, 0.194],
+      [0.95, 0.339],
+      [0.66, 0.517],
+      [0.33, 0.742],
+      [0.14, 0.886],
       [0, 1],
     ].map(([x, y]) => new T.Vector2(x, y)),
     10
   )
-  const flame = sides.map((s) =>
-    emissive(
-      model(kindling, null, 0, 0, 0, (p) => {
-        for (let i = -2; i <= 2; i++) {
-          const h = 0.274 + Math.cos(i * 2.46 + s * 0.56) * 0.109
-          const tongue = group(p, i * 0.145 + s * 0.049, 0.016, 0.043 * s)
-          tongue.rotation.z = i * 0.056
-          mesh(tongue, wick, s > 0 ? 0xff9e24 : 0xe43b0c, 0, 0, 0).scale.set(0.126, h * 1.55, 0.057)
-          if (s > 0) mesh(tongue, wick, 0xffda6b, 0, 0, 0.043).scale.set(0.082, h, 0.053)
-        }
-      }),
-      s > 0 ? 0xff7718 : 0xfe2701,
-      0.95
-    )
-  )
+  const pos = wick.attributes.position
+  const tint = new T.BufferAttribute(new Float32Array(pos.count * 3), 3)
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i)
+    pos.setX(i, pos.getX(i) + 0.288 * Math.sin(y * tau) * y)
+    tint.setXYZ(i, 1.1, 0.07 + 1.1 * (1 - y) ** 1.72, 0.031 + (1 - y) ** 5 * 0.342)
+  }
+  wick.setAttribute('color', tint)
+  const flame = sides.map((s) => {
+    const tongues = model(kindling, null, 0, 0, 0, (p) => {
+      for (let i = -2; i <= 2; i++) {
+        const h = 0.236 + Math.sin(i * 3.674 + s * 0.463) * 0.049 + 0.073 * Math.cos(i * 1.29 + s * 0.38)
+        const tongue = group(p, i * 0.158 + s * 0.032, 0.024, 0.043 * s)
+        tongue.rotation.z = i * 0.092
+        mesh(tongue, wick, s > 0 ? 0xffd05c : 0xff8131, 0, 0, 0).scale.set(0.143, h * 1.64, 0.068)
+        if (s > 0) mesh(tongue, wick, 0xfffbb4, 0, 0.039, 0.051).scale.set(0.099, h, 0.069)
+      }
+    })
+    tongues.material = new T.MeshBasicMaterial({ vertexColors: true })
+    tongues.castShadow = tongues.receiveShadow = false
+    return tongues
+  })
   const cast = place(root, new T.PointLight(0xff9138, 3.1, 3.91, 1.6), 0, 0.67, 0.676)
   const glow = halo(root, 0xff7027, 0, 0.519, 0.612, 1.628, 0.82)
   const sparks = model(root, null, 0, 0.657, 0.571, (p) => {
@@ -285,9 +312,9 @@ function fireplace(scene) {
   return (t, progress) => {
     const flare = Math.sin(progress * Math.PI)
     const breath = Math.sin(t * 7.31) + 0.51 * Math.cos(t * 13.53)
-    cast.intensity = 2.32 + breath * 0.12 + flare * 3.53
+    cast.intensity = 1.86 + breath * 0.13 + flare * 2.46
     candles.material.emissiveIntensity = 0.91 + 0.191 * Math.cos(t * 3.15)
-    glow.material.opacity = 0.75 + breath * 0.041 + flare * 0.22
+    glow.material.opacity = 0.69 + breath * 0.041 + flare * 0.22
     flame[0].scale.y = 1.114 + 0.098 * breath + flare * 0.19
     flame[1].scale.y = 0.883 + 0.105 * Math.cos(t * 9.65) + flare * 0.264
     flame[1].rotation.z = 0.041 * Math.cos(t * 5.51)

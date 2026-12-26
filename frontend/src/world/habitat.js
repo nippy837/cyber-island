@@ -1,6 +1,6 @@
-import * as T from 'three'
-import { box, cylinder, group, mesh, oval, ring } from './shapes.js'
-import { cocoa, flame, gold, ink, ivory, model, oak, pool, rod, sides, teal } from './lifeShapes.js'
+import { createAquarium } from './aquarium.js'
+import { box, cylinder, group, oval, ring } from './shapes.js'
+import { cocoa, flame, gold, ink, ivory, model, oak, rod, sides, teal } from './lifeShapes.js'
 import { drift, shore, traces } from './shore.js'
 
 function shell(p, rare) {
@@ -145,104 +145,37 @@ const residents = {
   ],
 }
 
-const colors = {
-  clown: 0xff6a1a,
-  puffer: 0xd2823e,
-  lantern: 0x3976bf,
-  snowfish: 0xe4fbff,
-  rainfish: 0xdb47ad,
-  jelly: 0xb677fb,
-  koi: 0xffba09,
-  bluefish: 0x296fde,
-}
-export function fishModel(p, id) {
-  const color = colors[id] || pool
-  if (id === 'jelly') {
-    mesh(p, new T.SphereGeometry(0.172, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), color, 0, 0, 0)
-    for (let i = -2; i <= 2; i++) oval(p, 0xffc4f6, i * 0.063, -0.079, 0, 0.019, 0.128, 0.023)
-    return
-  }
-  const high = id === 'puffer' ? 0.167 : 0.116
-  oval(p, color, 0, 0, 0, 0.219, high, 0.092)
-  oval(p, ivory, 0.015, -0.044, 0, 0.164, high - 0.031, 0.085)
-  if (id === 'clown' || id === 'rainfish') {
-    for (let i = 0; i < 3; i++)
-      oval(
-        p,
-        id === 'rainfish' ? [gold, pool, 0x80eb9a][i] : ivory,
-        i * 0.089 - 0.107,
-        0,
-        0,
-        0.026,
-        0.118,
-        0.103,
-      )
-  }
-  for (const s of sides) {
-    oval(p, ink, 0.13, 0.029, s * 0.077, 0.024)
-    oval(p, color, -0.219, s * 0.053, 0, 0.105, 0.038, 0.018).rotation.z = -s * 0.49
-    oval(p, color, 0, -0.033, s * 0.083, 0.065, 0.029, 0.021).rotation.z = 0.45
-  }
-  if (id === 'lantern') {
-    rod(p, ink, [0.012, 0.092, 0], [0.12, 0.222, 0], 0.012)
-    oval(p, 0xfaef7d, 0.138, 0.223, 0, 0.046)
-  }
-}
-
 function createTank(root) {
   const tank = group(root, 4.881, 0.076, 2.498, -0.176)
-  model(tank, 'tank', 0, 0, 0, (p) => {
-    box(p, oak, 0, 0.088, 0, 1.22, 0.228, 0.74, 0.029)
-    box(p, 0x49bed5, 0, 0.52, -0.278, 1.116, 0.739, 0.034)
-    box(p, ivory, 0, 0.874, 0, 1.161, 0.067, 0.636, 0.018)
-    for (const side of sides) {
-      box(p, teal, side * 0.547, 0.548, 0, 0.064, 0.667, 0.593)
-      for (let i = 0; i < 4; i++)
-        oval(p, 0x48ad6b, side * (0.421 - 0.065 * i), 0.239, 0.058, 0.051, 0.142, 0.039).rotation.z = i * 0.28
-    }
-  })
-  const glass = box(tank, pool, 0, 0.519, 0, 1.112, 0.653, 0.553)
-  glass.userData.part = 'tank'
-  glass.material = new T.MeshPhongMaterial({
-    color: 0x99faff,
-    transparent: true,
-    opacity: 0.241,
-    depthWrite: false,
-    shininess: 64,
-  })
-  let fish = []
-  let last
+  tank.userData.part = 'tank'
+  let aquarium
   return {
-    sync(items = []) {
-      tank.visible = items.length > 0
-      const key = items.join()
-      if (key === last) return
-      last = key
-      for (const f of fish) {
-        f.removeFromParent()
-        f.geometry.dispose()
-        f.material.dispose()
+    sync(life) {
+      tank.visible = !!life.tank?.length
+      if (!aquarium && tank.visible) {
+        model(tank, null, 0, 0, 0, (p) => {
+          box(p, cocoa, 0, 0.071, 0, 1.154, 0.168, 0.631, 0.022)
+          for (const side of sides) {
+            box(p, oak, 0.274 * side, 0.074, 0.307, 0.534, 0.121, 0.041, 0.017)
+            oval(p, gold, 0.085 * side, 0.081, 0.33, 0.026)
+          }
+          box(p, 0xde9659, 0, 0.167, 0, 1.225, 0.071, 0.728, 0.019)
+        })
+        const glass = group(tank, 0, 0.202, 0)
+        glass.scale.setScalar(1.094)
+        aquarium = createAquarium(glass)
       }
-      fish = items.map((id) => model(tank, 'tank', 0, 0, 0, (p) => fishModel(p, id)))
+      aquarium?.sync({ life })
     },
-    tick(time) {
-      fish.forEach((f, i) => {
-        const a = time * (0.77 + i * 0.04) + i * 2.47
-        f.position.set(
-          0.316 * Math.sin(a),
-          0.38 + (i % 3) * 0.139 + Math.cos(a * 2) * 0.035,
-          0.142 * Math.cos(a),
-        )
-        f.scale.setScalar(fish.length > 6 ? 0.43 : 0.62)
-        f.rotation.y = Math.atan2(0.45 * Math.sin(a), Math.cos(a))
-      })
+    tick(time, still) {
+      if (tank.visible) aquarium?.tick(time, 0, still)
     },
   }
 }
 
 function previewLife(current, sky) {
   const visible = current.filter(
-    (id) => !['ship', 'snail', 'puddle', 'frog', 'snowman', 'bee', 'mushroom'].includes(id),
+    (id) => !['ship', 'snail', 'puddle', 'frog', 'snowman', 'bee', 'mushroom'].includes(id)
   )
   if (sky === 'fog') visible.push('ship')
   if (sky === 'snow') visible.push('snowman')
@@ -258,7 +191,7 @@ export function createHabitat(root) {
   const gutter = group(root, 0.31, 0.62, -0.8, -0.407)
   let eaves = 1.239
   const drops = Array.from({ length: 8 }, (_, i) =>
-    oval(gutter, 0x76dcfc, i % 2 === 0 ? 1.48 : -1.48, 0, 1.015 - (i % 4) * 0.562, 0.028, 0.069, 0.028),
+    oval(gutter, 0x76dcfc, i % 2 === 0 ? 1.48 : -1.48, 0, 1.015 - (i % 4) * 0.562, 0.028, 0.069, 0.028)
   )
   const line = group(root, 0.944, 0.34, 5.097)
   model(line, 'bobber', 0, 0, 0, (p) => {
@@ -295,7 +228,7 @@ export function createHabitat(root) {
       }
       gutter.visible = environment.includes('puddle')
       eaves = 1.239 + (life.house >= 4 ? 0.84 : 0)
-      tank.sync(life.tank)
+      tank.sync(life)
     },
     bite(life, now) {
       line.visible = life.biteAt > 0
@@ -326,7 +259,7 @@ export function createHabitat(root) {
             residents[id][1] +
             Math.max(0, Math.cos(time * 1.13 + id.length)) ** 31 * (id === 'fox' ? 0.05 : 0.152)
       }
-      tank.tick(time)
+      tank.tick(time, still)
     },
   }
 }

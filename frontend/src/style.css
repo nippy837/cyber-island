@@ -442,3 +442,10 @@ dialog .body:not(.page-leave-active) {min-height:0}
   main .bottom .dock img { height:29px; width:29px }
   main .bottom .notice { position:fixed; left:50vw; bottom:var(--bottom); translate:-50% 0; max-width:calc(100vw - 200px) }
 }
+
+/* 出海时下方留给航程选择。小屏把镜头工具放在页眉下方，避免挡住投喂按钮。 */
+@media (orientation:portrait) and (max-width:730px) {
+  main.touring.cruising aside { display:flex; flex-direction:row; bottom:auto; top:calc(var(--top) + 61px); gap:6px }
+  .cruising .zoom { display:flex }
+  .cruising .zoom i { width:1px; height:19px }
+}

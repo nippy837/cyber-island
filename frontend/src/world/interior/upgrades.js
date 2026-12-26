@@ -35,11 +35,12 @@ function crock(p) {
     if (i % 2) bead(food, i % 3 ? mint : cream, 0, 0, 0, 0.033, 0.018, 0.056)
     else box(food, i % 3 ? 0xff5719 : 0xffd865, 0, 0, 0, 0.061, 0.047, 0.065, 0.018)
   }
-  rod(p, honey, [0.106, 0.217, -0.115], [0.348, 0.548, -0.169], 0.018, 0.027)
+  rod(p, honey, [-0.068, 0.212, -0.085], [-0.293, 0.534, -0.094], 0.018, 0.027)
+  oval(p, wood, -0.293, 0.534, -0.094, 0.03, 0.03, 0.022)
 }
 
-function kitchen(scene) {
-  const root = station(scene, 'stove', -1.718, -1.836, 0.13, (p) => {
+export function kitchen(scene) {
+  const root = station(scene, 'stove', -1.655, -1.781, 0, (p) => {
     for (const s of sides) {
       for (const z of sides) cylinder(p, walnut, s * 0.424, 0.129, 0.242 * z, 0.048, 0.064, 0.231, 8)
     }
@@ -54,11 +55,12 @@ function kitchen(scene) {
     for (const s of sides) oval(p, honey, s * 0.302, 0.73, 0.357, 0.057, 0.057, 0.042)
     ring(p, 0xfc7829, 0, 0.881, 0, 0.272, 0.021)
     crock(group(p, 0, 0.886, 0))
-    const rail = group(p, -0.083, 1.879, -0.361, -0.13)
+    const rail = group(p, -0.106, 1.879, -0.448, 0)
+    for (const s of sides) rod(rail, walnut, [s * 0.39, 0, -0.192], [s * 0.39, 0, 0], 0.038)
     rod(rail, wood, [-0.512, 0, 0], [0.43, 0, 0], 0.033)
     for (let i = 0; i < 3; i++) {
       const utensil = group(rail, -0.346 + 0.296 * i, 0, 0.038)
-      ring(utensil, gilt, 0, -0.041, 0, 0.064, 0.007).rotation.z = Math.PI / 2
+      ring(utensil, gilt, 0, -0.041, 0, 0.064, 0.009).rotation.x = 0
       rod(utensil, wood, [0, -0.082, 0], [0, -0.298, 0], 0.019)
       if (i === 0) {
         oval(utensil, honey, 0, -0.322, 0, 0.054, 0.093, 0.022)
@@ -68,7 +70,12 @@ function kitchen(scene) {
       }
     }
   })
-  contactShadows(root, [[0, 0.013, 0, 0.711, 0.438]])
+  root.scale.x = 0.951
+  contactShadows(root, [
+    [0, 0.013, 0, 0.72, 0.562],
+    [0, 0.013, 0, 0.544, 0.405],
+    ...sides.flatMap((s) => sides.map((z) => [0.424 * s, 0.011, 0.242 * z, 0.127, 0.13])),
+  ])
   const steam = Array.from({ length: 5 }, () => {
     const puff = model(root, null, 0, 0, 0, (p) => bead(p, cream, 0, 0, 0, 0.071, 0.113, 0.09))
     puff.castShadow = false
@@ -92,7 +99,7 @@ function kitchen(scene) {
   }
 }
 
-function observatory(scene) {
+export function observatory(scene) {
   const root = station(scene, 'scope', 2.448, 0.461, 0.17, (p) => {
     for (let i = 0; i < 3; i++) {
       const leg = group(p, 0, 0, 0, 0.726 + (i * tau) / 3)
@@ -157,8 +164,8 @@ function observatory(scene) {
   }
 }
 
-function phonograph(scene) {
-  const root = station(scene, 'radio', -1.497, 1.831, 0.55, (p) => {
+export function phonograph(scene) {
+  const root = station(scene, 'radio', -1.64, -1.018, 0.41, (p) => {
     for (const s of sides) {
       for (const z of sides) cylinder(p, walnut, s * 0.331, 0.128, z * 0.211, 0.064, 0.04, 0.235)
     }
@@ -202,8 +209,8 @@ function phonograph(scene) {
   }
 }
 
-function greenhouse(scene) {
-  const root = station(scene, 'greenhouse', 2.165, 1.873, 0.037, (p) => {
+export function greenhouse(scene) {
+  const root = station(scene, 'greenhouse', 1.98, 0.77, 0.243, (p) => {
     box(p, wood, 0, 0.153, 0, 1.252, 0.24, 0.627, 0.048)
     box(p, walnut, 0, 0.276, 0, 1.318, 0.091, 0.684, 0.035)
     for (const s of sides) {
@@ -259,23 +266,6 @@ function greenhouse(scene) {
         drops.position.y = 0.925 - 0.447 * fall
         drops.scale.y = Math.sin(fall * Math.PI)
       }
-    },
-  }
-}
-
-// 新家具按最高等级懒加载。切换房屋外观不撤走室内的能力。
-export function upgrades(scene) {
-  const plans = [kitchen, observatory, phonograph, greenhouse]
-  const built = []
-  return {
-    sync(level) {
-      while (built.length < Math.min(plans.length, level - 1)) built.push(plans[built.length](scene))
-      built.forEach(({ root }, index) => {
-        root.visible = index + 2 <= level
-      })
-    },
-    tick(t, progress) {
-      for (const item of built) if (item.root.visible) item.tick(t, progress)
     },
   }
 }

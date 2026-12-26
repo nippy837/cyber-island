@@ -1,8 +1,12 @@
 import * as T from 'three'
 import { box, contactShadows, cylinder, group, mesh, oval, place, ring, tau } from '../shapes.js'
 import { model, rod, sides } from '../lifeShapes.js'
-import { makeKitten } from '../companion.js'
-import { dressKitten, poseWardrobe } from '../wardrobe.js'
+import { sofa } from './textiles.js'
+import { smudge } from './finish.js'
+import { makeKitten, applyCatLook } from '../companion.js'
+import { dressKitten } from '../wardrobe.js'
+import { catShadow } from '../catShadow.js'
+import { createRoomCat } from '../catMotionRoom.js'
 import {
   bead,
   bow,
@@ -18,7 +22,6 @@ import {
   paint,
   pine,
   red,
-  star,
   station,
   walnut,
   wood,
@@ -51,6 +54,21 @@ function rug(scene) {
     circle(288, '#fff0ce')
     circle(280, '#f4d39f')
     circle(263, '#ffedc4')
+    // 短绒在同心圈上交替改变方向，斜视仍可见细密的编织层。
+    for (let r = 2; r < 384; r += 2) {
+      ctx.strokeStyle = r % 4 ? '#9c513d21' : '#ffffff3e'
+      ctx.lineWidth = 0.82
+      ctx.beginPath()
+      ctx.arc(0, 0, r, 0, tau)
+      ctx.stroke()
+    }
+    for (let i = 0; i < 240; i++) {
+      ctx.rotate(tau / 240)
+      ctx.fillStyle = '#fff3e5b0'
+      ctx.fillRect(-1.6, 359, 3.2, 6)
+    }
+    smudge(ctx, -238, -9, 201, 168, '#48251777')
+    smudge(ctx, -71, 374, 130, 120, '#481c126f')
     for (let i = 0; i < 48; i++) {
       ctx.rotate(tau / 48)
       ctx.fillStyle = i % 2 ? '#ffe3ac' : '#ffd67b'
@@ -71,47 +89,12 @@ function rug(scene) {
       ctx.fillRect(-3, 289, 6, 9)
     }
   })
+  map.anisotropy = 4
   const geo = new T.CircleGeometry(1, 88)
   const cover = new T.Mesh(geo, new T.MeshLambertMaterial({ map }))
   place(mat, cover, 0, 0.014, 0).rotation.x = -Math.PI / 2
   cover.receiveShadow = true
-  contactShadows(scene, [
-    [-1.16, 0.041, 0.34, 0.72, 0.66],
-    [-0.256, 0.04, 1.887, 0.643, 0.512],
-  ])
-}
-
-function sofa(p) {
-  for (const s of sides) {
-    for (const front of sides) {
-      cylinder(p, walnut, s * 1.003, 0.11, 0.332 * front, 0.082, 0.048, 0.209, 10)
-      ring(p, gilt, s * 1.003, 0.08, 0.332 * front, 0.053, 0.012)
-    }
-  }
-  box(p, pine, 0, 0.268, 0, 2.467, 0.285, 1.033, 0.118)
-  box(p, walnut, 0, 0.183, 0, 2.353, 0.108, 1.003, 0.043)
-  box(p, 0x247668, 0, 0.644, -0.381, 2.37, 0.897, 0.318, 0.147).rotation.x = -0.13
-  for (const s of sides) {
-    box(p, mint, s * 0.491, 0.467, 0.123, 0.975, 0.185, 0.824, 0.078)
-    box(p, 0x268873, s * 1.096, 0.524, 0.065, 0.293, 0.563, 0.986, 0.128)
-    box(p, mint, s * 0.492, 0.814, -0.218, 0.979, 0.518, 0.177, 0.084).rotation.x = -0.18
-    for (const offset of sides) bead(p, pine, s * 0.492 + offset * 0.22, 0.821, -0.128, 0.025, 0.024, 0.013)
-    const cushion = group(p, s * 0.688, 0.784, 0.11, -s * 0.38)
-    cushion.rotation.z = -s * 0.218
-    cushion.rotation.x = -0.29
-    box(cushion, s > 0 ? cider : cream, 0, 0, 0, 0.459, 0.441, 0.228, 0.11)
-    for (const d of sides) box(cushion, s > 0 ? 0xff9185 : 0xffcb84, 0.134 * d, 0, 0.112, 0.021, 0.35, 0.01)
-    if (s > 0) star(cushion, gilt, 0, 0, 0.115, 0.09)
-    else {
-      for (const [x, y] of [
-        [-0.072, 0.05],
-        [0, 0.087],
-        [0.072, 0.05],
-      ])
-        bead(cushion, wood, x, y, 0.117, 0.029, 0.036, 0.012)
-      bead(cushion, wood, 0, -0.042, 0.119, 0.069, 0.045, 0.012)
-    }
-  }
+  contactShadows(scene, [[-1.16, 0.041, 0.34, 0.72, 0.66]])
 }
 
 function wardrobe(p) {
@@ -145,7 +128,9 @@ function wardrobe(p) {
     box(p, gilt, s * 0.443, 0.399, 0.537, 0.134, 0.04, 0.037, 0.015)
   }
   // 门上的小衣架和红绸，缩小时也能认出是衣橱。
-  cord(p, cream, 0.024, [
+  rod(p, walnut, [0, 1.764, 0.443], [0, 1.764, 0.604], 0.041, 0.029)
+  oval(p, gilt, 0, 1.764, 0.612, 0.045, 0.045, 0.019)
+  cord(p, cream, 0.021, [
     [0, 1.62, 0.571],
     [0.001, 1.704, 0.571],
     [0.072, 1.748, 0.571],
@@ -160,10 +145,18 @@ function wardrobe(p) {
     [0, 1.633, 0.575],
   ])
   bow(p, red, 0, 1.569, 0.62, 0.121)
-  const trunk = group(p, 0.107, 2.164, 0, -0.085)
+  const trunk = group(p, 0.107, 2.18, 0, -0.085)
   box(trunk, cider, 0, 0.126, 0, 0.973, 0.245, 0.594, 0.058)
   for (const s of sides) box(trunk, honey, s * 0.293, 0.126, 0, 0.069, 0.256, 0.61, 0.028)
   box(trunk, gilt, 0, 0.114, 0.297, 0.162, 0.091, 0.046, 0.019)
+  box(trunk, 0x792f25, 0, 0.117, 0.32, 0.061, 0.049, 0.01, 0.005)
+  bead(trunk, honey, 0, 0.123, 0.328, 0.013)
+  for (const s of sides) {
+    for (const y of [0.043, 0.207]) box(trunk, 0xc38248, s * 0.433, y, 0.283, 0.075, 0.067, 0.043, 0.016)
+    box(trunk, 0xa96b39, s * 0.295, 0.119, 0.304, 0.083, 0.069, 0.018, 0.007)
+    box(trunk, gilt, s * 0.295, 0.122, 0.316, 0.062, 0.046, 0.012, 0.005)
+    bead(trunk, walnut, s * 0.295, 0.122, 0.322, 0.012, 0.012, 0.006)
+  }
   cord(trunk, walnut, 0.021, [
     [-0.125, 0.23, 0],
     [-0.106, 0.329, 0],
@@ -185,6 +178,28 @@ function diary(p) {
     page.rotation.z = s * 0.052
     box(page, cider, s * 0.181, 0.012, 0, 0.366, 0.033, 0.513, 0.013)
     box(page, cream, s * 0.168, 0.053, 0, 0.325, 0.076, 0.462, 0.021)
+    // 内页纸张与书脊压痕。右页夹着一小朵晒干的雏菊。
+    for (const y of [0.041, 0.063]) box(page, 0xe4c495, s * 0.168, y, 0.231, 0.303, 0.002, 0.002)
+    box(page, 0xe5c597, s * 0.021, 0.091, 0, 0.008, 0.002, 0.42)
+    if (s > 0) {
+      rod(page, pine, [0.129, 0.097, 0.168], [0.188, 0.097, 0.07], 0.004)
+      for (const j of sides)
+        bead(page, mint, 0.149 + j * 0.021, 0.098, 0.13, 0.028, 0.004, 0.012).rotation.y = -j * 0.397
+      for (let i = 0; i < 7; i++) {
+        const a = (tau * i) / 7
+        bead(
+          page,
+          0xf29b46,
+          0.192 + 0.029 * Math.cos(a),
+          0.098,
+          0.072 + 0.029 * Math.sin(a),
+          0.018,
+          0.003,
+          0.011
+        ).rotation.y = -a
+      }
+      bead(page, 0xbd5839, 0.192, 0.102, 0.072, 0.018, 0.005, 0.018)
+    }
     for (let i = 0; i < (s < 0 ? 7 : 4); i++) {
       box(page, 0x99664d, s * 0.168, 0.093, -0.142 + 0.044 * i, i % 3 ? 0.225 : 0.173, 0.002, 0.009)
     }
@@ -192,14 +207,19 @@ function diary(p) {
   box(book, red, -0.053, 0.095, 0.208, 0.039, 0.008, 0.216)
   const pencil = group(p, 0.416, 0.587, 0.113, -0.182)
   rod(pencil, gilt, [0, 0, -0.202], [0, 0, 0.128], 0.019)
-  rod(pencil, walnut, [0, 0, 0.128], [0, 0, 0.204], 0.02, 0)
+  rod(pencil, walnut, [0, 0, 0.181], [0, 0, 0.204], 0.006, 0)
   rod(pencil, red, [0, 0, -0.222], [0, 0, -0.171], 0.021)
+  rod(pencil, cream, [0, 0, -0.182], [0, 0, -0.158], 0.023)
+  rod(pencil, honey, [0, 0, 0.128], [0, 0, 0.181], 0.02, 0.006)
   const cup = group(p, 0.395, 0.574, -0.218, 0.17)
   cylinder(cup, pine, 0, 0.092, 0, 0.108, 0.091, 0.19)
   cylinder(cup, walnut, 0, 0.183, 0, 0.093, 0.093, 0.017)
   ring(cup, cream, 0, 0.189, 0, 0.102, 0.009)
   ring(cup, pine, 0.097, 0.111, 0, 0.059, 0.018).rotation.x = 0
-  for (let i = 0; i < 3; i++) bead(cup, cream, i * 0.032 - 0.04, 0.198, i % 2 ? 0.035 : -0.013, 0.022)
+  ring(cup, honey, 0, 0.034, 0, 0.093, 0.006)
+  for (const x of [-0.028, 0, 0.028]) bead(cup, cream, x, 0.104 + (x ? 0 : 0.021), 0.1, 0.011, 0.015, 0.006)
+  oval(cup, cream, 0, 0.072, 0.101, 0.026, 0.018, 0.006)
+  for (let i = 0; i < 3; i++) oval(cup, cream, i * 0.032 - 0.04, 0.198, i % 2 ? 0.035 : -0.013, 0.022)
 }
 
 function album(p) {
@@ -234,36 +254,71 @@ function lamp(p) {
   ring(p, gilt, 0, 0.119, 0, 0.165, 0.018)
   cylinder(p, honey, 0, 0.819, 0, 0.024, 0.039, 1.409)
   for (const y of [0.221, 1.279, 1.413]) oval(p, gilt, 0, y, 0, 0.056, 0.069, 0.056)
-  ring(p, 0xb86834, 0, 1.501, 0, 0.316, 0.021)
-  ring(p, honey, 0, 1.9, 0, 0.177, 0.026)
+  ring(p, 0xc07838, 0, 1.501, 0, 0.319, 0.016)
+  ring(p, honey, 0, 1.894, 0, 0.179, 0.014)
+  ring(p, gilt, 0, 1.515, 0, 0.309, 0.009)
+  for (const s of sides) rod(p, honey, [0, 1.631, 0], [0.298 * s, 1.527, 0], 0.008)
   cylinder(p, walnut, 0.184, 1.34, 0.089, 0.006, 0.006, 0.351, 6)
   bead(p, gilt, 0.184, 1.146, 0.089, 0.032, 0.056, 0.032)
 }
 
 export function furniture(scene) {
   rug(scene)
-  station(scene, 'sofa', 0.148, -1.57, 0, sofa)
-  station(scene, 'wardrobe', -2.73, 1.303, 1.38, wardrobe)
-  station(scene, 'diary', -1.158, 0.333, 0.44, diary)
-  station(scene, 'album', -0.256, 1.887, 0.34, album)
-  const floorLamp = station(scene, 'lamp', -1.549, -0.57, 0, lamp)
+  sofa(scene)
+  const closet = station(scene, 'wardrobe', -2.73, 1.303, 1.38, wardrobe)
+  const desk = station(scene, 'diary', -1.158, 0.333, 0.44, diary)
+  const footstool = station(scene, 'album', 0, 0, 0.34, album)
+  contactShadows(closet, [
+    [-0.125, 2.176, 0.039, 0.78, 0.432],
+    ...sides.flatMap((s) => sides.map((z) => [0.639 * s, 0.012, 0.303 * z, 0.182, 0.166])),
+  ])
+  contactShadows(desk, [
+    [-0.08, 0.567, 0.076, 0.58, 0.387],
+    [-0.26, 0.567, 0.035, 0.294, 0.337],
+    [0.113, 0.567, 0.121, 0.282, 0.341],
+    [0.394, 0.567, -0.218, 0.184, 0.181],
+    [0.394, 0.567, -0.218, 0.12, 0.12],
+    [0.416, 0.567, 0.109, 0.048, 0.261],
+    ...sides.flatMap((s) => sides.map((z) => [0.467 * s, 0.04, 0.367 * z, 0.141, 0.134])),
+  ])
+  contactShadows(footstool, [
+    [0, 0.033, 0, 0.649, 0.574],
+    [0, 0.031, 0, 0.543, 0.48],
+    [-0.078, 0.4, 0.01, 0.398, 0.411],
+    [0.161, 0.514, 0.053, 0.233, 0.176],
+  ])
+  const floorLamp = station(scene, 'lamp', 1.594, -0.557, 0, lamp)
   const shade = emissive(
     model(floorLamp, null, 0, 1.696, 0, (p) => {
-      cylinder(p, 0xffd077, 0, 0, 0, 0.173, 0.313, 0.381, 20)
-      for (let i = 0; i < 20; i++) {
-        const panel = group(p, 0, 0, 0, (i * tau) / 20)
-        rod(panel, 0xfda344, [0.311, -0.183, 0], [0.178, 0.189, 0], 0.008)
+      // 打褶的灯罩留出上下开口，让灯丝和支撑杆在俯视时可见。
+      const pleats = new T.CylinderGeometry(0.176, 0.315, 0.389, 48, 4, true)
+      const pos = pleats.attributes.position
+      const tint = new T.BufferAttribute(new Float32Array(pos.count * 3), 3)
+      for (let i = 0; i < pos.count; i++) {
+        const rim = (i % 49) % 2 === 0
+        const k = rim ? 1.037 : 0.957
+        pos.setXYZ(i, pos.getX(i) * k, pos.getY(i), pos.getZ(i) * k)
+        const light = (rim ? 1 : 0.61) * (1.12 - 1.3 * Math.abs(pos.getY(i)))
+        tint.setXYZ(i, light, light, light)
       }
-      oval(p, cream, 0, -0.201, 0, 0.098)
+      pleats.setAttribute('color', tint)
+      pleats.computeVertexNormals()
+      mesh(p, pleats, 0xffd589, 0, 0, 0)
+      oval(p, cream, 0, -0.066, 0, 0.077, 0.104, 0.077)
     }),
-    0xffc052
+    0xffb73d
   )
   const aura = halo(floorLamp, 0xffae3a, 0, 1.638, 0.164, 1.72)
   const bulb = place(floorLamp, new T.PointLight(0xffb44c, 2.8, 3.56, 1.7), 0, 1.432, 0)
-  return (glow) => {
-    bulb.intensity = glow * 3.4
-    shade.material.emissiveIntensity = 1.29 * glow
-    aura.material.opacity = 0.53 * glow
+  return {
+    arrange(spot) {
+      footstool.position.fromArray(spot.album)
+    },
+    light(glow) {
+      bulb.intensity = glow * 2.78
+      shade.material.emissiveIntensity = 0.61 * glow
+      aura.material.opacity = 0.45 * glow
+    },
   }
 }
 
@@ -289,14 +344,8 @@ function soup(p) {
 
 export function friend(scene) {
   // 猫会从地毯跃上沙发。脚下的遮蔽单独跟随，空中只保留微弱的轮廓。
-  const shadow = group(scene, 0, 0, 0, 0.44)
-  contactShadows(shadow, [
-    [0, 0, -0.058, 0.501, 0.424],
-    [0.151, 0, -0.174, 0.149, 0.171],
-    [-0.151, 0, -0.174, 0.149, 0.171],
-    [0.151, 0, 0.174, 0.149, 0.171],
-    [-0.151, 0, 0.174, 0.149, 0.171],
-  ])
+  const scale = 1.45
+  const shadow = catShadow(scene, scale)
   const anchor = station(scene, 'cat', 0.275, 0.29, 0.44)
   const bowl = group(scene, 0.513, 0.045, 0.795, 0.44)
   model(bowl, null, 0, 0, 0, soup)
@@ -305,13 +354,7 @@ export function friend(scene) {
   bowl.children[0].castShadow = false
   contactShadows(bowl, [[0, 0, 0, 0.27]])
   const cat = place(anchor, makeKitten(), 0, 0, 0)
-  cat.scale.setScalar(1.45)
-  const rig = cat.userData.rig
-  const { body, tail, head, eyes, paws } = rig
-  let sofa = false
-  let path = 0
-  let turn = 0
-  let gaze = 0
+  cat.scale.setScalar(scale)
   const hearts = sides.map((s) => {
     const heart = new T.Shape()
     heart.moveTo(0, -0.073)
@@ -341,74 +384,12 @@ export function friend(scene) {
     gem.visible = false
     return gem
   })
+  const actor = createRoomCat(scene, cat, anchor, shadow, bowl, hearts)
   return {
+    ...actor,
     sync(state) {
+      applyCatLook(cat, state.life?.catLook)
       dressKitten(cat, state.placed)
-      // 举起前爪时，不在空处留下爪印。
-      shadow.children[0].count = rig.foreleg?.visible ? 4 : 5
-    },
-    invite() {
-      sofa = !sofa
-    },
-    serve() {
-      sofa = false
-    },
-    look(id) {
-      const target = scene.getObjectByName('room:' + id)
-      if (!target?.visible) return
-      gaze = Math.sign(target.position.x - anchor.position.x)
-    },
-    tick(active, dt, still, progress) {
-      // 先转向再起跳。中途再次点沙发，沿现有轨迹返回，不瞬移。
-      const delta = Number(sofa) - path
-      path += still ? delta : Math.sign(delta) * Math.min(Math.abs(delta), dt * 0.92)
-      const t = T.MathUtils.smootherstep(path, 0.19, 0.85)
-      const jump = 4 * t * (1 - t)
-      const face = sofa
-        ? 2.75 * T.MathUtils.smoothstep(path, 0, 0.22) * (1 - T.MathUtils.smoothstep(path, 0.77, 1))
-        : -0.34 * jump
-      turn += (face - turn) * (still ? 1 : 1 - Math.exp(-dt * 17))
-      const stride = jump * Math.sin(path * tau * 2)
-      const supper = progress('supper', 4.34)
-      const served =
-        T.MathUtils.smootherstep(supper, 0.092, 0.237) * (1 - T.MathUtils.smoothstep(supper, 0.699, 0.821))
-      bowl.visible = served > 0.04
-      if (bowl.visible) bowl.scale.setScalar(served)
-      const lower =
-        T.MathUtils.smootherstep(supper, 0.286, 0.389) * (1 - T.MathUtils.smootherstep(supper, 0.611, 0.73))
-      const sip = lower * (0.943 + Math.sin(supper * tau * 9) * 0.057)
-      const pet = Math.max(progress('cat', 1.58), T.MathUtils.smoothstep(supper, 0.673, 1))
-      const joy = Math.sin(pet * Math.PI)
-      const hop = Math.sin(Math.PI * Math.min(1, pet * 2.8))
-      const look = gaze * Math.sin(Math.PI * progress('glance', 1.06))
-      anchor.position.set(0.275 - 0.12 * t, 0.046 + 0.517 * t + 0.603 * jump + 0.14 * hop, 0.29 - 1.704 * t)
-      shadow.position.set(anchor.position.x, t > 0.68 ? 0.559 : 0.044, anchor.position.z)
-      shadow.children[0].material.opacity = (1 - jump) * (1 - hop * 0.67)
-      cat.rotation.y = turn + look * 0.159
-      shadow.rotation.y = anchor.rotation.y + cat.rotation.y
-      cat.rotation.x = -0.18 * jump * (sofa ? 1 : -1) - 0.062 * hop
-      head.rotation.y = (0.233 * Math.sin(active * 1.06) + 0.162 * joy + 0.43 * look) * (1 - sip)
-      head.rotation.x = -0.159 + 0.035 * Math.cos(active * 1.872) - 0.116 * joy + 0.629 * sip
-      head.rotation.z = 0.057 * Math.cos(active * 0.71) + 0.213 * joy
-      head.position.y = 0.489 + 0.007 * Math.sin(active * 2.26) - 0.194 * sip
-      head.position.z = 0.03 + 0.151 * sip
-      eyes.scale.y = Math.max(
-        0.1,
-        1 - Math.max(0, Math.cos((active - 2.01) * 1.58)) ** 175 - 1.25 * joy - sip
-      )
-      body.scale.y = 1 + 0.022 * Math.sin(active * 2.26)
-      tail.rotation.z = 0.36 + 0.48 * Math.sin(active * 1.817) + joy * 0.39
-      tail.rotation.y = -0.34 * Math.sin(active * 1.541)
-      for (const { paw, end, phase } of paws) {
-        paw.position.y = 0.066 + Math.max(0, stride * phase) * 0.073
-        paw.position.z = 0.118 * end + 0.062 * stride * phase
-      }
-      poseWardrobe(rig, stride, Math.max(hop, jump, sip * 0.5))
-      hearts.forEach((heart, index) => {
-        heart.visible = joy > 0
-        heart.position.y = 1.067 + pet * 0.522 + 0.081 * index
-        heart.scale.setScalar(joy * (1.24 - index * 0.46))
-      })
     },
   }
 }

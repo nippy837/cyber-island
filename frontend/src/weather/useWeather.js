@@ -9,9 +9,11 @@ export function useWeather(now, sound, close) {
   const preview = ref(null)
   const weatherNow = computed(() => climateAt(now.value))
   const climate = computed(() => preview.value ?? weatherNow.value)
-  const sceneNight = computed(() =>
-    preview.value?.wonder ? ['blue', 'moon', 'meteor', 'aurora'].includes(preview.value.wonder) : isNight.value,
-  )
+  const sceneNight = computed(() => {
+    const sky = preview.value
+    if (sky?.hour != null) return sky.hour >= 19 || sky.hour < 6
+    return sky?.wonder ? ['blue', 'moon', 'meteor', 'aurora'].includes(sky.wonder) : isNight.value
+  })
   let previewTimer
 
   function previewSky(conditions) {

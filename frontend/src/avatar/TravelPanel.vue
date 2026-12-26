@@ -34,7 +34,7 @@ watch(saved, (next, old) => {
 })
 
 function preview() {
-  portrait?.sync(draft.value, outfit.value)
+  portrait?.sync({ ...draft.value, catLook: props.island.life.catLook }, outfit.value)
 }
 function showPortrait() {
   if (!portrait) return
@@ -42,7 +42,7 @@ function showPortrait() {
   ready.value = true
 }
 
-watch([draft, outfit], preview, { deep: true })
+watch([draft, outfit, () => props.island.life.catLook], preview, { deep: true })
 onMounted(async () => {
   try {
     const { createPortrait } = await import('../world/portrait.js')
@@ -79,7 +79,7 @@ async function save() {
       </button>
     </div>
     <div class="preview">
-      <img v-if="!ready" :src="portraitIcon(draft)" alt="" width="108" height="108" />
+      <img v-if="!ready" :src="portraitIcon(draft, island.life.catLook)" alt="" width="108" height="108" />
       <canvas
         ref="canvas"
         :class="{ loaded: ready }"

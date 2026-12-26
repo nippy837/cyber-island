@@ -1,3 +1,5 @@
+import { plantMeadow, scatterShells } from './meadow.js'
+import { soil } from './botany.js'
 import * as T from 'three'
 import {
   batch,
@@ -10,12 +12,14 @@ import {
   partGroup,
   place,
   randomSequence,
-  ring,
   tau,
 } from './shapes.js'
 import { makeKitten } from './companion.js'
 import { makeCottage } from './cottage.js'
+import { addFruit, crown, fruitTree, pine } from './orchard.js'
+import { lighthouse, jetty } from './marine.js'
 import { coast } from './sea.js'
+import { steppingStones } from './footpath.js'
 
 const lawn = 0.62
 const red = 0xf34d31,
@@ -25,7 +29,6 @@ const red = 0xf34d31,
 const wood = 0xd89450,
   gold = 0xffbf20
 export const plotX = [1.23, 1.97, 2.71]
-export const flowerColors = { daisy: 0xffffed, tulip: 0xff5473, sunflower: 0xffb600 }
 
 // 每个截面沿同一条岸线扫一圈，逐层收窄坡面，保持俯视和侧视都圆润。
 function terrace(root, part, color, width, depth, z, rings) {
@@ -50,161 +53,27 @@ function terrace(root, part, color, width, depth, z, rings) {
   mesh(root, geo, color, 0, 0, 0).userData.part = part
 }
 
-function lighthouse(root) {
-  const tower = partGroup(root, 'lighthouse', -3.03, 0.62, -1.25, 0.36)
-  cylinder(tower, 0x999493, 0, 0.1, 0, 0.83, 0.98, 0.31)
-  cylinder(tower, white, 0, 0.31, 0, 0.69, 0.74, 0.23, 26)
-  for (let i = 0; i < 5; i++) {
-    const r = 0.618 - i * 0.046
-    cylinder(tower, i % 2 ? red : white, 0, 0.642 + i * 0.455, 0, r - 0.046, r, 0.458, 32)
-  }
-  for (const y of [1.55, 2.43]) {
-    const z = 0.645 - y * 0.098
-    box(tower, ink, 0, y, z, 0.16, 0.26, 0.09, 0.035)
-    box(tower, 0x89d8da, 0, y + 0.008, z + 0.047, 0.087, 0.18, 0.03)
-    box(tower, white, 0, y - 0.14, z + 0.045, 0.22, 0.045, 0.075)
-  }
-  box(tower, ink, 0, 0.68, 0.595, 0.33, 0.52, 0.11, 0.045)
-  box(tower, 0x458596, 0, 0.675, 0.62, 0.24, 0.44, 0.11, 0.035)
-  oval(tower, gold, 0.068, 0.66, 0.68, 0.032)
-  cylinder(tower, ink, 0, 2.77, 0, 0.64, 0.43, 0.18, 32)
-  cylinder(tower, 0x305063, 0, 2.89, 0, 0.635, 0.635, 0.08, 32)
-  cylinder(tower, 0xffdc75, 0, 3.19, 0, 0.345, 0.345, 0.53, 16).userData.part = 'beacon'
-  for (let i = 0; i < 10; i++) {
-    const slot = group(tower, 0, 0, 0, (i * tau) / 10)
-    cylinder(slot, ink, 0, 3.07, 0.56, 0.018, 0.018, 0.34, 6)
-    cylinder(slot, ink, 0, 3.18, 0.35, 0.024, 0.024, 0.57, 6)
-  }
-  ring(tower, ink, 0, 3.24, 0, 0.56, 0.024)
-  ring(tower, ink, 0, 3.06, 0, 0.56, 0.012)
-  cylinder(tower, ink, 0, 3.47, 0, 0.48, 0.48, 0.07, 24)
-  cylinder(tower, red, 0, 3.66, 0, 0.09, 0.5, 0.34, 24)
-  oval(tower, gold, 0, 3.86, 0, 0.068)
-  cylinder(tower, ink, 0, 4.08, 0, 0.015, 0.019, 0.47)
-  const flag = partGroup(tower, 'flag')
-  for (let i = 0; i < 8; i++) {
-    box(flag, 0xff5934, -0.05 - i * 0.067, 4.195 + Math.sin(i * 0.9) * 0.036, 0, 0.076, 0.22 - i * 0.019, 0.035)
-  }
-}
-
-function pine() {
-  const tree = new T.Group()
-  cylinder(tree, bark, 0, 0.44, 0, 0.09, 0.145, 0.88, 9)
-  const palette = [0x117950, 0x219854, 0x48b052]
-  for (let i = 0; i < 3; i++) {
-    const r = 0.72 - i * 0.117
-    const shape = new T.LatheGeometry(
-      [
-        [0, 0.02],
-        [r * 0.91, 0.02],
-        [r, 0.075],
-        [r * 0.99, 0.15],
-        [r * 0.81, 0.37],
-        [r * 0.51, 0.69],
-        [r * 0.12, 1.09],
-        [0, 1.135],
-      ].map((v) => new T.Vector2(...v)),
-      12,
-    )
-    mesh(tree, shape, palette[i], 0, 0.35 + i * 0.51, 0)
-  }
-  return batch(tree)
-}
-
-function fruitTree() {
-  const t = new T.Group()
-  cylinder(t, bark, 0, 0.67, 0, 0.085, 0.14, 1.34, 10)
-  for (const side of [-1, 1]) cylinder(t, bark, side * 0.21, 0.94, 0, 0.06, 0.1, 0.72, 9).rotation.z = -side * 0.69
-  oval(t, 0x80c923, 0, 1.84, -0.12, 0.73, 0.71, 0.66)
-  oval(t, 0x65b82b, -0.45, 1.44, 0, 0.59, 0.61, 0.57)
-  oval(t, 0x94cf23, 0.43, 1.52, -0.02, 0.59, 0.59, 0.61)
-  oval(t, 0x84be12, 0.05, 1.4, 0.26, 0.64, 0.52, 0.51)
-  return batch(t)
-}
-
-// 苹果根节点负责摆放，果肉网格只负责成熟度和落果。收起树不会影响已经摆到地上的苹果。
-function addFruit(tree, size, apples, fixtures) {
-  for (const [a, b, c] of [
-    [-0.66, 1.6, 0.51],
-    [0.17, 1.47, 0.75],
-    [0.67, 1.67, 0.52],
-    [-0.23, 2.12, 0.48],
-    [0.36, 2.22, 0.32],
-    [-0.41, 1.21, 0.55],
-  ]) {
-    // 果肉和叶片共用一个局部坐标系，每颗果子可独立掉落和再生。
-    const fruit = new T.Group()
-    oval(fruit, 0xff4925, 0, 0, 0, 0.124, 0.136, 0.122)
-    oval(fruit, 0x408235, 0.04, 0.145, 0, 0.088, 0.033, 0.042).rotation.z = 0.48
-    const id = 'apple' + apples.length
-    const obj = partGroup(tree, id, a * size, 0, c * size)
-    const apple = place(obj, batch(fruit), 0, b * size, 0)
-    apple.name = 'fruit'
-    apple.scale.setScalar(size)
-    fixtures.push({ id, obj, tree: tree.userData.part, defaultPose: [obj.position.x, obj.position.z, 0] })
-    apples.push(apple)
-  }
-}
-
 function bush(p, x, z, s) {
   for (let i = 0; i < 4; i++) {
     const r = [1, 0.76, 0.63, 0.7][i] * s
-    oval(
+    crown(
       p,
-      [0x60bc31, 0x84cd30, 0x459e40, 0x70b827][i],
+      [0x5eaf33, 0x7ac435, 0x4f9740, 0x69b432][i],
       x + Math.sin(i * 2) * s,
       lawn + 0.12 * r,
       z + Math.cos(i * 2) * s * 0.48,
       r,
-      r * 0.95,
+      r * 0.94,
       r,
+      2.4 * i + x
     )
   }
-}
-
-export function flower(kind) {
-  const plant = new T.Group()
-  const h = kind === 'sunflower' ? 0.69 : 0.49
-  cylinder(plant, 0x459143, 0, h / 2, 0, 0.024, 0.028, h, 8)
-  for (const side of [-1, 1])
-    oval(plant, 0x59bc30, 0.112 * side, h * 0.37 + 0.05 * side, 0, 0.165, 0.055, 0.069).rotation.z = side * 0.65
-  const bud = group(plant, 0, h, 0)
-  if (kind === 'tulip') {
-    for (let i = 0; i < 5; i++)
-      oval(
-        bud,
-        i % 2 ? 0xff8799 : 0xff365e,
-        0.08 * Math.sin((i * tau) / 5),
-        0,
-        0.08 * Math.cos((i * tau) / 5),
-        0.09,
-        0.162,
-        0.098,
-      )
-  } else {
-    bud.rotation.x = -0.63
-    const n = kind === 'sunflower' ? 12 : 8
-    for (let i = 0; i < n; i++) {
-      const theta = (tau * i) / n
-      oval(
-        bud,
-        flowerColors[kind],
-        0.155 * Math.cos(theta),
-        0.155 * Math.sin(theta),
-        0,
-        0.119,
-        0.066,
-        0.05,
-      ).rotation.z = theta
-    }
-    oval(bud, n === 12 ? 0x944429 : gold, 0, 0, 0.047, 0.126, 0.126, 0.07)
-  }
-  return batch(plant)
 }
 
 function garden(parent) {
   for (const [index, x] of plotX.entries()) {
     const root = partGroup(parent, 'plot' + index)
+    soil(group(root, x, 0, 1.36), 0.54, 0.684, 0.815, 109 + index)
     box(root, 0xaa6133, x, 0.706, 1.36, 0.725, 0.18, 0.91, 0.055)
     box(root, 0x754127, x, 0.784, 1.36, 0.62, 0.06, 0.78, 0.028)
     for (const side of [-1, 1]) {
@@ -217,15 +86,7 @@ function garden(parent) {
 
 function pathAndFence(root) {
   const path = partGroup(root, 'path')
-  for (const [x, z, y, r] of [
-    [-0.24, 0.84, 0.622, 0.33],
-    [-0.43, 1.33, 0.623, 0.37],
-    [-0.44, 1.84, 0.622, 0.34],
-    [-0.29, 2.26, 0.62, 0.33],
-    [-0.07, 2.64, 0.608, 0.34],
-    [0.04, 3.02, 0.523, 0.31],
-    [0.12, 3.32, 0.31, 0.33],
-  ]) {
+  for (const [x, z, y, r] of steppingStones) {
     oval(path, 0xd99b63, x, y - 0.01, z, r * 1.23, 0.066, r * 0.8)
     oval(path, 0xffdb98, x, y + 0.022, z, r * 1.18, 0.054, r * 0.8)
   }
@@ -268,7 +129,7 @@ function beach(root, stage) {
       0.785 * Math.sin(theta + tau / 24),
       0.213,
       0.09,
-      0.064,
+      0.064
     ).rotation.y = theta + tau / 24 + Math.PI / 2
   }
   oval(canopy, wood, 0, 0.45, 0, 0.056)
@@ -288,7 +149,7 @@ function beach(root, stage) {
       [red, white, gold, white, 0x1caad9, white][i],
       0,
       0,
-      0,
+      0
     )
   const toy = place(stage, batch(ball), -1.58, 0.436, 3.24)
   toy.userData.part = 'ball'
@@ -312,41 +173,9 @@ function beach(root, stage) {
         z + 0.081 * Math.cos(a),
         0.053,
         0.04,
-        0.112,
+        0.112
       ).rotation.y = a
     }
-  }
-}
-
-function jetty(root) {
-  const pier = partGroup(root, 'jetty', 0.17, 0, 3.64, 0.32)
-  for (const side of [-1, 1]) box(pier, bark, 0.38 * side, 0.19, 0.97, 0.104, 0.15, 2.65)
-  for (let i = 0; i < 12; i++) {
-    box(
-      pier,
-      [0xbb743e, 0xe19c56, 0xe3a35c, 0xd38848][i % 4],
-      0,
-      0.287,
-      i * 0.219 - 0.19,
-      1.06 + (i % 2) * 0.06,
-      0.107,
-      0.208,
-      0.019,
-    )
-  }
-  for (const x of [-0.515, 0.515])
-    for (const z of [-0.09, 0.99, 2.092]) {
-      cylinder(pier, 0x965232, x, 0.21, z, 0.089, 0.101, 0.76, 12)
-      cylinder(pier, 0xf3bc76, x, 0.587, z, 0.09, 0.09, 0.036, 12)
-      ring(pier, white, x, 0.464, z, 0.09, 0.022)
-      ring(pier, 0xf3d5a7, x, 0.411, z, 0.09, 0.022)
-    }
-  const buoy = partGroup(pier, 'lifebuoy', 0.48, 0.5, 1.58)
-  buoy.rotation.z = 1.31
-  ring(buoy, red, 0, 0, 0, 0.221, 0.065)
-  for (let i = 0; i < 4; i++) {
-    const part = group(buoy, 0, 0, 0, (i * Math.PI) / 2)
-    cylinder(part, white, 0.22, 0, 0, 0.068, 0.068, 0.094).rotation.x = Math.PI / 2
   }
 }
 
@@ -370,7 +199,7 @@ export function makeIsland(scene) {
     [0.91, 0.567],
     [0, 0.567],
   ])
-  terrace(root, 'grass', 0x9fdc40, 4.65, 3.4, -0.31, [
+  terrace(root, 'grass', 0x99d85a, 4.65, 3.4, -0.31, [
     [1.004, 0.416],
     [0.993, 0.528],
     [0.976, 0.588],
@@ -383,7 +212,7 @@ export function makeIsland(scene) {
     [-3.03, lawn, -1.25, 1.33],
     [-3.67, 0.233, 2.21, 0.88],
     [-1.17, lawn, 1.41, 0.27],
-    [2, lawn, 1.36, 1.59, 0.8],
+    [2, lawn, 1.36, 1.59, 0.8]
   )
   const bushes = partGroup(root, 'bush')
   for (const [x, z, s] of [
@@ -401,30 +230,8 @@ export function makeIsland(scene) {
     bush(bushes, x, z, s)
     shadows.push([x, lawn, z, 2.1 * s, 1.62 * s])
   }
-  const grass = partGroup(root, 'grass')
-  const flowers = partGroup(root, 'wildflower')
-  for (let i = 0; i < 136; i++) {
-    const a = rand() * tau,
-      r = 0.76 + rand() * 0.18
-    const x = Math.cos(a) * r * coast(a) * 4.65,
-      z = Math.sin(a) * r * coast(a) * 3.4 - 0.31
-    if (Math.abs(x) < 0.7 || (x < -2 && z > 0.67) || (x > 1 && x < 3 && z < 1.85)) continue
-    const h = 0.07 + rand() * 0.1
-    for (const k of [-1, 1])
-      oval(
-        grass,
-        i % 3 === 0 ? 0xbbe846 : 0x72b630,
-        x + k * 0.043,
-        lawn + h / 2,
-        z,
-        0.042,
-        h * 0.73,
-        0.035,
-        true,
-      ).rotation.z = -0.59 * k
-    if (i % 3 === 0)
-      oval(flowers, [white, gold, 0xff7861, white][i % 4], x, lawn + h + 0.02, z, 0.072, 0.062, 0.074, true)
-  }
+  plantMeadow(scene)
+  scatterShells(root)
   const rocks = partGroup(root, 'rock')
   for (let i = 0; i < 68; i++) {
     const a = rand() * tau,
@@ -434,23 +241,17 @@ export function makeIsland(scene) {
     if (z > 1.5 && Math.abs(x) < 3.5) continue
     const s = 0.085 + rand() ** 2 * 0.38
     const y = r / coast(a) > 0.96 ? 0.01 : 0.164
-    oval(rocks, [0x818787, 0x9e9990, 0xb5ac96, 0x737d85][i % 4], x, y, z, s * 1.25, s * 0.93, s, true).rotation.x =
-      a
-  }
-  for (const [x, z] of [
-    [-3.8, 0.61],
-    [-1.65, 1.69],
-    [0.63, 2.16],
-    [1.79, 2.32],
-    [3.39, 1.56],
-  ]) {
-    for (let i = 0; i < 6; i++) {
-      const u = x + (rand() - 0.5) * 0.44,
-        v = z + (rand() - 0.5) * 0.35,
-        h = rand() * 0.15 + 0.12
-      oval(flowers, 0x49a54b, u, lawn + h / 2, v, 0.067, h * 0.62, 0.051, true)
-      oval(flowers, [0xfff7df, 0xff7438, 0xf7be00][i % 3], u, lawn + h + 0.035, v, 0.081, 0.069, 0.081, true)
-    }
+    oval(
+      rocks,
+      [0x818787, 0x9e9990, 0xb5ac96, 0x737d85][i % 4],
+      x,
+      y,
+      z,
+      s * 1.25,
+      s * 0.93,
+      s,
+      true
+    ).rotation.x = a
   }
   pathAndFence(root)
   garden(root)
@@ -528,6 +329,7 @@ export function makeIsland(scene) {
     rows.forEach(([x, z, size], index) => {
       const obj = anchor(kind + index, x, z, radius * size)
       const trunk = tree.clone()
+      if (kind === 'pine') trunk.rotation.y = index * 2.39
       trunk.scale.setScalar(size)
       obj.add(trunk)
       if (kind === 'tree') addFruit(obj, size, apples, fixtures)

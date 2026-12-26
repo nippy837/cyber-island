@@ -1,3 +1,4 @@
+import { displayMode } from '../shell/display.js'
 import { onMounted, onUnmounted, ref, shallowRef, watch, watchEffect } from 'vue'
 import { climateAt } from '../weather/weather.js'
 
@@ -132,6 +133,7 @@ export function useScene({
   })
 
   // 切换减少动态效果时，静止的场景也需要收到一次绘制请求。
+  watch(displayMode, mode => scene.value?.graphics(mode))
   watch(calm, () => scene.value?.invalidate())
   onUnmounted(() => {
     clearTimeout(flashTimer)

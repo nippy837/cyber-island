@@ -1,4 +1,5 @@
 <script setup>
+import { catIcon } from '../life/catIcon.js'
 import { ref } from 'vue'
 import { ChevronRight, Sparkles, UsersRound } from '@lucide/vue'
 const props = defineProps({ island: Object, incoming: Number, username: String, busy: Boolean })
@@ -9,7 +10,7 @@ const draft = ref(props.island.name)
 <template>
   <form @submit.prevent="emit('action', 'RENAME', draft.trim(), '岛名已保存')">
     <div class="stats">
-      <img src="/art/cat.svg" alt="" /><span
+      <img :src="catIcon(island.life.catLook)" alt="" /><span
         >{{ island.level }} 级 · 登岛第 {{ island.day }} 天<small
           >已收获 {{ island.harvests }} 朵花 · {{ island.farm.harvests }} 份菜</small
         ></span

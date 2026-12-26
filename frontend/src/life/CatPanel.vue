@@ -1,4 +1,5 @@
 <script setup>
+import { catIcon } from './catIcon.js'
 import { computed, nextTick, ref } from 'vue'
 import { Heart, PawPrint, PencilLine, MessageCircle, ChevronRight } from '@lucide/vue'
 import { catMemories } from './memories.js'
@@ -41,7 +42,7 @@ async function saveName() {
   <div class="cat">
     <div class="life-cell">
       <div class="life-row">
-        <img class="pet-face" src="/art/cat.svg" alt="" :key="life.bond" />
+        <img class="pet-face" :src="catIcon(life.catLook)" alt="" :key="life.bond" />
         <span>
           <strong>{{ life.catName }}</strong>
           <small>{{ personality[0] }} · 亲密 <MovingNumber :value="life.bond" /></small>
@@ -87,7 +88,7 @@ async function saveName() {
       <img src="/art/hollyBow.svg" width="44" height="44" alt="" />
       <span>
         <strong>猫咪衣橱</strong>
-        <small v-if="!outfit.length">免费领圣诞礼物</small>
+        <small>花色、耳朵与尾巴</small>
       </span>
       <span v-if="outfit.length" class="worn">
         <img

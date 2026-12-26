@@ -77,6 +77,8 @@ export function useVoyage(
     const target = await interact(destination.value.username, type, value)
     if (!target) return false
     destination.value = target
+    if (type === 'WATER') scene.value?.waterCrops()
+    if (['FEED', 'FLOWER', 'FISH', 'SHELL'].includes(type)) scene.value?.catReact('gift')
     if (sound.value) chime()
     return true
   }
@@ -90,20 +92,22 @@ export function useVoyage(
     else readFriends()
   }
 
-  function sailHome() {
-    if (destination.value && !sailing.value) crossSea(null)
+  function sailHome(message = '', link = '') {
+    if (destination.value && !sailing.value) crossSea(null, message, link)
   }
 
-  function crossSea(target) {
+  function crossSea(target, message = '', link = '') {
     previewSky(null)
     beforeSail()
     const arrive = () => {
-      if (target?.expedition) harbor(null, false, true)
+      if (target?.expedition && username.value) harbor(null, false, true)
       destination.value = target
       scene.value?.reset()
       if (sound.value) chime()
-      if (!target) request()
-      else if (target.expedition) notify(target.summary)
+      if (!target) {
+        if (message) notify(message, link)
+        request()
+      } else if (target.expedition && target.summary) notify(target.summary)
     }
     if (calm.value || !loaded.value) return arrive()
     sailing.value = target ? '前往' + target.name : '返航回家'

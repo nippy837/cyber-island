@@ -5,6 +5,7 @@ import {
   Camera,
   ChevronRight,
   Droplets,
+  Fish,
   Heart,
   LampDesk,
   Music,
@@ -50,6 +51,7 @@ const help = computed(() => {
 const furniture = computed(() =>
   [
     ['cat', Heart, '摸摸' + props.island.life.catName, true],
+    ['aquarium', Fish, '我的鱼缸', true],
     ['stove', Soup, '煮一碗汤', level.value >= 2],
     ['lamp', LampDesk, '开关灯', props.loaded],
     ['diary', NotebookPen, '小岛日记', props.own],

@@ -27,14 +27,19 @@ const props = defineProps({
   sound: Boolean,
   soundLabel: String,
   indoor: Boolean,
+  floor: Number,
   climate: Object,
   sceneNight: Boolean,
   preview: Object,
   hhmm: String,
 })
-const emit = defineEmits(['open', 'stopPreview', 'sound'])
+const emit = defineEmits(['open', 'stopPreview', 'sound', 'floor'])
 const balance = ref(null)
-const profileImage = computed(() => portraitIcon(props.current?.life?.avatar))
+const levels = computed(() => {
+  const level = props.island?.life.houseLevel ?? 1
+  return level >= 5 ? 3 : level >= 3 ? 2 : 1
+})
+const profileImage = computed(() => portraitIcon(props.current?.life?.avatar, props.current?.life?.catLook))
 defineExpose({ balance })
 const weatherIcons = {
   clear: Sun,
@@ -78,6 +83,17 @@ const skyName = computed(() =>
         <small v-else>{{ destination?.expedition ? '远航中' : visiting ? '拜访中' : '试玩' }}</small>
       </span>
     </button>
+    <nav v-if="indoor && levels > 1" class="glass floors" aria-label="楼层">
+      <button
+        v-for="n in levels"
+        :key="n"
+        :aria-label="n + ' 楼'"
+        :aria-pressed="floor === n"
+        @click="emit('floor', n)"
+      >
+        {{ n }}<small>F</small>
+      </button>
+    </nav>
     <div class="tools">
       <button
         v-if="!indoor"
@@ -118,6 +134,17 @@ const skyName = computed(() =>
   </header>
 </template>
 <style scoped>
+.floors { display:flex; padding:2px; border-radius:28px; align-items:center }
+.floors button { padding:0; border-radius:50%; font-size:.94rem; gap:1px; transition: background-color var(--motion-change),color var(--motion-change) }
+.floors small { font-size:.72rem; color:inherit }
+.floors [aria-pressed=true] { background:var(--accent-fill); color:#fff }
+@media (max-width: 395px), (orientation:landscape) and (max-height:520px) {
+  .floors { position:absolute; left:0; top:56px }
+}
+@media (orientation:landscape) and (max-height:520px) {
+  .floors { left:0; gap:0; top:52px }
+  .floors button { min-height:40px; min-width:36px }
+}
 header { align-items:center; gap:6px }
 .door-back { gap:3px; font-size:.94rem; padding:0 17px 0 10px }
 .profile { gap:9px; padding:5px 17px 5px 5px; max-width:min(34vw,236px) }

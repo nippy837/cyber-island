@@ -5,6 +5,12 @@ import { Cloud, CloudDrizzle, CloudRain, CloudRainWind, CloudSnow, CloudFog, Moo
 defineProps({ current: Object, night: Boolean, previewing: Boolean, loaded: Boolean })
 defineEmits(['preview'])
 
+const light = [
+  [6.38, '晨光', '#f7b567', '#fff1ab'],
+  [13, '午后', '#68d1fc', '#a8efd9'],
+  [18.25, '黄昏', '#fe9370', '#886688'],
+  [22, '月夜', '#18295c', '#4376a1'],
+]
 // 配对不同季节，预览时一眼就能看到草木和海色的变化。
 const samples = [
   ['summer', 'clear', Sun],
@@ -21,7 +27,9 @@ const samples = [
   <div class="sky-panel">
     <div class="island-sky">
       <component
-        :is="night && current.weather === 'clear' ? Moon : samples.find((item) => item[1] === current.weather)[2]"
+        :is="
+          night && current.weather === 'clear' ? Moon : samples.find((item) => item[1] === current.weather)[2]
+        "
         :size="44"
       />
       <div>
@@ -32,8 +40,20 @@ const samples = [
         <small>{{ skies[current.weather].hint }}</small>
       </div>
     </div>
-    <p>海上的天气随机变化，每 7 天换一季。夏天多阵雨，冬天有机会看到雪。</p>
+
     <template v-if="loaded">
+      <div class="times">
+        <button
+          v-for="[hour, text, a, b] in light"
+          :key="hour"
+          @click="$emit('preview', { season: current.season, weather: 'clear', hour })"
+        >
+          <span :style="{ background: 'linear-gradient(' + a + ',' + b + ')' }">
+            <Moon v-if="hour > 19" :size="19" />
+            <Sun v-else :size="21" /> </span
+          >{{ text }}
+        </button>
+      </div>
       <h3>四季预览</h3>
       <div class="samples">
         <button
@@ -57,14 +77,18 @@ const samples = [
           {{ name }}
         </button>
       </div>
-      <p>点选后可体验 30 秒。点天气旁的「×」就能提前结束，预览不会改变存档、收获或图鉴。</p>
+      <p>预览 30 秒，随时可退出。不会影响存档或收成。</p>
       <button class="primary" v-if="previewing" @click="$emit('preview', null)">结束预览</button>
     </template>
     <p v-else>开启浏览器硬件加速后可以体验雨雪和四季。</p>
   </div>
 </template>
-
 <style scoped>
+.times { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; margin-top:12px }
+.times button { flex-direction:column; gap:6px; background:var(--bg-cell); border-radius:17px; padding:7px 6px 10px; font-size:.86rem }
+.times span { width:100%; height:42px; border-radius:12px; display:grid; place-items:center; color:#fff; filter:saturate(.94) }
+.times svg { filter:drop-shadow(0 1px 3px #53330640); fill:#fff5bf }
+
 .island-sky {
   display: flex;
   align-items: center;

@@ -1,6 +1,7 @@
+import { disposeFur } from './fur.js'
 import { box, cylinder, group, oval, ring } from './shapes.js'
 import { model, sides, ivory, gold, ink } from './lifeShapes.js'
-import { makeKitten } from './companion.js'
+import { applyCatLook, makeKitten } from './companion.js'
 import { dressKitten, poseWardrobe } from './wardrobe.js'
 import { colors, skins } from '../social/appearances.js'
 
@@ -24,14 +25,15 @@ function hairstyles(parent) {
           -0.034,
           0.076 - j * 0.009,
           0.073,
-          0.082 - j * 0.008,
+          0.082 - j * 0.008
         )
       }
       oval(hair, gold, s * 0.261, -0.134, 0, 0.054, 0.023, 0.048)
     }
   })
   const curls = model(parent, null, 0, 0.6, 0, (hair) => {
-    for (let i = -3; i <= 3; i++) oval(hair, brown, i * 0.064, 0.114 - i * i * 0.004, 0.153 - i * i * 0.009, 0.064)
+    for (let i = -3; i <= 3; i++)
+      oval(hair, brown, i * 0.064, 0.114 - i * i * 0.004, 0.153 - i * i * 0.009, 0.064)
     for (const s of sides)
       for (let i = 0; i < 4; i++) {
         oval(hair, brown, s * (0.221 - i * 0.007), 0.069 - i * 0.048, -0.014 - i * 0.046, 0.092)
@@ -75,11 +77,11 @@ function makeHuman(parent) {
       oval(leg, 0x344965, 0, -0.087, 0, 0.06, 0.106, 0.062)
       oval(leg, 0x895440, 0, -0.163, 0.022, 0.07, 0.055, 0.095)
       oval(leg, ivory, 0, -0.202, 0.025, 0.072, 0.022, 0.098)
-    }),
+    })
   )
   const arms = sides.map((s) => {
     const arm = model(person, null, s * 0.137, 0.391, 0, (root) =>
-      oval(root, base, 0, -0.06, 0, 0.063, 0.114, 0.055),
+      oval(root, base, 0, -0.06, 0, 0.063, 0.114, 0.055)
     )
     const hand = model(arm, null, 0, -0.161, 0, (root) => oval(root, base, 0, 0, 0, 0.052))
     arm.material = clothes.material
@@ -110,27 +112,47 @@ function makeHuman(parent) {
 function makeCat(parent, root) {
   parent.add(root)
   const rig = root.userData.rig
-  const { head, eyes, tail, paws, cape } = rig
+  const { head, eyes, tail, paws, cape, spine } = rig
   return {
     root,
-    sync(_, outfit) {
+    sync(avatar, outfit) {
+      applyCatLook(root, avatar?.catLook)
       dressKitten(root, outfit)
     },
-    pose(step, wave, t, delight = 0) {
+    pose(step, wave, t, delight = 0, options = {}) {
       const greet = wave ? 0.87 + Math.sin(t * 9) * 0.13 : 0
-      head.rotation.z = -0.072 * step + 0.16 * greet + 0.12 * delight
-      eyes.scale.y = 1 - 0.8 * delight ** 4
-      tail.rotation.z = 0.35 + 0.38 * Math.sin(2 * t) + 0.34 * delight
-      cape.rotation.y = step * 0.094
-      for (const { paw, end, phase } of paws) {
-        paw.position.y = 0.066 + Math.max(step * phase, 0) * 0.067
-        paw.position.z = end * 0.118 + step * phase * 0.06
+      const smile = options.smile ?? 0
+      const breath = options.breath ?? Math.sin(t * 2.7)
+      const hug = options.carrot || 0
+      spine.position.y = 0.09 + 0.038 * Math.abs(step) + 0.0021 * breath
+      head.rotation.z = -0.06 * step + 0.16 * greet + 0.096 * delight + 0.249 * hug
+      head.rotation.y = 0.04 * greet - 0.075 * (options.lick || 0)
+      eyes.scale.y = 1 - 0.94 * Math.max(smile, delight ** 3, greet, options.blink ?? 0)
+      tail.rotation.z = 0.123 * Math.sin(2 * t) + 0.192 * delight
+      tail.scale.x = hug > 0.5 ? -1 : 1
+      tail.position.x = 0.109 * tail.scale.x
+      cape.rotation.y = step * 0.084
+      for (const { paw, end, phase, side } of paws) {
+        const swing = step * phase
+        if (end < 0) {
+          paw.position.set(side * 0.063, 0.041 + Math.max(swing, 0) * 0.067, 0.039 + swing * 0.086)
+          paw.rotation.x = -Math.max(swing, 0) * 0.614
+          if (side < 0) {
+            paw.position.y += 0.076 * hug
+            paw.position.z += 0.109 * hug
+            paw.rotation.x -= 1.124 * hug
+          }
+        } else {
+          paw.position.set(side * 0.083, 0.173 + swing * 0.039, 0.138 - 0.018 * swing)
+          paw.rotation.x = 0
+        }
       }
       const hand = paws[3].paw
-      hand.position.x = 0.103 + 0.149 * greet
-      hand.position.y += 0.28 * greet
-      hand.position.z += 0.101 * greet
-      poseWardrobe(rig, step, greet + 0.58 * delight)
+      hand.position.x += 0.134 * greet
+      hand.position.y += 0.116 * greet
+      hand.position.z += 0.017 * greet
+      hand.rotation.x = -1.643 * greet
+      poseWardrobe(rig, step, greet + 0.58 * delight, 0, options)
     },
   }
 }
@@ -143,12 +165,18 @@ export function createTraveler(parent, kitten = makeKitten) {
     figure,
     sync(avatar, outfit) {
       if (active) active.root.visible = false
-      active = avatar?.type === 'human' ? (human ??= makeHuman(figure)) : (cat ??= makeCat(figure, kitten()))
+      active =
+        avatar?.type === 'human'
+          ? (human ??= makeHuman(figure))
+          : (cat ??= makeCat(figure, kitten(avatar?.catLook)))
       active.root.visible = true
       active.sync(avatar, outfit)
     },
-    pose(step, wave, t, delight = 0) {
-      active.pose(step, wave, t, delight)
+    dispose() {
+      if (cat) disposeFur(cat.root)
+    },
+    pose(step, wave, t, delight = 0, options) {
+      active.pose(step, wave, t, delight, options)
     },
   }
 }

@@ -6,7 +6,7 @@ const middle = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
 export function cameraInput(
   canvas,
   signal,
-  { view, invalidate, onDrag, hit, tap, editor, project, beginEdit, reduced }
+  { view, invalidate, onDrag, hit, tap, editor, project, beginEdit, beginStroke, reduced }
 ) {
   const contacts = new Map()
   let hold, drag, pinch, safariScale
@@ -65,10 +65,17 @@ export function cameraInput(
     } else if (drag.tap) {
       // 普通触摸不需要在按下时遍历整个场景。真正开始长按时才拾取物件。
       hold = setTimeout(() => {
-        if (!drag || drag.moved || !beginEdit(start)) return
-        drag.mode = 'edit'
+        if (!drag || drag.moved) return
+        // 直接拖动始终平移。近景停留片刻才把手势交给小猫，同一次轻抚只结算一次。
+        const stroke = view().close && beginStroke?.(start)
+        if (stroke) {
+          drag.mode = 'stroke'
+          drag.stroke = stroke
+        } else if (beginEdit(start)) {
+          drag.mode = 'edit'
+          drag.offset = editOffset(start)
+        } else return
         drag.moved = true
-        drag.offset = editOffset(start)
       }, 480)
     }
   })
@@ -113,6 +120,12 @@ export function cameraInput(
     contacts.set(e.pointerId, next)
     if (pinch) return movePinch()
     if (!drag) return
+    if (drag.mode === 'stroke') {
+      const span = Math.min(105, canvas.clientWidth * 0.23)
+      const direction = (next.x - drag.start.x) / span
+      drag.stroke(Math.max(-1, Math.min(1, direction)))
+      return
+    }
     let from = previous
     if (!drag.moved) {
       if (distance(next, drag.start) < 5) return
@@ -163,7 +176,7 @@ export function cameraInput(
     if (!end || canceled) return
     const last = point(e)
     if (end.moved) {
-      if (end.mode === 'edit' || reduced() || e.timeStamp - end.t > 60) return
+      if (end.mode === 'edit' || end.mode === 'stroke' || reduced() || e.timeStamp - end.t > 60) return
       // 余速短促且有上限。减少动态效果时不追加任何位移。
       const speed = Math.hypot(end.vx, end.vy)
       if (speed < 0.08) return

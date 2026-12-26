@@ -1,6 +1,8 @@
 import * as T from 'three'
-import { box, contactShadows, cylinder, group, oval, randomSequence, ring, tau } from '../shapes.js'
+import { box, contactShadows, cylinder, group, mesh, oval, randomSequence, ring, tau } from '../shapes.js'
 import { model, sides } from '../lifeShapes.js'
+import { bay } from './coast.js'
+import { finish, smudge } from './finish.js'
 import {
   bead,
   cider,
@@ -8,6 +10,7 @@ import {
   cream,
   gilt,
   honey,
+  halo,
   paint,
   pine,
   station,
@@ -43,7 +46,7 @@ function floorboards() {
     ctx.fillRect(0, 0, w, h)
     for (let i = 0; i < 14; i++) {
       const y = height * i
-      for (let x = -rng() * 310; x < w;) {
+      for (let x = -rng() * 310; x < w; ) {
         const length = 250 + rng() * 220
         ctx.fillStyle = boards[Math.floor(rng() * boards.length)]
         ctx.fillRect(x, y, length - 1.2, height - 1.8)
@@ -79,6 +82,18 @@ function floorboards() {
       ctx.fillStyle = shade
       ctx.fillRect(0, 0, w, h)
     }
+    ctx.save()
+    ctx.translate(w / 2, h / 2)
+    ctx.scale(w / 6.57, h / 4.86)
+    smudge(ctx, 0.14, -1.57, 1.87, 0.91, '#452018be')
+    for (const side of sides) {
+      smudge(ctx, 0.15 + side * 0.782, -1.51, 0.829, 0.724, '#36130cb5')
+      smudge(ctx, -2.73, 1.303 + side * 0.38, 0.674, 0.827, '#3f1e0fc0')
+      smudge(ctx, -2.72, -1.11 + side * 0.516, 0.93, 0.799, '#452716bc')
+    }
+    smudge(ctx, 2.32, -1.43, 1.28, 1.24, '#352317cb')
+    smudge(ctx, 1.594, -0.557, 0.426, 0.44, '#422318db')
+    ctx.restore()
   })
 }
 
@@ -92,6 +107,21 @@ function paper(width) {
     shade.addColorStop(1, '#d5a071')
     ctx.fillStyle = shade
     ctx.fillRect(0, 0, w, h)
+    // 侧梁、挂饰及家具离墙有不同距离，阴影宽度跟随物件调整。
+    for (const x of [0, w]) smudge(ctx, x, h * 0.59, 101, h * 1.2, '#5423128b')
+    for (let i = 0; i <= repeats; i++) {
+      const y = 26 + 49 * Math.abs(Math.sin((i * Math.PI * (width > 5 ? 3 : 2)) / repeats))
+      smudge(ctx, (i * w) / repeats, y, 78, 46, '#73321542')
+    }
+    if (width > 5) {
+      smudge(ctx, w * 0.516, h * 0.57, 375, 278, '#6a3013a8')
+      smudge(ctx, w * 0.87, h * 0.98, 173, 216, '#4f301872')
+      smudge(ctx, w * 0.1, h * 0.98, 119, 188, '#ff8f3359')
+    } else {
+      smudge(ctx, w * 0.761, h * 0.467, 129, 112, '#77381969')
+      smudge(ctx, w * 0.763, h * 0.88, 253, 112, '#ffb650b3')
+      smudge(ctx, w * 0.2, h * 0.95, 276, 251, '#421b16a8')
+    }
     for (let x = 0; x < w; x += 64) {
       ctx.fillStyle = '#ba794829'
       ctx.fillRect(x, 0, 2, h)
@@ -130,10 +160,18 @@ function wall(p, width) {
   }
 }
 
-export function room(scene) {
+export function room(scene, ground) {
   const day = backdrop(false)
   const night = backdrop(true)
-  model(scene, null, 0, 0, 0, (p) => {
+  // 正交画面旋转时裁切同一片星空，横竖屏都保留星点的圆形。
+  scene.onBeforeRender = (_, __, camera) => {
+    const map = scene.background
+    if (!map || !camera.isOrthographicCamera) return
+    const aspect = (camera.right - camera.left) / (camera.top - camera.bottom)
+    map.center.set(0.5, 0.5)
+    map.repeat.set(Math.min(aspect, 1), Math.min(1 / aspect, 1))
+  }
+  const frame = model(scene, null, 0, 0, 0, (p) => {
     box(p, walnut, 0, -0.26, 0, 6.91, 0.257, 5.24, 0.097)
     box(p, honey, 0, -0.146, 0, 6.89, 0.041, 5.23, 0.018)
     box(p, wood, 0, -0.078, 0, 6.93, 0.164, 5.26, 0.045)
@@ -145,21 +183,29 @@ export function room(scene) {
         cylinder(foot, walnut, 0, -0.03, 0, 0.168, 0.11, 0.217)
         ring(foot, honey, 0, -0.083, 0, 0.123, 0.012)
       }
+  })
+  finish(scene, frame)
+  const walls = model(ground, null, 0, 0, 0, (p) => {
     wall(group(p, 0, 0, -2.42), 6.62)
     wall(group(p, -3.27, 0, 0, Math.PI / 2), 4.91)
   })
-  surface(scene, floorboards(), 0, 0.009, 0, 6.57, 4.86).rotation.x = -Math.PI / 2
-  surface(scene, paper(6.54), 0, 1.99, -2.413, 6.54, 2.13)
-  surface(scene, paper(4.84), -3.263, 1.99, 0, 4.84, 2.13).rotation.y = Math.PI / 2
+  finish(ground, walls)
+  surface(ground, floorboards(), 0, 0.009, 0, 6.57, 4.86).rotation.x = -Math.PI / 2
+  surface(ground, paper(6.54), 0, 1.99, -2.413, 6.54, 2.13)
+  surface(ground, paper(4.84), -3.263, 1.99, 0, 4.84, 2.13).rotation.y = Math.PI / 2
   contactShadows(scene, [
     [0.28, -0.565, -0.17, 5.6, 4.35],
     [0.11, -0.553, 0.04, 4.62, 3.6],
+  ])
+  contactShadows(ground, [
     [-2.7, 0.013, 1.3, 0.94, 1.02],
-    [-2.58, 0.013, -1.19, 1.07, 1.2],
+    [-2.72, 0.013, -1.014, 1.07, 1.2],
     [0.17, 0.013, -1.61, 1.76, 0.85],
     [2.34, 0.013, -1.37, 1.14, 1.22],
     [0.12, 0.013, 0.51, 2.26, 1.8],
-    [0.04, 0.013, 1.83, 0.77, 0.44],
+    [1.594, 0.011, -0.557, 0.337, 0.312],
+    [2.33, 0.011, -1.47, 0.724, 0.631],
+    ...sides.flatMap((s) => sides.map((z) => [0.148 + s * 1.003, 0.01, -1.57 + 0.332 * z, 0.174, 0.168])),
   ])
   return {
     sync(dark) {
@@ -172,92 +218,41 @@ export function room(scene) {
   }
 }
 
-// 窗外远景单独照明，屋内熄灯不会把海面也变暗。
-function bay(night) {
-  return paint(512, 320, (ctx, w, h) => {
-    const rng = randomSequence(129)
-    const sky = ctx.createLinearGradient(0, 0, 0, h)
-    sky.addColorStop(0, night ? '#142055' : '#3695d6')
-    sky.addColorStop(0.58, night ? '#487aac' : '#9fe9ff')
-    sky.addColorStop(0.62, night ? '#ffd0a0' : '#ffefb3')
-    sky.addColorStop(0.625, night ? '#477e98' : '#54c4cb')
-    sky.addColorStop(1, night ? '#23456b' : '#1595ad')
-    ctx.fillStyle = sky
-    ctx.fillRect(0, 0, w, h)
-    const dot = (x, y, radius, color) => {
-      ctx.fillStyle = color
-      ctx.beginPath()
-      ctx.arc(x, y, radius, 0, tau)
-      ctx.fill()
-    }
-    for (let i = 0; i < 120; i++) {
-      const x = rng() * w
-      const y = rng() * 185
-      if (night) dot(x, y, rng() * 1.83, '#f6fcffdb')
-      ctx.fillStyle = i % 2 ? '#cdecff7c' : '#effff57e'
-      ctx.fillRect(x, 201 + rng() * 120, 5 + rng() * 34, rng() * 3)
-    }
-    dot(329, 126, 52, '#ffe9a734')
-    dot(329, 126, 39, '#fff0bc60')
-    dot(329, 126, 31, '#fff6d7')
-    for (const [x, y] of [
-      [206, 71],
-      [72, 128],
-      [382, 155],
-    ]) {
-      ctx.fillStyle = night ? '#c8d9f84d' : '#ffffffdf'
-      for (let i = 0; i < 4; i++) {
-        ctx.beginPath()
-        ctx.ellipse(x + i * 13, y, 17, 3 + (i % 3) * 5, 0, 0, tau)
-        ctx.fill()
-      }
-    }
-    for (let i = 0; i < 12; i++) {
-      ctx.fillStyle = night ? '#ffe8b667' : '#ffffc0b3'
-      ctx.fillRect(317 + (rng() - 0.5) * 24, 201 + i * 8, 16 + rng() * 26, 3)
-    }
-    for (const [x, y, r] of [
-      [21, 204, 202],
-      [512, 231, 138],
-      [64, 245, 134],
-    ]) {
-      ctx.fillStyle = night ? '#215272' : '#248f87'
-      ctx.beginPath()
-      ctx.ellipse(x, y, r, r * 0.109, 0, 0, tau)
-      ctx.fill()
-      for (let i = 0; i < 16; i++) {
-        const u = x + (rng() - 0.5) * r * 1.77
-        const h = 17 + rng() * 53
-        ctx.beginPath()
-        ctx.moveTo(u, y - h)
-        ctx.lineTo(u - 14, y)
-        ctx.lineTo(u + 14, y)
-        ctx.fill()
-      }
-    }
-    for (let i = 0; i < 5; i++) {
-      ctx.fillStyle = i % 2 ? '#ed5551' : '#fff0ca'
-      ctx.fillRect(145 + i * 1.3, 244 - (i + 1) * 20, 36 - i * 2.6, 21)
-    }
-    ctx.fillStyle = '#26354c'
-    ctx.fillRect(141, 141, 44, 6)
-    ctx.fillRect(148, 116, 30, 25)
-    ctx.fillStyle = '#ffcf6b'
-    ctx.fillRect(152, 119, 22, 20)
-    ctx.beginPath()
-    ctx.moveTo(153, 120)
-    ctx.lineTo(18, 87)
-    ctx.lineTo(18, 134)
-    ctx.lineTo(153, 136)
-    ctx.fillStyle = '#ffeba976'
-    ctx.fill()
-    ctx.beginPath()
-    ctx.moveTo(163, 97)
-    ctx.lineTo(142, 117)
-    ctx.lineTo(184, 117)
-    ctx.fillStyle = '#f24242'
-    ctx.fill()
-  })
+function drape(p, side) {
+  // 打褶的连续布面在束带处收紧，底部顺着重力散开。包边与垂褶共享采样点。
+  const cloth = new T.PlaneGeometry(1, 1, 32, 20)
+  const { position, uv } = cloth.attributes
+  const tint = new T.BufferAttribute(new Float32Array(position.count * 3), 3)
+  const edge = []
+  for (let i = 0; i < position.count; i++) {
+    const u = side > 0 ? uv.getX(i) : 1 - uv.getX(i),
+      v = uv.getY(i)
+    const pleat = Math.cos(tau * 4.5 * u)
+    const tie = Math.exp(-((v - 0.285) ** 2) * 18)
+    const x = side * (1.117 + 0.149 * tie + (u - 0.5) * (0.582 - 0.402 * tie))
+    const y = 1.179 + v * 1.679 + 0.027 * (1 - v) * pleat
+    const z = 0.334 + (0.051 - 0.034 * tie) * pleat + 0.022 * Math.sin(v * Math.PI)
+    position.setXYZ(i, x, y, z)
+    const value = 0.861 + 0.182 * pleat - 0.203 * tie
+    tint.setXYZ(i, value, value, value)
+    if (v === 0) edge.push([x, y, z])
+  }
+  cloth.setAttribute('color', tint)
+  cloth.computeVertexNormals()
+  mesh(p, cloth, cider, 0, 0, 0)
+  cord(p, 0xe8a848, 0.012, edge)
+  for (let i = 0; i < 5; i++) {
+    const ringlet = ring(p, gilt, side * (0.868 + i * 0.123), 2.861, 0.288, 0.049, 0.009)
+    ringlet.rotation.z = Math.PI / 2
+  }
+  box(p, gilt, 1.265 * side, 1.657, 0.361, 0.236, 0.064, 0.128, 0.029)
+  cord(p, honey, 0.014, [
+    [1.263 * side, 1.654, 0.409],
+    [1.205 * side, 1.628, 0.467],
+    [1.164 * side, 1.526, 0.455],
+  ])
+  oval(p, honey, 1.164 * side, 1.507, 0.455, 0.032, 0.036, 0.032)
+  cylinder(p, gilt, 1.164 * side, 1.436, 0.455, 0.018, 0.054, 0.089)
 }
 
 function frame(p) {
@@ -271,21 +266,7 @@ function frame(p) {
   box(p, walnut, 0, 2.88, 0.238, 2.862, 0.048, 0.049)
   for (const s of sides) {
     bead(p, gilt, 1.427 * s, 2.878, 0.24, 0.068)
-    for (let i = 0; i < 6; i++) {
-      const x = s * (0.875 + 0.089 * i)
-      const z = 0.29 + 0.038 * (i % 2)
-      const drape = [
-        [x, 2.87, z],
-        [0.085 * s + x, 2.42, z],
-        [(1.23 + i * 0.021) * s, 1.64, z],
-        [x + s * 0.095, 1.12, z],
-      ]
-      cord(p, i % 2 ? cider : 0xd6373c, 0.061, drape)
-      bead(p, cream, x + s * 0.095, 1.12, z, 0.059, 0.043, 0.052)
-      ring(p, gilt, x, 2.863, 0.25, 0.042, 0.01).rotation.z = Math.PI / 2
-    }
-    box(p, gilt, 1.273 * s, 1.67, 0.345, 0.251, 0.075, 0.16, 0.03)
-    oval(p, honey, 1.163 * s, 1.569, 0.383, 0.042, 0.085, 0.04)
+    drape(p, s)
   }
 }
 
@@ -294,6 +275,7 @@ export function windowBay(scene) {
   const day = bay(false)
   const night = bay(true)
   const glass = surface(root, day, 0, 1.963, 0.185, 2.34, 1.519, false)
+  const beacon = halo(root, 0xffc565, -0.452, 2.096, 0.194, 0.45, 0.6)
   const snow = model(root, null, 0, 0, 0.202, (p) => {
     const random = randomSequence(410)
     for (let i = 0; i < 44; i++) {
@@ -309,8 +291,10 @@ export function windowBay(scene) {
   return {
     sync(dark) {
       glass.material.map = dark ? night : day
+      beacon.visible = dark
     },
     tick(time, progress) {
+      beacon.material.opacity = 0.35 + 0.31 * Math.sin(time * 0.55) ** 6
       snow.visible = progress > 0
       snow.material.opacity = Math.sin(Math.PI * progress)
       snow.position.y = -0.21 * progress

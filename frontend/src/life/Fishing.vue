@@ -91,6 +91,9 @@ async function handleFish(type, id) {
         鱼缸 · <MovingNumber :value="life.tank.length" />/{{ capacity }}
       </button>
     </div>
+    <button v-if="inTank || life.tank.length" class="life-link" @click="emit('open', 'aquarium')">
+      近看与投喂 <ChevronRight :size="17"/>
+    </button>
     <div :key="inTank" class="fish-list">
       <div v-if="!rows.length" class="life-empty">
         <FishArt id="clown" />

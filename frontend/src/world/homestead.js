@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { createResidence, floorRise } from './additions.js'
+import { crown } from './orchard.js'
 import { decorateHouse } from './houseTrim.js'
 import { treeStage } from '../life/goalTree.js'
 import { box, cylinder, group, mesh, oval, ring, tau } from './shapes.js'
@@ -19,119 +21,6 @@ import {
   teal,
 } from './lifeShapes.js'
 
-function flowerBeds(root) {
-  for (const side of sides) {
-    const pot = group(root, side * 0.84, 0, 1.196)
-    box(pot, 0xee7645, 0, 0.13, 0, 0.73, 0.236, 0.23, 0.03)
-    box(pot, 0xffac64, 0, 0.25, 0, 0.78, 0.052, 0.256, 0.02)
-    for (let i = 0; i < 7; i++) {
-      const x = i * 0.098 - 0.294
-      oval(pot, i % 2 ? 0x419047 : 0x60b529, x, 0.309, 0, 0.119, 0.134, 0.127, true)
-      oval(pot, [0xfd5286, gold, ivory][i % 3], x, 0.388 + Math.sin(i * 2) * 0.036, 0.044, 0.064)
-    }
-    // 拱门两边的三角支架撑着小雨棚，前门通道留空。
-    rod(root, cocoa, [side * 0.41, 1.04, 0.97], [side * 0.41, 1.32, 1.42], 0.024)
-  }
-  for (let i = -4; i <= 4; i++) {
-    const color = i % 2 ? ivory : teal
-    box(root, color, 0.115 * i, 1.366, 1.165, 0.115, 0.055, 0.45).rotation.x = 0.19
-    oval(root, color, 0.115 * i, 1.321, 1.38, 0.058, 0.055, 0.04)
-  }
-}
-
-function windowPane(root, x, y, z, w, h) {
-  box(root, cocoa, x, y, z, w + 0.085, h + 0.085, 0.053)
-  box(root, 0x3f95b8, x, y, z + 0.03, w, h, 0.043)
-  box(root, 0xffc971, x, y - h * 0.26, z + 0.057, w, h * 0.48, 0.025)
-  box(root, ivory, x, y, z + 0.073, w, 0.027, 0.036)
-  box(root, ivory, x, y, z + 0.073, 0.035, h, 0.034)
-}
-
-function dormer(root) {
-  for (const s of sides) {
-    const window = group(root, s * 0.89, 1.999, 0.32, (s * Math.PI) / 2)
-    box(window, 0xffdc9d, 0, -0.075, -0.22, 0.682, 0.54, 0.622)
-    windowPane(window, 0, -0.023, 0.107, 0.48, 0.32)
-    box(window, teal, 0, 0.231, -0.19, 0.85, 0.12, 0.93, 0.022).rotation.x = 0.16
-    for (let i = -2; i <= 2; i++) {
-      box(window, 0x259e97, i * 0.18, 0.296, -0.19, 0.025, 0.031, 0.94, 0.01).rotation.x = 0.16
-    }
-    box(window, ivory, 0, 0.156, 0.266, 0.86, 0.068, 0.057)
-    box(window, oak, 0, -0.275, 0.161, 0.698, 0.081, 0.18, 0.024)
-  }
-}
-
-const lift = 0.84
-function villa(root) {
-  const wall = new T.Shape()
-  wall.moveTo(-1.212, 1.26)
-  wall.lineTo(1.212, 1.26)
-  wall.lineTo(1.212, 1.42 + lift)
-  wall.lineTo(0, 2.45 + lift)
-  wall.lineTo(-1.212, 1.42 + lift)
-  const geo = new T.ExtrudeGeometry(wall, { depth: 1.914, bevelEnabled: false })
-  mesh(root, geo, 0xffdfaa, 0, 0, -0.957)
-  for (const s of sides) {
-    box(root, cocoa, 1.182 * s, 1.704, 0.946, 0.087, 0.96, 0.078)
-    const side = group(root, s * 1.222, 1.719, 0, s * Math.PI * 0.5)
-    box(side, ivory, 0, -0.406, 0.038, 2.09, 0.088, 0.103)
-    for (const z of sides) windowPane(side, z * 0.42, 0, 0, 0.44, 0.429)
-  }
-  box(root, oak, 0, 1.355, 1.136, 2.65, 0.098, 0.55, 0.018)
-  for (const x of [-0.73, 0, 0.73]) windowPane(root, x, 1.774, 0.961, 0.489, 0.545)
-  for (let i = -7; i <= 7; i++) box(root, ivory, i * 0.175, 1.57, 1.392, 0.045, 0.337, 0.047)
-  box(root, teal, 0, 1.747, 1.392, 2.597, 0.063, 0.086, 0.017)
-  for (const side of sides) box(root, teal, 1.226 * side, 1.747, 1.195, 0.073, 0.063, 0.393)
-}
-
-function conservatory(root) {
-  const glass = group(root, 1.19, 2.304, 0)
-  box(glass, oak, 0, 0, 0, 0.961, 0.159, 1.873, 0.033)
-  for (const side of sides) {
-    box(glass, 0x8ce5e6, 0.128, 0.39, side * 0.862, 0.664, 0.679, 0.061)
-    box(glass, ivory, 0.106, 0.742, side * 0.86, 0.765, 0.071, 0.08)
-    box(glass, ivory, 0.101, 0.422, side * 0.912, 0.054, 0.724, 0.055)
-  }
-  box(glass, 0x4cbbcb, 0.445, 0.4, 0, 0.053, 0.685, 1.783)
-  box(glass, 0x8ce5e6, 0.016, 0.868, 0, 1.073, 0.056, 1.83).rotation.z = -0.31
-  for (let i = -2; i <= 2; i++) {
-    const z = 0.436 * i
-    box(glass, ivory, 0.474, 0.406, z, 0.071, 0.691, 0.058)
-    box(glass, ivory, 0.031, 0.905, z, 1.073, 0.05, 0.058).rotation.z = -0.31
-    oval(glass, 0x49ae65, 0.533, 0.163, z, 0.106, 0.16, 0.166, true)
-    oval(glass, [0xff6681, gold, ivory][(i + 2) % 3], 0.571, 0.274, z, 0.091)
-  }
-  box(glass, teal, 0.513, 0.746, 0, 0.099, 0.099, 1.94)
-}
-
-// 扩建与屋顶共用可布置的房屋坐标，搬家和转向无需重建模型。
-function createResidence(house) {
-  const roof = house.getObjectByName('cottageRoof')
-  const atticLamp = house.getObjectByName('atticLamp')
-  const chimney = house.userData.chimney
-  const base = chimney.y
-  const lampY = atticLamp?.position.y
-  const garden = model(house, 'house', 0, 0, 0, flowerBeds)
-  const attic = model(house, 'house', 0, 0, 0, dormer)
-  const upper = model(house, 'house', 0, 0, 0, villa)
-  const glass = model(house, 'house', 0, 0, 0, conservatory)
-  for (const addition of [garden, attic, upper, glass]) addition.userData.climate = 'house'
-  let last = 0
-  return (level = 1) => {
-    if (level === last) return
-    const dy = level >= 4 ? lift : 0
-    garden.visible = level >= 2
-    attic.visible = level >= 3
-    attic.position.y = dy
-    upper.visible = level >= 4
-    glass.visible = level === 5
-    roof.position.y = dy
-    chimney.y = base + dy
-    if (atticLamp) atticLamp.position.y = lampY + dy
-    last = level
-  }
-}
-
 function createTree(root) {
   const grove = group(root, -4.78, 0, 0.25)
   model(grove, 'goalTree', 0, 0, 0, (p) => {
@@ -147,9 +36,9 @@ function createTree(root) {
     for (let i = 0; i < 5; i++) {
       const b = group(p, 0, 0.286 + i * 0.142, 0, 2.38 * i)
       rod(b, oak, [0, 0, 0], [0.491, 0.719, 0], 0.087, 0.041)
-      oval(b, i % 2 ? 0x50b67c : 0x77c967, 0.489, 0.932, 0, 0.453, 0.49, 0.54)
+      crown(b, i % 2 ? 0x50b67c : 0x77c967, 0.489, 0.932, 0, 0.453, 0.49, 0.54)
     }
-    oval(p, 0x9edb48, 0, 2.04, 0, 0.69, 0.68, 0.67)
+    crown(p, 0x9edb48, 0, 2.04, 0, 0.69, 0.68, 0.67)
   })
   const petals = model(tree, 'goalTree', 0, 0, 0, (p) => {
     for (let i = 0; i < 23; i++) {
@@ -188,10 +77,19 @@ function createTrophies(root, house) {
         box(p, oak, 0, 0.253, 0, 0.511, 0.506, 0.254, 0.018)
         for (let i = 0; i < 5; i++) {
           const h = 0.265 + 0.07 * Math.sin(i * 4)
-          box(p, [teal, flame, gold, 0x4b64ab, ivory][i], i * 0.086 - 0.171, 0.08 + h / 2, 0.124, 0.071, h, 0.07)
+          box(
+            p,
+            [teal, flame, gold, 0x4b64ab, ivory][i],
+            i * 0.086 - 0.171,
+            0.08 + h / 2,
+            0.124,
+            0.071,
+            h,
+            0.07
+          )
         }
       },
-      0.35,
+      0.35
     ),
     model(
       root,
@@ -204,7 +102,7 @@ function createTrophies(root, house) {
         for (const side of sides)
           cylinder(p, teal, 0.169 * side, 0.087, 0, 0.097, 0.097, 0.106, 10).rotation.z = Math.PI / 2
       },
-      -0.61,
+      -0.61
     ),
     model(
       root,
@@ -217,7 +115,7 @@ function createTrophies(root, house) {
         box(p, ink, 0, 0.228, 0, 0.232, 0.088, 0.03, 0.013)
         box(p, gold, 0, 0.14, 0.116, 0.056, 0.052, 0.02)
       },
-      -0.36,
+      -0.36
     ),
     model(house, 'trophy', -0.623, 1.742, 1.047, (p) => {
       for (let i = 0; i < 12; i++) {
@@ -246,7 +144,7 @@ function createTrophies(root, house) {
   ]
   const tags = ['study', 'sport', 'work', 'sleep', 'water', 'code', 'goal']
   return (items = [], level) => {
-    shelves[3].position.y = 1.742 + (level >= 4 ? lift : 0)
+    shelves[3].position.y = 1.742 + floorRise(level)
     shelves.forEach((m, i) => {
       m.visible = items.includes(tags[i])
     })
@@ -271,7 +169,17 @@ function spring(p) {
   oval(p, 0x24b9c0, 0, 0.357, 0, 0.68, 0.078, 0.503)
   for (let i = 0; i < 14; i++) {
     const a = (i * tau) / 14
-    oval(p, i % 2 ? 0x96a8ad : 0x607c82, 0.633 * Math.cos(a), 0.421, 0.48 * Math.sin(a), 0.173, 0.173, 0.192, true)
+    oval(
+      p,
+      i % 2 ? 0x96a8ad : 0x607c82,
+      0.633 * Math.cos(a),
+      0.421,
+      0.48 * Math.sin(a),
+      0.173,
+      0.173,
+      0.192,
+      true
+    )
   }
   for (const x of [-0.46, 0, 0.46]) rod(p, cocoa, [x, 0.33, -0.48], [x, 1, -0.48], 0.038)
   box(p, oak, 0, 0.978, -0.48, 1.19, 0.096, 0.162)
@@ -331,7 +239,12 @@ export function createHomestead(scene, root) {
   const trophies = createTrophies(root, anchor)
   const areas = new Map()
   const steam = Array.from({ length: 5 }, () => oval(root, ivory, 0, 0, 0, 0.18, 0.151, 0.129))
-  const vapour = new T.MeshBasicMaterial({ color: 0xe7ffff, transparent: true, opacity: 0.48, depthWrite: false })
+  const vapour = new T.MeshBasicMaterial({
+    color: 0xe7ffff,
+    transparent: true,
+    opacity: 0.48,
+    depthWrite: false,
+  })
   for (const puff of steam) {
     puff.material = vapour
     puff.raycast = () => {}
@@ -339,7 +252,7 @@ export function createHomestead(scene, root) {
   }
   return {
     sync(life, now) {
-      house(life.house)
+      house.sync(life.house)
       trim.sync(life.house || 1, now)
       tree(life)
       trophies(life.trophies, life.house)
@@ -352,11 +265,12 @@ export function createHomestead(scene, root) {
           model(root, 'area:' + id, x, 0, z, (p) => {
             islet(p, w, h)
             build(p)
-          }),
+          })
         )
       }
     },
     tick(t) {
+      house.tick()
       trim.tick(t)
       const active = !!areas.get('spring')?.visible
       steam.forEach((puff, i) => {
@@ -366,7 +280,7 @@ export function createHomestead(scene, root) {
         puff.position.set(
           expansion.spring[0] + Math.cos(i * 4.67) * 0.27 + u * 0.172,
           0.446 + u * 0.782,
-          expansion.spring[1] + Math.sin(i * 4.67) * 0.228,
+          expansion.spring[1] + Math.sin(i * 4.67) * 0.228
         )
         puff.scale.setScalar(0.13 * Math.sin(Math.PI * u))
       })

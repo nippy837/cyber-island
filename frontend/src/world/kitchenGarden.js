@@ -1,29 +1,17 @@
+import { plantBorder } from './meadow.js'
+import { leaves, soil, createNursery } from './botany.js'
+import { bead, fabric, trim } from './tailoring.js'
 import * as T from 'three'
 import { group, cylinder, box, oval, ring, tau } from './shapes.js'
 import { model, islet, rod, grassTuft, ivory, sides, oak, cocoa, teal, gold } from './lifeShapes.js'
 import { visibleBeds } from '../garden/seeds.js'
+import { bead as grain, board } from './miniature.js'
+
+const { PI, cos, sin, pow } = Math
 
 const colors = [0x3e9e4b, 0x8ace3f, 0x72b331]
-function leaves(p, x, y, z, radius, count = 5) {
-  const stem = group(p, x, y, z)
-  for (let j = 0; j < count; j++) {
-    const branch = group(stem, 0, 0, 0, (j * tau) / count)
-    oval(
-      branch,
-      colors[j % 3],
-      0,
-      radius * 0.52,
-      radius * 0.49,
-      radius * 0.42,
-      radius * 0.82,
-      radius * 0.19,
-      true
-    ).rotation.x = 0.77
-  }
-}
-
 function garden(p) {
-  islet(p, 1.43, 1.17, 0x9ed75d)
+  islet(p, 1.43, 1.17, 0x94d061, false)
   // 短栈桥顺着浅滩接回岛上。围栏和水壶只占边角，菜地始终可点。
   const walk = group(p, 0.93, 0.32, 0.59, 0.93)
   for (let i = 0; i < 6; i++) {
@@ -42,7 +30,15 @@ function garden(p) {
   ring(can, 0x53c9bd, 0, 0.224, 0, 0.108, 0.014)
   ring(can, 0x2ab1ac, 0.12, 0.133, 0, 0.101, 0.021).rotation.x = 0
   rod(can, 0x2eb8ad, [-0.083, 0.069, 0], [-0.304, 0.315, 0], 0.043, 0.025)
-  cylinder(can, gold, -0.305, 0.318, 0, 0.074, 0.029, 0.074).rotation.z = 0.73
+  const spout = group(can, -0.305, 0.318, 0)
+  spout.rotation.z = 0.73
+  cylinder(spout, gold, 0, 0, 0, 0.074, 0.029, 0.074)
+  ring(spout, 0xffe399, 0, 0.038, 0, 0.069, 0.006)
+  for (let i = 0; i < 16; i++) {
+    const r = 0.058 * Math.sqrt((i + 0.5) / 16),
+      a = i * 2.4
+    bead(spout, 0x835229, r * Math.sin(a), 0.037, r * Math.cos(a), 0.006, 0.002, 0.006)
+  }
   const sign = group(p, 0.912, 0.33, -0.21, -0.47)
   box(sign, cocoa, 0, 0.231, 0, 0.055, 0.55, 0.04)
   box(sign, 0xf5be78, 0, 0.463, 0, 0.38, 0.26, 0.054, 0.027)
@@ -63,63 +59,244 @@ function garden(p) {
 }
 
 function raisedBed(p) {
-  box(p, 0x754631, 0, 0.076, 0, 0.709, 0.162, 0.538, 0.04)
+  soil(p, 0.54, 0.39, 0.158, 277)
+  board(p, 0x754631, 0, 0.076, 0, 0.709, 0.162, 0.538, 0.016)
   for (const side of sides) {
-    box(p, 0xd18949, 0, 0.092, side * 0.276, 0.761, 0.174, 0.052, 0.012)
-    box(p, oak, side * 0.354, 0.09, 0, 0.056, 0.18, 0.514, 0.011)
-    for (const x of [-0.314, 0.314]) oval(p, cocoa, x, 0.126, side * 0.303, 0.017, 0.017, 0.008)
-    oval(p, 0x915337, 0.087, 0.138, side * 0.113, 0.125, 0.046, 0.055)
-    oval(p, 0x533225, side * 0.16, 0.152, 0, 0.105, 0.019, 0.074)
+    const panel = group(p, 0, 0.092, side * 0.276, side < 0 ? PI : 0)
+    board(panel, 0xc87a41, 0, -0.036, 0, 0.761, 0.098, 0.052, 0.007)
+    board(panel, 0xe5a055, 0, 0.05, 0, 0.761, 0.074, 0.052, 0.007)
+    board(p, oak, side * 0.354, 0.09, 0, 0.056, 0.18, 0.514, 0.009)
+    for (const x of [-0.314, 0.314]) {
+      for (const y of [-0.041, 0.051]) {
+        grain(panel, cocoa, x, y, 0.026, 0.013, 0.013, 0.006)
+        grain(panel, 0xe3b16c, x, y + 0.001, 0.031, 0.007, 0.007, 0.003)
+      }
+    }
+    for (let j = 0; j < 7; j++) {
+      const a = j * 0.018 - 0.059
+      fabric(panel, j % 3 ? 0xb76a35 : 0xefab67, 12, 1, (u, v) => {
+        const t = (u - 0.5) * 0.57
+        const knot = Math.exp(-160 * (t - 0.079) ** 2)
+        const w = (0.001 + 0.0013 * cos(j * 6.9)) * sin(PI * u)
+        return [t, a + 0.0034 * sin(u * 10 + j) + knot * 0.005 * cos(j * 2) + w * (2 * v - 1), 0.0268]
+      })
+    }
+    grain(panel, 0xb36530, 0.075, 0.047, 0.027, 0.022, 0.005, 0.001)
   }
 }
 
-function carrot(p) {
+function carrot(p, stage) {
   for (const side of sides) {
     const root = group(p, side * 0.148, 0, side * 0.03)
     root.rotation.z = side * 0.14
-    oval(root, 0xff7723, 0, 0.003, 0, 0.126, 0.206, 0.124)
-    for (const j of [0, 1]) {
-      oval(root, 0xffb339, 0.023 - j * 0.061, 0.076 + j * 0.047, 0.106 - j * 0.014, 0.048, 0.012, 0.01)
+    const height = stage < 2 ? 0 : stage === 2 ? 0.102 : 0.206
+    if (height) {
+      const orange = new T.Color(0xff7816)
+      const tip = new T.Color(0xffba59)
+      fabric(
+        root,
+        0xffffff,
+        22,
+        14,
+        (u, v) => {
+          const a = u * tau
+          const r =
+            (0.121 + 0.004 * Math.sin(7 * a + v)) *
+            (1 - 0.08 * Math.sin(PI * v)) *
+            Math.pow(Math.cos(PI * v * 0.5), 0.58)
+          return [r * Math.sin(a), v * height - 0.008, r * Math.cos(a)]
+        },
+        (c, u, v) =>
+          c
+            .copy(orange)
+            .lerp(tip, v ** 3)
+            .multiplyScalar(0.78 + 0.27 * v + Math.sin(61 * v + 3 * u) * 0.055)
+      )
+      for (let j = 0; j < 7; j++) {
+        const y = 0.13 + 0.105 * j
+        const a = j * 2.4
+        const r = 0.122 * (1 - 0.08 * Math.sin(PI * y)) * Math.pow(Math.cos(PI * y * 0.5), 0.58)
+        grain(
+          root,
+          j % 2 ? 0xcd5413 : 0xffb13a,
+          r * Math.sin(a),
+          height * y - 0.007,
+          r * Math.cos(a),
+          0.024 + 0.004 * (j % 3),
+          0.004,
+          0.003
+        ).rotation.y = a
+      }
     }
-    leaves(root, 0, 0.165, 0, 0.143)
+    const top = Math.max(0, height - 0.038)
+    for (let i = 0; i < 5; ++i) {
+      const leaf = group(root, 0, top, 0, (i * tau) / 5)
+      const len = (0.147 + Math.sin(i * 6.7) * 0.027) * (i % 2 ? 0.91 : 1.18)
+      trim(leaf, colors[i % 3], 0.009, [
+        [0, 0, 0],
+        [0, 0.119, 0.029],
+        [0, len + 0.077, 0.104],
+      ])
+      const stalk = leaves(leaf, 0, len + 0.031, 0.072, 0.072, 4, 0.23, 0.61)
+      stalk.rotation.x = 0.52
+      for (const s of sides) {
+        grain(leaf, colors[(i + 1) % 3], s * 0.019, len * 0.94, 0.054, 0.021, 0.051, 0.011).rotation.z =
+          -s * 0.56
+      }
+    }
   }
 }
 
-function tomato(p) {
-  rod(p, oak, [-0.085, 0, -0.078], [0.033, 0.58, -0.078], 0.019)
+// 横切面随高度收束。果实色泽与高光直接烘焙在表皮曲面上，侧看没有悬空的圆点。
+function berry(branch, green) {
+  const lower = new T.Color(green ? 0x65a43d : 0xf83829)
+  const shoulder = new T.Color(green ? 0xd6df56 : 0xff8433)
+  const fruit = group(branch, 0, 0, 0)
+  fruit.scale.setScalar(green ? 0.67 : 1)
+  const radius = 0.112
+  const surface = (a, t) => {
+    const r = radius * cos(t) * (1 + 0.021 * cos(5 * a) * sin(t) ** 2)
+    const y = 0.098 * sin(t) - 0.019 * Math.max(0, sin(t)) ** 14
+    return [r * sin(a), y, r * cos(a)]
+  }
+  fabric(
+    fruit,
+    0xffffff,
+    18,
+    10,
+    (u, v) => surface(u * tau, (v - 0.5) * PI),
+    (c, u, v) =>
+      c
+        .copy(lower)
+        .lerp(shoulder, v ** 4)
+        .multiplyScalar(0.6 + 0.57 * v)
+  )
+  for (const [angle, height, w, h] of [
+    [-0.64, 0.58, 0.086, 0.19],
+    [-0.47, 0.77, 0.048, 0.049],
+  ]) {
+    fabric(fruit, 0xffe3a6, 7, 1, (u, v) => {
+      const a = angle + (0.5 - v) * w * 2 * sin(u * PI) ** 0.55 + 0.09 * (u - 0.5)
+      const t = height + (u - 0.5) * 2 * h
+      return surface(a, t).map((value) => 1.009 * value)
+    })
+  }
+  for (let i = 0; i < 5; i++) {
+    const calyx = group(fruit, 0, 0.084, 0, (i * tau) / 5)
+    fabric(calyx, colors[i % 3], 2, 4, (u, v) => [
+      0.017 * (1 - 2 * u) * sin(PI * v),
+      0.006 + 0.008 * sin(PI * v) - 0.018 * v ** 2 + 0.003 * sin(PI * u),
+      0.073 * v,
+    ])
+  }
+}
+
+function tomato(p, stage) {
+  rod(p, oak, [-0.085, 0, -0.078], [-0.039, 0.58, -0.088], 0.019)
   rod(p, colors[0], [0, 0, 0], [-0.031, 0.44, 0], 0.027, 0.014)
-  ring(p, ivory, 0, 0.344, -0.032, 0.065, 0.009)
-  leaves(p, 0, 0.366, 0, 0.173)
+  ring(p, ivory, -0.034, 0.344, -0.041, 0.065, 0.009)
+  leaves(p, -0.021, 0.366, 0.009, 0.167).rotation.y = 0.036
+  leaves(p, -0.03, 0.12, -0.024, 0.121, 3)
+  if (stage === 1) return
   for (const [x, y, z] of [
     [-0.151, 0.29, 0.06],
     [0.141, 0.25, 0.039],
     [-0.018, 0.145, 0.142],
   ]) {
-    rod(p, colors[0], [-0.02, 0.401, 0], [x, y + 0.067, z], 0.013)
-    oval(p, 0xff412a, x, y, z, 0.109, 0.103, 0.108)
-    oval(p, 0xffb88b, x - 0.033, y + 0.038, z + 0.094, 0.018)
-    leaves(p, x, y + 0.088, z, 0.048)
+    const top = y + (stage === 2 ? 0.084 : 0.092)
+    rod(p, colors[0], [-0.02, 0.401, 0], [x, top + 0.047, z], 0.011)
+    rod(p, colors[0], [x, top + 0.05, z], [x, top - 0.015, z], 0.011)
+    berry(group(p, x, stage === 2 ? y + 0.026 : y, z), stage === 2)
   }
 }
 
-function pumpkin(p) {
+function pumpkin(p, stage) {
   for (const side of sides) leaves(p, side * 0.193, 0.008, -0.061, 0.127)
-  for (let j = 0; j < 9; j++) {
-    const lobe = group(p, 0, 0.163, 0, (j * tau) / 9)
-    oval(lobe, j % 2 ? 0xffac1f : 0xff9415, 0, 0, 0.122, 0.084, 0.179, 0.134)
+  trim(p, colors[2], 0.009, [
+    [-0.16, 0.014, 0],
+    [-0.234, 0.026, 0.058],
+    [-0.26, 0.069, 0.125],
+    [-0.216, 0.13, 0.113],
+    [-0.19, 0.111, 0.092],
+    [-0.212, 0.093, 0.083],
+  ])
+  if (stage === 1) {
+    leaves(p, 0, 0.025, 0, 0.157, 3, 0.58, 1.12)
+    return
   }
-  rod(p, 0x897427, [0, 0.3, 0], [-0.048, 0.417, 0.014], 0.045, 0.028)
-  oval(p, colors[0], 0.08, 0.364, 0.057, 0.121, 0.03, 0.054).rotation.z = 0.29
+  const g = group(p, 0, 0, 0, 0.18)
+  if (stage === 2) g.scale.setScalar(0.81)
+  const deep = new T.Color(stage === 2 ? 0x428550 : 0xdf6122)
+  const bright = new T.Color(stage === 2 ? 0xb2d457 : 0xffad21)
+  // 九瓣相连，蒂头略凹。沟壑收暗，南瓜底部留一圈柔和的土色反光。
+  const rib = (u) => (0.5 + 0.5 * cos(9 * u * tau)) ** 0.6
+  fabric(
+    g,
+    0xffffff,
+    54,
+    14,
+    (u, v) => {
+      const a = u * tau
+      const t = (v - 0.5) * PI
+      const r = (0.213 + 0.04 * rib(u)) * pow(Math.max(0, cos(t)), 0.86)
+      const y = 0.158 + sin(t) * (0.191 - 0.068 * sin(t) ** 14 + 0.009 * rib(u) * cos(t))
+      return [r * sin(a), y, r * cos(a)]
+    },
+    (c, u, v) =>
+      c
+        .copy(deep)
+        .lerp(bright, 0.24 + 0.73 * rib(u))
+        .multiplyScalar(0.58 + 0.57 * v)
+  )
+  fabric(
+    g,
+    0x87913a,
+    14,
+    7,
+    (u, v) => {
+      const a = tau * u
+      const r = (0.024 + 0.061 * (1 - v) ** 5) * (0.94 + 0.11 * cos(7 * a + 2 * v))
+      return [r * sin(a) - 0.073 * v * v, 0.277 + 0.15 * v - 0.023 * v * v, 0.023 * v + r * cos(a)]
+    },
+    (c, u, v) => c.setScalar(0.8 + 0.26 * v + 0.21 * sin(PI * v + u * 7 * tau))
+  )
+  grain(g, 0xc6b25b, -0.073, 0.403, 0.023, 0.024, 0.015, 0.024)
+  const blade = group(g, -0.018, 0.373, 0.006, 0.88)
+  fabric(
+    blade,
+    0x659c30,
+    6,
+    8,
+    (u, v) => {
+      const s = 1 - u * 2
+      const shape = pow(sin(PI * v), 0.71) * (1.11 + 0.14 * cos(6 * PI * v))
+      return [s * 0.074 * shape, 0.037 * shape - 0.049 * v + 0.019 * s * s * shape, 0.195 * v]
+    },
+    (c, u, v) => c.setScalar((0.77 + 0.44 * v) * (u === 0.5 ? 1.64 : 0.95))
+  )
+  // 贴近果蒂的弯曲藤须，细节保持在果实占地范围内。
+  trim(g, 0x8dbd42, 0.005, [
+    [-0.03, 0.377, 0.017],
+    [-0.114, 0.38, 0.074],
+    [-0.16, 0.352, 0.086],
+    [-0.178, 0.36, 0.059],
+    [-0.145, 0.37, 0.04],
+    [-0.138, 0.365, 0.06],
+  ])
 }
 
 export function createKitchenGarden(parent) {
   const root = group(parent, -4.72, 0, -3.12, -0.18)
-  model(root, 'area:garden', 0, 0, 0, garden)
-  const templates = { sprout: (p) => leaves(p, 0, 0, 0, 0.121), carrot, tomato, pumpkin }
+  model(root, 'area:garden', 0, 0, 0, garden).userData.climate = 'garden'
+  plantBorder(root)
+  const species = { carrot, tomato, pumpkin }
+  const plantAt = createNursery((p, kind, stage) => species[kind](p, stage))
   const slots = Array.from({ length: 4 }, (_, i) => {
     const bed = group(root, 0, 0.329, 0)
     bed.name = bed.userData.part = 'bed:' + i
-    model(bed, null, 0, 0, 0, raisedBed)
+    const planter = model(bed, null, 0, 0, 0, raisedBed)
+    planter.userData.climate = 'planter'
+    const plant = plantAt(bed, [0, 0.158, 0], bed.name)
     const glint = model(bed, null, 0.222, 0.68, 0.04, (p) => {
       for (const s of sides) {
         cylinder(p, 0xffe963, 0, 0.048 * s, 0, s < 0 ? 0.057 : 0, s < 0 ? 0 : 0.057, 0.096, 4)
@@ -128,7 +305,7 @@ export function createKitchenGarden(parent) {
     glint.material.emissive.set(0xffbb45)
     glint.castShadow = false
     glint.raycast = () => {}
-    return { bed, glint, plants: {}, visible: null, scale: 1 }
+    return { bed, glint, plant }
   })
   let lastCount, lastTick, previous
   return {
@@ -144,7 +321,7 @@ export function createKitchenGarden(parent) {
       lastTick = tick
       root.visible = count > 0
       slots.forEach((slot, i) => {
-        const { bed, glint, plants } = slot
+        const { bed, glint } = slot
         bed.visible = i < count
         if (!bed.visible) return
         const single = count === 1 || (count === 3 && i === 2)
@@ -153,31 +330,7 @@ export function createKitchenGarden(parent) {
         bed.scale.setScalar(count === 1 ? 1.58 : count === 2 ? 1.06 : 1)
         const plot = beds[i]
         const left = (plot?.readyAt ?? 0) - now
-        const duration = (plot?.starterSeconds ?? seeds?.[plot?.kind]?.seconds ?? 180) * 1000
-        const growth = T.MathUtils.clamp(1 - left / duration, 0, 1)
-        const kind = plot && (growth < 0.22 ? 'sprout' : plot.kind)
-        if (kind && !plants[kind] && templates[kind]) {
-          plants[kind] = model(bed, null, 0, 0.158, 0, templates[kind])
-        }
-        const visible = plants[kind] ?? null
-        if (visible !== slot.visible) {
-          if (slot.visible) slot.visible.visible = false
-          if (visible) {
-            visible.visible = true
-            // 照片与重进小岛直接恢复比例，只有正在长大的菜会从叶芽舒展开。
-            slot.scale = 0
-            visible.scale.setScalar(plot?.starterSeconds && left > 0 ? 0.12 : 0.32 + growth * 0.68)
-          }
-          slot.visible = visible
-          changed = true
-        }
-        if (visible) {
-          const scale = kind === 'sprout' ? 0.7 + growth * 1.8 : 0.32 + growth * 0.68
-          if (Math.abs(slot.scale - scale) > 0.008 || (growth === 1 && slot.scale !== 1)) {
-            slot.scale = scale
-            changed = true
-          }
-        }
+        if (slot.plant.sync(plot, now, seeds)) changed = true
         const ripe = !!plot && left <= 0
         if (glint.visible !== ripe) changed = true
         glint.visible = ripe
@@ -186,12 +339,9 @@ export function createKitchenGarden(parent) {
     },
     tick(time, dt, still) {
       if (!root.visible) return
-      slots.forEach(({ bed, glint, visible, scale }, i) => {
+      slots.forEach(({ bed, glint, plant }, i) => {
         if (!bed.visible) return
-        if (visible && visible.scale.x !== scale) {
-          const snap = still || Math.abs(visible.scale.x - scale) < 0.001
-          visible.scale.setScalar(snap ? scale : T.MathUtils.damp(visible.scale.x, scale, 9, dt))
-        }
+        plant.tick(time, dt, still)
         if (!glint.visible) return
         glint.position.y = 0.706 + 0.04 * Math.sin(time * 3 + i)
         glint.rotation.y = time * 1.4

@@ -1,9 +1,11 @@
+import { catIcon } from '../life/catIcon.js'
+
 export const skins = ['#ffd4ac', '#eab285', '#bc7952', '#774536']
 export const colors = ['#2a9ab4', '#ef7751', '#e2a629', '#49a572', '#9069db', '#d3689b']
 
 // 列表和个人资料只画头像，避免每个好友都创建 3D 上下文。
-export function portraitIcon(avatar) {
-  if (avatar?.type !== 'human') return '/art/cat.svg'
+export function portraitIcon(avatar, look = avatar?.catLook) {
+  if (avatar?.type !== 'human') return catIcon(look)
   const skin = skins[avatar.skin] || skins[0]
   const hat = colors[avatar.color] || colors[0]
   const hair = [

@@ -10,12 +10,14 @@ export function createFocus(scene, fixtures, kitten) {
   let tracking
   const center = new T.Vector3()
 
-  function outdoor(id) {
+  function outdoor(id, aspect = 1) {
     if (id.startsWith('bed:')) {
       const bed = scene.getObjectByName(id)
       if (bed?.visible)
         return { point: bed.localToWorld(point.set(0, 0.32, 0)), size: 2.7, yaw: -0.37, pitch: 0.75 }
     }
+    if (id === 'harvest')
+      return { point: point.set(-3.805, 0.802, -2.255), size: 1.68, yaw: -1.529, pitch: 0.296 }
     if (id === 'garden') return { point: point.set(-4.72, 0.65, -3.12), size: 3.45, yaw: -0.37, pitch: 0.87 }
     if (id === 'cat')
       return { point: kitten.localToWorld(point.set(0, 0.38, 0.02)), size: 1.68, yaw: -0.09, pitch: 0.32 }
@@ -29,18 +31,34 @@ export function createFocus(scene, fixtures, kitten) {
     const anchor = anchors.get(id)
     if (!anchor?.visible) return
     const house = id === 'house'
-    const height = house ? anchor.userData.chimney.y / 2 : 1.05
+    // 横屏在屋脊上方给天气栏留白，长竖屏则用更多宽度展示立面。
+    const height = house ? anchor.userData.chimney.y * 0.53 : 1.05
+    const fit = 0.75 + 0.25 * T.MathUtils.smoothstep(aspect, 0.48, 0.61)
     return {
       point: anchor.localToWorld(point.set(0, height, 0)),
-      size: house ? 5.25 : 3.35,
+      size: house ? Math.max(5.25, (anchor.userData.chimney.y + 2.55) * fit) : 3.35,
       yaw: anchor.rotation.y + (house ? 0.32 : 0.16),
       pitch: 0.41,
     }
   }
 
   function indoor(id, room, view) {
+    if (id === 'watch') {
+      const tank = room.scene.getObjectByName('room:aquarium')
+      if (!tank?.visible) return
+      tank.getWorldPosition(point)
+      const { cat, yaw, pitch } = tank.userData.spot
+      point.x = (point.x + cat[0]) / 2
+      point.y += 0.039
+      point.z = (point.z + cat[2]) / 2
+      return { point, size: 2.83, yaw, pitch }
+    }
     const object = room.scene.getObjectByName('room:' + id)
     if (!object?.visible) return
+    if (id === 'grow' || id === 'greenhouse')
+      return { point: object.localToWorld(point.set(0, 0.56, 0)), size: 2.35, yaw: 0.45, pitch: 0.44 }
+    if (id === 'aquarium')
+      return { point: object.localToWorld(point.set(0, 0.38, 0)), size: 1.5, yaw: 0.34, pitch: 0.2 }
     if (id === 'cat') {
       // 宽屏底部的任务提示会盖住猫爪和汤碗，让它们在提示上方完整入镜。
       const wide = T.MathUtils.smoothstep(view.aspect, 0.58, 0.95)
@@ -65,12 +83,13 @@ export function createFocus(scene, fixtures, kitten) {
   stars.frustumCulled = false
   stars.visible = false
   scene.add(stars)
-  let birth = 0
+  let birth = 0,
+    effect = 'reward'
 
   return {
     aim(id, view, room) {
       const key = id.replace(/^room:/, '')
-      const shot = room ? indoor(key, room, view) : outdoor(key)
+      const shot = room ? indoor(key, room, view) : outdoor(key, view.aspect)
       if (!shot) return false
       tracking = key === 'cat' ? (room ? room.scene.getObjectByName('room:cat') : kitten) : null
       if (tracking) tracking.worldToLocal(center.copy(shot.point))
@@ -83,9 +102,21 @@ export function createFocus(scene, fixtures, kitten) {
     follow(view) {
       if (tracking) view.move(tracking.localToWorld(point.copy(center)))
     },
-    burst(id, time) {
+    burst(id, time, type) {
       const shot = outdoor(id)
       if (!shot) return
+      const mode = type || 'reward'
+      if (mode !== effect) {
+        effect = mode
+        const palette =
+          mode === 'reward'
+            ? [0xffcf4a, 0xfff7c9, 0x86ffe9]
+            : mode === 'water'
+              ? [0x4dbdff, 0xc3faff, 0x83dfff]
+              : [0x9eef5e, 0xffdf81, 0xb2e942]
+        for (let i = 0; i < stars.count; i++) stars.setColorAt(i, color.set(palette[i % 3]))
+        stars.instanceColor.needsUpdate = true
+      }
       stars.position.copy(shot.point)
       if (id === 'house') stars.position.y += 1
       stars.visible = true
@@ -101,12 +132,17 @@ export function createFocus(scene, fixtures, kitten) {
       stars.scale.setScalar(T.MathUtils.clamp(pixelSize * 95, 0.32, 1.8))
       for (let i = 0; i < stars.count; ++i) {
         const a = i * 2.4
-        const radius = (0.4 + 0.18 * Math.cos(i * 3)) * (0.1 + t * (2 - t))
-        const height = t * (2.35 + 0.42 * Math.sin(i * 5) - 2.1 * t)
-        dummy.position.set(Math.cos(a) * radius, height, Math.sin(a) * radius)
+        const radius = (effect === 'water' ? 0.89 : effect === 'seed' ? 0.205 : 0.4) + 0.12 * Math.cos(i * 3)
+        const travel = effect === 'water' ? 0.22 + t * 0.85 : 0.1 + t * (2 - t)
+        const height =
+          effect === 'water'
+            ? 0.94 * (1 - t * t) + 0.19 * Math.cos(i * 3) - 0.2
+            : t * (2.35 + 0.42 * Math.sin(i * 5) - 2.1 * t) * (effect === 'seed' ? 0.65 : 1)
+        dummy.position.set(Math.cos(a) * radius * travel, height, Math.sin(a) * radius * travel)
         const r = (0.043 + 0.015 * Math.sin(i)) * Math.sin(Math.PI * Math.sqrt(t))
         dummy.scale.set(r, r * 1.8, r)
         dummy.rotation.set(t * 3, a + t * 5, a + t * 4)
+        if (effect === 'water') dummy.rotation.set(0.15 * t, a, 0.23 * t)
         dummy.updateMatrix()
         stars.setMatrixAt(i, dummy.matrix)
       }

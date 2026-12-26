@@ -64,12 +64,12 @@ export function useSheet(calm) {
       {
         duration: parseFloat(css.getPropertyValue('--motion-panel')),
         easing: css.getPropertyValue('--ease-out'),
-      },
+      }
     )
   }
 
   // 只记录当前一次打开的导航路径，返回时恢复上页的滚动位置。
-  async function show(id) {
+  async function show(id, linkLife = true) {
     const sheet = dialog.value
     const token = ++revision
     const origin = sheet.open && (compact.matches || position) ? sheet.getBoundingClientRect() : null
@@ -81,7 +81,7 @@ export function useSheet(calm) {
     if (!sheet.open) {
       if (compact.matches) position = null
       instance.value++
-      trail.value = id !== 'life' && lifePages[id] ? [{ id: 'life', top: 0 }] : []
+      trail.value = linkLife && id !== 'life' && lifePages[id] ? [{ id: 'life', top: 0 }] : []
       backward.value = false
     } else if (backward.value) {
       top = trail.value[index].top

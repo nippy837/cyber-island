@@ -1,12 +1,14 @@
 <script setup>
 import { computed } from 'vue'
-import { ChevronRight, Telescope, Music, Flower2 } from '@lucide/vue'
+import { ChevronRight, Telescope, Music, Flower2, Fish } from '@lucide/vue'
 const props = defineProps({ indoor: Boolean, island: Object })
 defineEmits(['look'])
 const subjects = computed(() =>
   props.indoor
     ? [
         ['cat', '小猫', 'cat.svg'],
+        ['watch', '陪小猫看鱼', Fish],
+        ['aquarium', '鱼缸', Fish],
         ['tree', '圣诞树', 'candyCane.svg'],
         ['wardrobe', '衣橱', 'hollyBow.svg'],
         ['fireplace', '壁炉', 'cabin.svg'],
@@ -32,7 +34,7 @@ const subjects = computed(() =>
       {{ label }}<ChevronRight :size="18" />
     </button>
   </div>
-  <small>双指捏合或滚轮缩放，放大后拖动平移。双指转动或鼠标右键拖动可换角度。</small>
+  <small>双指或滚轮缩放，拖动平移。近看时，按住小猫轻轻揉一揉。</small>
 </template>
 <style scoped>
 .lenses { display:grid; gap:7px; margin-bottom:13px }

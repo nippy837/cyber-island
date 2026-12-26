@@ -1,5 +1,5 @@
 import { treasures } from '../decor/furnishings.js'
-import { wildlife, fishNames, keepsakes } from '../life/catalog.js'
+import { wildlife, keepsakes } from '../life/catalog.js'
 import { traceLine } from '../life/memories.js'
 import { wonders } from '../weather/weather.js'
 import { lineFor } from './lines.js'
@@ -23,6 +23,7 @@ export function useEncounters({
   say,
   runLife,
   findSouvenir,
+  approach,
   fishAtPier,
   sailHome,
   pickLoot,
@@ -45,8 +46,7 @@ export function useEncounters({
   }
   async function discover(id, point) {
     const label = (keepsakes[id] || wildlife[id])?.[0] || '海边的小访客'
-    if (!own.value || preview.value || !island.value.life.environment.includes(id))
-      return say(label, point)
+    if (!own.value || preview.value || !island.value.life.environment.includes(id)) return say(label, point)
     if (keepsakes[id] && island.value.life.discoveries.includes(id))
       return say(label + '已经收在自然图鉴的「四季」里啦。', point)
     if (await runLife('COLLECT', id)) say(island.value.feedback || '你又遇见了' + label + '。', point)
@@ -57,7 +57,7 @@ export function useEncounters({
     if (isMemorial(part)) return inspectTree(part, point, inspection)
     const [kind, id] = part.split(':')
     if (kind === 'souvenir') return findSouvenir(id)
-    if (kind === 'reefFish') return say('一条' + fishNames[id] + '从珊瑚间游过。', point)
+    if (kind === 'reefFish') return approach(id, point)
     if (kind === 'castle') return say('塔楼的窗边，正好能望见西边松林下的宝箱。', point)
     if (kind === 'person') {
       const who = people.value.find((p) => p.username === id)
@@ -70,7 +70,7 @@ export function useEncounters({
           reef: '珊瑚在清澈的海水里慢慢生长。',
           archipelago: '这一片小岛，都是你的家。',
         }[id] || '在陌生的海湾发现了新的风景。',
-        point,
+        point
       )
     if (kind === 'eco') return discover(id, point)
     if (kind === 'trace' && own.value) {
@@ -80,20 +80,24 @@ export function useEncounters({
     if (kind === 'wonder') return say('遇见了' + (wonders[id] || '海上的奇景') + '，拍张照片留念吧。', point)
     if (['butterfly', 'firefly'].includes(part) && current.value.life?.environment?.includes(part))
       return discover(part, point)
+    if (!destination.value && part === 'tank') return open('aquarium')
+    if (!destination.value && part === 'lighthouse') return open('explore')
     if (kind === 'area')
       return own.value
-        ? open(id === 'observatory' ? 'atlas' : id === 'aquarium' ? 'fishing' : 'build')
+        ? open(id === 'observatory' ? 'atlas' : id === 'aquarium' ? 'aquarium' : 'build')
         : say(island.value.rules.areas[id]?.name || '岛主扩建的角落。', point)
     if (own.value) {
       if (part === 'throne') {
         const sitting = scene.value.summon()
         if (sitting === null) return
-        return say(sitting ? '今天的国王是' + island.value.life.catName + '！' : '小国王去岛上散步啦。', point)
+        return say(
+          sitting ? '今天的国王是' + island.value.life.catName + '！' : '小国王去岛上散步啦。',
+          point
+        )
       }
       if (part === 'mailbox') return open(incoming.value ? 'friends' : 'diary')
       if (part === 'goalTree' || part === 'trophy') return open('trees')
-      if (part === 'bobber' || part === 'jetty' || part === 'tank') return fishAtPier()
-      if (part === 'lighthouse') return open('explore')
+      if (part === 'bobber' || part === 'jetty') return fishAtPier()
     }
     if (part === 'throne') return say('小国王的专属座位。', point)
     if (visiting.value && ['cat', 'mailbox'].includes(part)) return open('host')
@@ -107,8 +111,14 @@ export function useEncounters({
       return say('有只海鸥带了' + treasures[island.value.gullItem] + '，留意沙滩！', point)
     }
     say(
-      lineFor(part.startsWith('pine') ? 'pine' : part, current.value, now.value, isNight.value, climate.value),
-      point,
+      lineFor(
+        part.startsWith('pine') ? 'pine' : part,
+        current.value,
+        now.value,
+        isNight.value,
+        climate.value
+      ),
+      point
     )
   }
 }

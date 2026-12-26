@@ -33,7 +33,7 @@ export const items = {
 
 export const clothes = Object.keys(items).filter((id) => items[id].slot)
 export const gifts = ['hollyBow', 'snowCape', 'candyApple', 'candyCane', 'gingerbread']
-export const festive = ['hollyBow', 'snowCape', 'candyCane']
+export const festive = ['hollyBow', 'snowCape', 'candyApple']
 
 export function tryOn(placed, id) {
   return [...placed.filter((old) => items[old]?.slot !== items[id].slot), id]

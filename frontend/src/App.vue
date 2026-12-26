@@ -28,10 +28,12 @@ import { useScene } from './world/useScene.js'
 import { useEncounters } from './world/useEncounters.js'
 import { flyCoin } from './shell/flyCoin.js'
 import { chime } from './shell/sound.js'
+import { useTrip } from './life/useTrip.js'
 import { useHome } from './home/useHome.js'
 import HousePanel from './home/HousePanel.vue'
 import CloseUp from './home/CloseUp.vue'
 import CatWardrobe from './life/CatWardrobe.vue'
+import AquariumPanel from './life/AquariumPanel.vue'
 import { titles, lifePages } from './shell/pages.js'
 import { souvenirs } from './life/catalog.js'
 import IslandDock from './shell/IslandDock.vue'
@@ -87,7 +89,7 @@ const pointerControls = ref(false)
 const coins = ref(null)
 
 const header = ref(null)
-const { toast, bubble, promotion, say, notify, clearFeedback } = useFeedback(island, username, own)
+const { toast, toastLink, bubble, promotion, say, notify, clearFeedback } = useFeedback(island, username, own)
 const music = useMusic(store.musicApi, store.musicSession)
 const { sound, noMotion, calm, changeMotion, toggleSound } = usePreferences(notify, store, music)
 const audible = computed(() => sound.value || music.playing)
@@ -146,6 +148,7 @@ const {
   onGarden: (...args) => garden(...args),
   onPick: (...args) => pickApple(...args),
 })
+watch([scene, panel], ([world, id]) => world?.backdrop(['wardrobe', 'aquarium', 'avatar'].includes(id)))
 const { plots, chosenPlot, ready, flowerReady, pickApple, garden, plant, harvest } = useGarden(store, {
   current,
   destination,
@@ -163,7 +166,8 @@ const { plots, chosenPlot, ready, flowerReady, pickApple, garden, plant, harvest
     if (apple) point = world.dropApple(Number(part.slice(5))) ?? point
     else {
       if (type === 'PLANT') world.lookAtPart(part)
-      world.burst(part)
+      world.burst(part, type === 'PLANT' ? 'seed' : 'reward')
+      if (type === 'HARVEST' && part.startsWith('bed:')) world.catReact('harvest')
     }
     if (!calm.value && type !== 'PLANT') {
       flyCoin(point || { x: innerWidth / 2, y: innerHeight * 0.44 }, header.value?.balance, coins.value)
@@ -189,7 +193,7 @@ const home = useHome(store, {
   fallback,
   runLife,
 })
-const { indoor, task, heart, showSave } = home
+const { indoor, task, heart, showSave, floor } = home
 const { startEdit, finishEdit, useItem, pickLoot, gullAway } = useDecor(store, {
   scene,
   editing,
@@ -237,6 +241,7 @@ const {
     coins.value.replaceChildren()
   },
 })
+const trip = useTrip(store, { scene, destination, crossSea, sailHome, sound, notify, say })
 // 室内、本人小岛和访客岛有各自的操作范围。点击自然景物优先给画面反馈。
 function handleScene(part, point) {
   if (mode.value || !current.value) return
@@ -249,6 +254,7 @@ function handleScene(part, point) {
   if (!destination.value) {
     if (part === 'house' || part === 'attic') return open('enter')
     if (part === 'cat') return home.pet(point)
+    if (part === 'butterfly') scene.value?.catReact('chase')
     if (part === 'area:garden') return open('grow', island.value.plots.length)
     if (['grass', 'sand', 'soil', 'cloud', 'rock', 'path', 'sea', 'smoke', 'bush'].includes(part)) return
   }
@@ -261,7 +267,7 @@ async function upgrade() {
     const level = island.value.life.houseLevel
     if (indoor.value) {
       const furniture = { 2: 'stove', 3: 'scope', 4: 'radio', 5: 'greenhouse' }
-      scene.value?.lookAtPart(furniture[level])
+      home.observe(furniture[level], true)
     } else {
       scene.value?.lookAtPart('house')
       scene.value?.burst('house')
@@ -289,6 +295,7 @@ const talk = useEncounters({
   say,
   runLife,
   findSouvenir,
+  approach: trip.approach,
   fishAtPier,
   sailHome,
   pickLoot,
@@ -304,19 +311,6 @@ async function picture() {
   if (!loaded.value) return notify('开启 3D 画面后就能拍照')
   snapshot()
 }
-function explore(id, summary) {
-  crossSea({
-    name: island.value.routes[id].name,
-    expedition: id,
-    placed: [],
-    plots: [null, null, null],
-    appleReadyAt: [],
-    life: {},
-    day: 1,
-    summary,
-  })
-}
-
 async function findSouvenir(id) {
   if (busy.value || destination.value?.expedition !== id) return
   if (souvenirFound.value) return notify('已收藏 · ' + souvenirs[id][0])
@@ -328,11 +322,29 @@ async function findSouvenir(id) {
 
 async function runLife(type, value = '') {
   if (busy.value || destination.value || legacy.value) return false
-  if (!own.value && !['PET', 'SOUP', 'UPGRADE'].includes(type)) return false
+  if (
+    !own.value &&
+    ![
+      'PET',
+      'SOUP',
+      'UPGRADE',
+      'CAT_LOOK',
+      'CAT_PIN',
+      'CAT_APPLY',
+      'CAT_UNPIN',
+      'VOYAGE',
+      'RESUME',
+      'FISH_FEED',
+      'TANK_PLACE',
+      'TANK',
+      'UNTANK',
+    ].includes(type)
+  )
+    return false
   const before = island.value
-  if (type === 'REVISIT') {
-    if (before.life.exploredOn[value] !== before.today || !before.placed.includes('boat')) return false
-    explore(value, '今日已领航行奖励')
+  if (type === 'RESUME') {
+    if (value !== before.life.voyage?.run?.route) return false
+    trip.depart()
     return true
   }
   if (!(await life(type, value))) {
@@ -341,6 +353,11 @@ async function runLife(type, value = '') {
   }
   if (sound.value) chime()
   const after = island.value
+  if (type === 'CAT_LOOK' && panel.value === 'wardrobe') {
+    close()
+    scene.value?.lookAtPart('cat')
+    notify(own.value ? '已保存小猫外观' : '已应用到试玩小岛')
+  }
   if (type === 'HOUSE') {
     if (indoor.value) home.leave()
     else {
@@ -354,15 +371,21 @@ async function runLife(type, value = '') {
     close()
     notify('已抛竿，等浮漂动了再收竿')
   }
-  if (type === 'EXPLORE') {
+  if (type === 'VOYAGE') {
     const wood = after.life.wood - before.life.wood
     const shells = after.life.shells - before.life.shells
     const gems = after.collection.diamond - before.collection.diamond
     const xp = after.xp - before.xp
-    explore(
-      value,
-      '经验 +' + xp + ' · 木材 +' + wood + ' · 贝壳 +' + shells + (gems ? ' · 钻石 +' + gems : '')
+    trip.depart(
+      xp ? '经验 +' + xp + ' · 木材 +' + wood + ' · 贝壳 +' + shells + (gems ? ' · 钻石 +' + gems : '') : ''
     )
+  }
+  if (type === 'TANK_PLACE' && indoor.value) {
+    await nextTick()
+    home.observe('aquarium', true)
+  }
+  if (type === 'FISH_FEED' && indoor.value) {
+    home.react('feed:' + value)
   }
   if (type === 'RESET_LAYOUT') {
     close()
@@ -399,11 +422,17 @@ function exitFocus() {
   nextTick(() => canvas.value?.focus({ preventScroll: true }))
 }
 
+const giftFirst = ref(false)
 function open(id, plot = null) {
+  if (id === 'wardrobe') giftFirst.value = plot === 'tree'
   if (!island.value && !offline.value) return
   if (offline.value) return request()
   if (legacy.value && !['account', 'settings', 'guide', 'weather', 'rest', 'lens'].includes(id))
     id = 'account'
+  if (id === 'aquarium') {
+    clearFeedback()
+    if (indoor.value) home.observe('aquarium', true)
+  }
   if (id === 'enter') return home.enter()
   if (id === 'outside') return home.leave()
   if (id === 'pet') return home.pet()
@@ -427,7 +456,10 @@ function open(id, plot = null) {
     !own.value &&
     !(id === 'host' && visiting.value) &&
     !(id === 'music' && username.value) &&
-    !(!destination.value && ['grow', 'room', 'upgrade', 'kitchen', 'lens', 'wardrobe'].includes(id)) &&
+    !(
+      !destination.value &&
+      ['grow', 'room', 'upgrade', 'kitchen', 'lens', 'wardrobe', 'explore', 'aquarium'].includes(id)
+    ) &&
     !['account', 'guide', 'settings', 'weather'].includes(id)
   )
     id = destination.value ? 'guide' : 'account'
@@ -435,7 +467,7 @@ function open(id, plot = null) {
   if (id === 'friends') readFriends()
   if (id === 'grow') chosenPlot.value = plot
 
-  show(id)
+  show(id, own.value)
 }
 
 function changeIsland(message) {
@@ -451,6 +483,20 @@ function changeIsland(message) {
   coins.value?.replaceChildren()
   notify(message)
 }
+
+// 好友送到的礼物来自服务器到访记录，避免每次轮询都触发跳跃。
+watch(
+  () => island.value?.traces,
+  (next, old) => {
+    if (!own.value || !old || !next) return
+    const gift = next.some(
+      (item) =>
+        ['FISH', 'FLOWER', 'SHELL', 'FEED'].includes(item.type) &&
+        !old.some((row) => row.type === item.type && row.visitor === item.visitor && row.date === item.date)
+    )
+    if (gift) scene.value?.catReact('gift')
+  }
+)
 
 watch(identityChange, () => {
   changeIsland(username.value ? '已切换到 ' + username.value + ' 的小岛' : '已回到游客小岛')
@@ -469,6 +515,7 @@ async function action(type, value, message, stay = false, extras) {
     return
   }
   if (sound.value) chime()
+  if (type === 'BUY' && !stay) scene.value?.catReact('curious')
   if (dialog.value.open && (stay || panel.value !== origin)) return
   if (dialog.value.open) close()
   notify(typeof message === 'function' ? message(before, island.value) : message)
@@ -481,6 +528,7 @@ async function action(type, value, message, stay = false, extras) {
       calm,
       night: isNight,
       touring: !own,
+      cruising: !!destination?.expedition,
       crossing: !!sailing,
       arranging: !!editing,
       focused: !!mode,
@@ -540,6 +588,8 @@ async function action(type, value, message, stay = false, extras) {
     </div>
     <IslandHeader
       :indoor="indoor"
+      :floor="floor"
+      @floor="home.moveTo"
       ref="header"
       :key="username || ''"
       :own="own"
@@ -659,6 +709,10 @@ async function action(type, value, message, stay = false, extras) {
       :offline="offline"
       :busy="busy"
       :toast="toast"
+      :toast-link="toastLink"
+      @choose="trip.choose"
+      @land="trip.land"
+      @pause="sailHome('航程已保存 · 从出海继续')"
       @refresh="request()"
       @open="open"
       @home="sailHome"
@@ -715,7 +769,8 @@ async function action(type, value, message, stay = false, extras) {
               :loaded="loaded"
               @move="startEdit"
               :read-page="readPage"
-              v-if="own && lifePages[panel]"
+              :trial="!own"
+              v-if="(own && lifePages[panel]) || panel === 'explore'"
               :incoming="incoming"
               :page="panel"
               :island="island"
@@ -737,11 +792,22 @@ async function action(type, value, message, stay = false, extras) {
               @cook="home.cook"
               @upgrade="upgrade"
             />
+            <AquariumPanel
+              v-else-if="panel === 'aquarium'"
+              :island="island"
+              :run="runLife"
+              :busy="busy"
+              :trial="!own"
+              @open="open"
+            />
             <CatWardrobe
+              :run="runLife"
+              :gift-first="giftFirst"
               v-else-if="panel === 'wardrobe'"
               :island="island"
               :busy="busy"
               :trial="!own"
+              @save="runLife('CAT_LOOK', $event)"
               @equip="useItem"
             />
             <TravelPanel
@@ -798,7 +864,7 @@ async function action(type, value, message, stay = false, extras) {
             <template v-else-if="panel === 'account'">
               <template v-if="username">
                 <div class="stats owner">
-                  <img :src="portraitIcon(island.life.avatar)" alt="" />
+                  <img :src="portraitIcon(island.life.avatar, island.life.catLook)" alt="" />
                   <span
                     >{{ username }}<small>{{ island.name }} · 登岛第 {{ island.day }} 天</small></span
                   >

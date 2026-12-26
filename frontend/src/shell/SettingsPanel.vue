@@ -1,5 +1,6 @@
 <script setup>
 import { ChevronRight, RotateCcw } from '@lucide/vue'
+import { displayMode, qualities, setDisplayMode } from './display.js'
 import { seasons, skies } from '../weather/weather.js'
 defineProps({
   accountLabel: String,
@@ -39,6 +40,19 @@ const emit = defineEmits(['open', 'sound', 'motion', 'reset'])
       背景音乐<span class="account-name">{{ musicStatus }}</span>
       <ChevronRight :size="19" />
     </button>
+    <div v-if="loaded" class="pixels" role="group" aria-label="画质">
+      画质
+      <div>
+        <button
+          v-for="(label, id) in qualities"
+          :key="id"
+          :aria-pressed="displayMode === id"
+          @click="setDisplayMode(id)"
+        >
+          {{ label }}
+        </button>
+      </div>
+    </div>
     <button role="switch" :aria-checked="sound" @click="emit('sound')">自然声和提示音<i></i></button>
     <button role="switch" :disabled="noMotion" :aria-checked="calm" @click="emit('motion')">
       减少动态效果{{ noMotion ? '（跟随系统）' : '' }}<i></i>
@@ -47,3 +61,9 @@ const emit = defineEmits(['open', 'sound', 'motion', 'reset'])
   </div>
   <p v-if="!loaded">开启硬件加速后可查看 3D 小岛。</p>
 </template>
+<style scoped>
+.settings .pixels { width:100%; justify-content:space-between; font-weight:500; font-size:1.0625rem; border-top:1px solid var(--fill-2); border-bottom:1px solid var(--fill-2); padding:8px 0 }
+.pixels > div { display:flex; background:var(--fill-2); padding:3px; border-radius:17px }
+.settings .pixels button { border:0; justify-content:center; border-radius:14px; width:57px; min-height:40px; padding:3px; font-size:.9rem; color:var(--label-2) }
+.settings .pixels button[aria-pressed=true] { background:var(--bg-cell); color:var(--accent-text); box-shadow:0 1px 4px #2b424924 }
+</style>

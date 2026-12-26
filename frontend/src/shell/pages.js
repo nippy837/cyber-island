@@ -19,6 +19,7 @@ export const titles = {
   wallet: '金币与钻石明细',
   grow: '种植',
   wardrobe: '猫咪衣橱',
+  aquarium: '我的鱼缸',
   room: '我的小屋',
   kitchen: '小屋厨房',
   lens: '拉近看看',

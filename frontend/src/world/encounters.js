@@ -1,10 +1,11 @@
 import * as T from 'three'
+import { makeButterfly } from './catMotionButterfly.js'
 import { batch, cylinder, oval, partGroup, place, ring, tau } from './shapes.js'
 
 const random = T.MathUtils.randFloat
 const flowers = [
   [-1.65, 1.69],
-  [0.8, 2.16],
+  [1.52, 2.19],
   [1.79, 2.32],
   [3.39, 1.56],
 ]
@@ -47,11 +48,11 @@ function splash(parent, x) {
     parent,
     new T.Mesh(
       new T.RingGeometry(0.91, 1, 32),
-      new T.MeshBasicMaterial({ color: 0xe2ffff, transparent: true, depthWrite: false }),
+      new T.MeshBasicMaterial({ color: 0xe2ffff, transparent: true, depthWrite: false })
     ),
     x,
     0.025,
-    0,
+    0
   )
   ripple.rotation.x = -Math.PI / 2
   const spray = new T.Group()
@@ -120,25 +121,15 @@ function flyingFish(scene) {
     (t) => {
       first(t - 0.1)
       second(paired ? t - 0.48 : -1)
-    },
+    }
   )
 }
 
 function butterfly(scene) {
-  const insect = partGroup(scene, 'butterfly')
-  oval(insect, 0x283153, 0, 0, 0, 0.026, 0.029, 0.123)
-  const wings = [-1, 1].map((side) => {
-    const wing = new T.Group()
-    oval(wing, 0x254490, 0.13 * side, 0, -0.061, 0.14, 0.02, 0.097)
-    oval(wing, 0x53edff, 0.112 * side, 0, -0.058, 0.101, 0.025, 0.076)
-    oval(wing, 0x618dff, 0.101 * side, 0, 0.066, 0.094, 0.018, 0.075)
-    oval(wing, 0xfffcc9, 0.131 * side, 0, 0.066, 0.031, 0.021, 0.031)
-    return place(insect, batch(wing), 0, 0, 0)
-  })
+  const { insect, beat } = makeButterfly(scene)
+  insect.rotation.order = 'YXZ'
+  insect.rotation.x = -Math.PI / 2
   let perch
-  insect.traverse((obj) => {
-    obj.castShadow = false
-  })
   return encounter(
     insect,
     10,
@@ -148,16 +139,15 @@ function butterfly(scene) {
     },
     (t) => {
       const hover = 0.5 + 0.5 * Math.cos(t * 1.87)
-      insect.scale.setScalar(T.MathUtils.smoothstep(Math.min(t, 10 - t), 0, 1))
+      insect.scale.setScalar(1.7 * T.MathUtils.smoothstep(Math.min(t, 10 - t), 0, 1))
       insect.position.set(
         perch[0] + 0.37 * hover * Math.cos(t),
         1 + hover * 0.39 + 0.041 * Math.sin(t * 6),
-        perch[1] + 0.23 * hover * Math.sin(t),
+        perch[1] + 0.23 * hover * Math.sin(t)
       )
       insect.rotation.y = Math.PI - t
-      wings[0].rotation.z = -0.48 - 0.64 * Math.sin(19 * t)
-      wings[1].rotation.z = -wings[0].rotation.z
-    },
+      beat(t)
+    }
   )
 }
 
@@ -192,7 +182,7 @@ function fireflies(scene) {
       mesh.position.set(
         x + 0.51 * Math.sin(angle),
         1.24 + 0.23 * Math.sin(1.4 * angle),
-        z + 0.29 * Math.cos(angle),
+        z + 0.29 * Math.cos(angle)
       )
       mesh.scale.setScalar(0.153 * fade * (0.62 + 0.38 * Math.sin(angle * 2.4)))
     }
@@ -232,7 +222,7 @@ function driftBottle(scene) {
       bottle.position.y = -0.038 + sway * 0.045
       foam.scale.setScalar(0.85 + 0.18 * sway)
     },
-    [12, 40],
+    [12, 40]
   )
 }
 

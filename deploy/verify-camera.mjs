@@ -1,6 +1,7 @@
 // 只依赖前端已有的 Three.js，不启动浏览器、服务端或数据库。
 // node deploy/verify-camera.mjs
 import assert from 'node:assert/strict'
+import { createQuality } from '../frontend/src/world/quality.js'
 import { createCamera } from '../frontend/src/world/camera.js'
 import { cameraInput } from '../frontend/src/world/cameraInput.js'
 import { createWaterTouch } from '../frontend/src/world/cameraWater.js'
@@ -75,6 +76,7 @@ const canvas = Object.assign(new EventTarget(), {
 const rig = createCamera()
 rig.resize(canvas.clientWidth, canvas.clientHeight)
 const calls = []
+const strokes = []
 const events = new AbortController()
 const cancel = cameraInput(canvas, events.signal, {
   view: () => rig,
@@ -84,6 +86,7 @@ const cancel = cameraInput(canvas, events.signal, {
   onDrag() {},
   invalidate() {},
   tap: (point) => calls.push(point),
+  beginStroke: () => (value) => strokes.push(value),
   beginEdit: () => {
     throw new Error('双指触发了长按')
   },
@@ -127,6 +130,17 @@ window.dispatchEvent(new Event('blur'))
 pointer('pointerup', 7, 200)
 pointer('pointerup', 6, 280)
 assert.equal(calls.length, 1)
+// 长按后单指左右轻揉不平移或重复点击。中途第二根手指接管，松开后不再扮演轻抚。
+pointer('pointerdown', 8, 197)
+await new Promise((resolve) => setTimeout(resolve, 530))
+pointer('pointermove', 8, 46)
+pointer('pointermove', 8, 348)
+pointer('pointerdown', 9, 26)
+pointer('pointermove', 8, 260)
+pointer('pointerup', 9, 26)
+pointer('pointerup', 8, 260)
+assert.deepEqual(strokes, [-1, 1])
+assert.equal(calls.length, 1)
 cancel()
 events.abort()
 
@@ -158,4 +172,23 @@ ripple.tick(2, true)
 assert.ok(water.visible && !fish.visible)
 ripple.clear()
 assert.equal(water.visible, false)
-console.log('通过室内外镜头测试，含四组视口、焦点保持、阻尼、复位、手势取消和海面连点')
+const budget = createQuality('auto')
+const ratio = () => budget.ratio(3, 390 * 844)
+const run = (count, delta) =>
+  Array.from({ length: count }, () => budget.observe(delta)).filter(Boolean).length
+assert.equal(run(3, 1000), 0)
+assert.equal(run(68, 33), 1)
+const mid = ratio()
+assert(mid < 2)
+assert.equal(run(16, 179), 2)
+assert(ratio() < mid)
+assert.equal(run(60, 16.67), 0)
+assert.equal(run(1200, 16.67), 3)
+close(ratio(), 2)
+budget.choose('soft')
+assert(budget.economy)
+assert.equal(run(600, 16.67), 0)
+budget.choose('fine')
+assert.equal(run(200, 70), 0)
+assert(budget.ratio(3, 3840 * 2160) ** 2 * 3840 * 2160 <= 5200001)
+console.log('通过镜头及画质测试，含四组视口、焦点、阻尼、复位、连续抚摸、手势取消、海面连点及自动升降档')
