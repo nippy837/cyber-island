@@ -18,6 +18,19 @@
 | cyber_island_visit、cyber_island_album、cyber_island_goal_archive | SELECT、INSERT |
 | cyber_island_log | INSERT |
 
+### 群岛与好友偷菜
+
+已有小猫造型与航程的实例只需新增一列。先做一致性备份，覆盖 cyber_island 及关联的布局、背包、钱包和相册。核验压缩文件和校验值后，在目标库检查字段。
+
+```sql
+SELECT data_type, is_nullable FROM information_schema.columns
+WHERE table_schema = DATABASE() AND table_name = 'cyber_island' AND column_name = 'crop_shares';
+```
+
+查不到时执行一次 [crop_shares.sql](../backend/crop_shares.sql)。MySQL 8 即时 DDL 会独立提交，建议将会话 lock_wait_timeout 设为 5 秒。遇到锁等待或服务器拒绝即时加列时先排查，不自动改为拷贝表。确认字段为可空 JSON，存量记录可读后再换包。新库已在 schema.sql 中包含该列。布局继续按世界坐标读写，无须批量改老存档。
+
+回滚时保留该列。旧包看不到已分走的金币，已经发生分成时直接用旧版收获会多发金币。若需回退，先暂停相关写入，核对尚未收获的分成和钱包流水，再选择保留分成逻辑的修复包。避免用整表回灌覆盖发布后进度。
+
 ### 小猫外观、收藏和航程
 
 适用于已有菜园版本。先查询列，再按需执行 [cat_look.sql](../backend/cat_look.sql) 和 [voyage.sql](../backend/voyage.sql)。三条 ALTER 在 MySQL 8 上使用 `ALGORITHM=INSTANT`，DDL 会独立提交。遇到锁等待或某列已存在时，重新查询，只加缺失的列。全新建库使用下方建表脚本即可。
@@ -105,6 +118,9 @@ EXPECTED_CURRENT_SHA256='已核对的64位校验值' ./deploy/publish.sh ubuntu@
 ```bash
 ./deploy/verify-time.sh
 node deploy/verify-camera.mjs
+node deploy/verify-layout.mjs
+node deploy/verify-path.mjs --stress
+node deploy/verify-world.cjs --isolated
 node deploy/verify-motion.mjs
 python3 -B deploy/verify.py --isolated
 node deploy/verify-outfit.cjs --isolated
@@ -113,6 +129,8 @@ node deploy/verify-companion.cjs --isolated
 # 安装了 Playwright WebKit 时也可检查触摸布局与键盘缩放
 node deploy/verify-companion.cjs --isolated --webkit
 ```
+
+群岛触控测试使用本机 Chrome。可将 ISLAND_PREVIEW 指向空目录以保留截图。寻路压力测试覆盖 5000 次合法摆放。好友双方的并发结算和布局存档另用 `python3 -B deploy/verify-harbor.py --isolated`。它需要 PyMySQL、可写的临时 MySQL 实例和连接同一测试库的后端。脚本只访问回环地址，默认 API 端口 8080，数据库端口 33389，可通过 --port 和 --db-port 调整。临时库名为 lightfresh，使用隔离实例的本机 root 空密码连接，切勿对日常实例使用这个配置。
 
 外观与航程验收走本机试玩，检查混搭、跨页保留草稿、收藏、重载、触控缩放、邀请小鱼、投喂和移动鱼缸。Chrome 用例还会让主画布失去 WebGL 上下文再恢复，验证减少动态时能重新绘制。换机型验证时应记录浏览器、设备像素比、画质档、实际画布分辨率和采样时长。模拟手机视口只反映布局和输入兼容性。验收后清理独立测试实例与测试库。正式发布使用已验收的同一份 Jar。
 
@@ -127,9 +145,14 @@ node deploy/measure-frames.cjs --isolated --phone
 node deploy/measure-frames.cjs --isolated --phone --soft
 node deploy/measure-frames.cjs --isolated --phone --webkit
 node deploy/measure-frames.cjs --isolated --phone --cpu4
+node deploy/measure-frames.cjs --isolated --world
+node deploy/measure-frames.cjs --isolated --world --phone --soft
+node deploy/measure-frames.cjs --isolated --repeat
 ```
 
-全岛、跟猫、室内和猫咪近景在稳定后各采样 8 秒。衣橱蓬松造型采样 4.8 秒，停下操作后再测 2.2 秒。脚本按画布记录主帧缓冲的颜色清屏，排除离屏通道。FPS 表示每秒提交的画面数，P95 是按帧间隔从小到大排列的第 95 百分位，单位为毫秒。衣橱闲置应停止绘制，背后的主场景主动降频。`--cpu4` 使用 Chrome 调试协议模拟 CPU 四倍降速。设备发热、续航、系统合成和屏幕实际显示帧率需另测。
+`--world` 分别测家园、全景、美食岛、木桥和跟猫，可搭配 --webkit、--fine 等选项。每个视角稳定后采样约 5.5 秒。`--repeat` 预热后做 12 轮四个视角切换，通过环境变量 ISLAND_ROUNDS 可指定 1 到 120 轮。记录初始、每六轮和末轮的 JS 堆、每帧绘制次数、三角形和 WebGL 资源计数。旧版对照用 `--baseline`，需在本机 18089 端口启动旧包。
+
+默认测试中，全岛、跟猫、室内和猫咪近景在稳定后各采样 8 秒。衣橱蓬松造型采样 4.8 秒，停下操作后再测 2.2 秒。脚本按画布记录主帧缓冲的颜色清屏，排除离屏通道。FPS 表示每秒提交的画面数，P95 是按帧间隔从小到大排列的第 95 百分位，单位为毫秒。衣橱闲置应停止绘制，背后的主场景主动降频。`--cpu4` 使用 Chrome 调试协议模拟 CPU 四倍降速。设备发热、续航、系统合成和屏幕实际显示帧率需另测。
 
 ## 排查请求
 
@@ -175,5 +198,5 @@ curl -fsS http://127.0.0.1:18083/ -o /dev/null
 
 1. 未登录先试玩，种菜、摘苹果、进屋摸猫、收获、升级、煮汤。刷新保留进度，注册新账号后检查地块、余额、等级和衣橱。另开会话登录旧账号，核对原进度、升级差价和「生活 → 好友」。
 2. 注册新岛，签到后并发采摘同一颗苹果。采摘只结算一次，应有 32 金币、11 经验。拾取海鸥礼物后应有 14 经验。刷新确认余额、经验和背包内容，检查「生活 → 纪念树」中的树龄。
-3. 用两个测试账号按昵称互加，检查未同意时不能登岛。用已达 3 级且摆好帆船的账号从好友列表拜访，确认不能采摘，能返航。移除好友后，两边的列表均应更新，再次出航应被拒绝。
+3. 用两个测试账号按昵称互加，检查未同意时不能登岛。用已达 3 级且摆好帆船的账号从好友列表拜访，确认能从成熟的花或菜分取一次金币、不能再取同一株、不能收苹果，能返航。移除好友后，两边的列表均应更新，再次出航应被拒绝。
 4. 4 级时检查小人锁定，5 级保存搭配，核对同岛头像和穿戴。上传大于 8 KB 的音频，调整音量，换号后应无法读取原账号的文件，切回原账号可以恢复并删除。

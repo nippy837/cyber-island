@@ -18,6 +18,8 @@ const allowed = [
 assert(args.includes('--isolated') && args.every((k) => allowed.includes(k)), '只可在本地测试实例运行')
 const world = args.includes('--world')
 const repeat = args.includes('--repeat')
+const rounds = Number(process.env.ISLAND_ROUNDS ?? 12)
+if (repeat) assert(Number.isInteger(rounds) && rounds > 0 && rounds <= 120, 'ISLAND_ROUNDS 取 1 到 120 的整数')
 const baseline = args.includes('--baseline')
 const phone = args.includes('--phone')
 const useWebKit = args.includes('--webkit')
@@ -205,12 +207,12 @@ async function measure(browser) {
           await sample('round' + round, 1800, 200)
         }
         await checkpoint(0)
-        for (let i = 1; i <= 12; i++) {
+        for (let i = 1; i <= rounds; i++) {
           for (const place of ['美食岛', '木桥', '家园主岛', '跟着小猫']) {
             await focus(place)
             await page.waitForTimeout(800)
           }
-          if (i % 6 === 0) await checkpoint(i)
+          if (i % 6 === 0 || i === rounds) await checkpoint(i)
         }
       }
       assert.deepEqual(errors, [])
