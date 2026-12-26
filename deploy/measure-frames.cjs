@@ -1,4 +1,4 @@
-// 浏览器真实 WebGL 2 画布采样。只访问本机，使用游客只读视图，不注册账号。
+// 浏览器真实 WebGL 2 画布采样。只访问本机，厨房走游客试玩，其余使用只读视图，均不注册账号。
 // 每个 render pass 都可能清屏，因此只统计默认帧缓冲的颜色清除，排除阴影和离屏景深。
 // 这是浏览器提交场景的间隔，不代表 GPU 耗时或屏幕物理刷新率。
 const { chromium, webkit } = require('playwright')
@@ -12,6 +12,7 @@ const allowed = [
   '--soft',
   '--cpu4',
   '--world',
+  '--kitchen',
   '--repeat',
   '--baseline',
 ]
@@ -19,7 +20,8 @@ assert(args.includes('--isolated') && args.every((k) => allowed.includes(k)), '�
 const world = args.includes('--world')
 const repeat = args.includes('--repeat')
 const rounds = Number(process.env.ISLAND_ROUNDS ?? 12)
-if (repeat) assert(Number.isInteger(rounds) && rounds > 0 && rounds <= 120, 'ISLAND_ROUNDS 取 1 到 120 的整数')
+if (repeat)
+  assert(Number.isInteger(rounds) && rounds > 0 && rounds <= 120, 'ISLAND_ROUNDS 取 1 到 120 的整数')
 const baseline = args.includes('--baseline')
 const phone = args.includes('--phone')
 const useWebKit = args.includes('--webkit')
@@ -176,6 +178,45 @@ async function measure(browser) {
       const main = stage.canvases.find((c) => c.canvas === (key.startsWith('studio') ? 'wardrobe' : 'scene'))
       assert(main && (key === 'studioIdle' || main.count > 2), '缺少画布或渲染已停止 ' + key)
       console.error(key, main.resolution.join('×'), main.fps, 'fps', main.p95, 'ms p95')
+    }
+    if (args.includes('--kitchen')) {
+      const panel = page.locator('dialog[open]')
+      await go('种植')
+      await go('种下胡萝卜', panel)
+      await page.waitForTimeout(9300)
+      await go('种植')
+      await go('收获', panel)
+      const enter = async () => {
+        await focus('餐车厨房')
+        await page.getByRole('button', { name: '离开餐车' }).waitFor()
+      }
+      await enter()
+      await sample('kitchen', 3200, 1000)
+      await go('开始制作')
+      await sample('prep', 5200, 3000)
+      await sample('stir', 5100, 8200)
+      await page.getByRole('button', { name: '享用或带回家' }).waitFor({ timeout: 18000 })
+      if (repeat) {
+        const measureRoom = async (round) => {
+          await page.waitForTimeout(720)
+          if (dev) await dev.send('HeapProfiler.collectGarbage')
+          await sample('entry' + round, 1700, 180)
+        }
+        await measureRoom(0)
+        for (let i = 1; i <= rounds; i++) {
+          await go('离开餐车')
+          await page.waitForTimeout(560)
+          await enter()
+          if (i % 6 === 0 || i === rounds) await measureRoom(i)
+        }
+        await go('离开餐车')
+        await page.waitForTimeout(31500)
+        if (dev) await dev.send('HeapProfiler.collectGarbage')
+        await sample('retired', 2200, 240)
+      }
+      assert.deepEqual(errors, [])
+      console.log(JSON.stringify(result, null, 2))
+      return
     }
     if (world || baseline || repeat) {
       await go('拉近看看')

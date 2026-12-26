@@ -9,13 +9,16 @@ checksum=$(shasum -a 256 "$jar" | cut -d ' ' -f1)
 version=$(git rev-parse --short=12 HEAD)
 expected=${EXPECTED_CURRENT_SHA256:-any}
 [[ $expected == any || $expected =~ ^[a-f0-9]{64}$ ]] || exit 2
+# 若旧包无法解码新存档，可预先放好同业务版本的读写兼容包。仍然保留原包。
+recovery=${RECOVERY_SHA256:-}
+[[ -z $recovery || $recovery =~ ^[a-f0-9]{64}$ ]] || exit 2
 incoming="candidate-$version-$$.jar"
 ssh "$host" "cd /opt/cyber-island && test ! -e $incoming && cp -p cyber-island.jar $incoming"
 if ! rsync -a --ignore-times --no-whole-file "$jar" "$host:/opt/cyber-island/$incoming"; then
   ssh "$host" "cd /opt/cyber-island && rm -f '$incoming'"
   exit 1
 fi
-ssh "$host" bash -se -- "$version" "$checksum" "$incoming" "$expected" <<'REMOTE'
+ssh "$host" bash -se -- "$version" "$checksum" "$incoming" "$expected" "${recovery:-original}" <<'REMOTE'
 set -euo pipefail
 cd /opt/cyber-island
 version=$1
@@ -29,6 +32,10 @@ if [[ $4 != any && $old != "$4" ]]; then echo '运行包已变化，停止切换
 backup="cyber-island-${old:0:16}.jar"
 if [[ ! -e "$backup" ]]; then cp -p cyber-island.jar "$backup"; fi
 echo "$old  $backup" | sha256sum -c -
+if [[ $5 != original ]]; then
+  backup="backups/compatible-$5.jar"
+  echo "$5  $backup" | sha256sum -c -
+fi
 record() {
   printf '%s %s %s %s %s\n' "$(date -u +%FT%TZ)" "$version" "$1" "$old" "$2" >> releases.log
 }
@@ -50,7 +57,7 @@ else
   cp -p "$backup" "$incoming"
   mv "$incoming" cyber-island.jar
   restart_and_check || { record recovery_failed "$old"; exit 1; }
-  record restored "$old"
+  record restored "$(sha256sum cyber-island.jar | cut -d " " -f1)"
   echo '已恢复旧包' >&2
   exit 1
 fi
