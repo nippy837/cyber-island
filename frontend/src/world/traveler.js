@@ -110,16 +110,17 @@ function makeHuman(parent) {
 function makeCat(parent, root) {
   parent.add(root)
   const rig = root.userData.rig
-  const { head, tail, paws, cape } = rig
+  const { head, eyes, tail, paws, cape } = rig
   return {
     root,
     sync(_, outfit) {
       dressKitten(root, outfit)
     },
-    pose(step, wave, t) {
+    pose(step, wave, t, delight = 0) {
       const greet = wave ? 0.87 + Math.sin(t * 9) * 0.13 : 0
-      head.rotation.z = -0.072 * step + 0.16 * greet
-      tail.rotation.z = 0.35 + 0.38 * Math.sin(2 * t)
+      head.rotation.z = -0.072 * step + 0.16 * greet + 0.12 * delight
+      eyes.scale.y = 1 - 0.8 * delight ** 4
+      tail.rotation.z = 0.35 + 0.38 * Math.sin(2 * t) + 0.34 * delight
       cape.rotation.y = step * 0.094
       for (const { paw, end, phase } of paws) {
         paw.position.y = 0.066 + Math.max(step * phase, 0) * 0.067
@@ -129,7 +130,7 @@ function makeCat(parent, root) {
       hand.position.x = 0.103 + 0.149 * greet
       hand.position.y += 0.28 * greet
       hand.position.z += 0.101 * greet
-      poseWardrobe(rig, step, greet)
+      poseWardrobe(rig, step, greet + 0.58 * delight)
     },
   }
 }
@@ -146,8 +147,8 @@ export function createTraveler(parent, kitten = makeKitten) {
       active.root.visible = true
       active.sync(avatar, outfit)
     },
-    pose(step, wave, t) {
-      active.pose(step, wave, t)
+    pose(step, wave, t, delight = 0) {
+      active.pose(step, wave, t, delight)
     },
   }
 }

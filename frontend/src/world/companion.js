@@ -3,6 +3,7 @@ import { cylinder, oval, place, ring } from './shapes.js'
 import { model, sides, ink, ivory, gold, teal } from './lifeShapes.js'
 import { makeWardrobe, poseWardrobe, dressKitten } from './wardrobe.js'
 import { makeCrown, makeCape } from './royal.js'
+import { plush, trim } from './tailoring.js'
 
 const fur = 0xffae48
 const white = 0xfff8dc
@@ -11,37 +12,45 @@ const white = 0xfff8dc
 export function makeKitten() {
   const cat = new T.Group()
   const body = model(cat, null, 0, 0.225, 0, (root) => {
-    oval(root, fur, 0, 0.007, -0.047, 0.197, 0.213, 0.22)
-    oval(root, white, 0, -0.013, 0.092, 0.138, 0.165, 0.122)
+    plush(root, fur, 0, 0.007, -0.047, 0.197, 0.213, 0.22)
+    plush(root, white, 0, -0.013, 0.092, 0.138, 0.165, 0.122)
     ring(root, teal, 0, 0.135, 0, 0.16, 0.021)
     oval(root, gold, 0, 0.109, 0.185, 0.036)
   })
   const head = model(cat, null, 0, 0.48, 0.03, (root) => {
-    oval(root, fur, 0, 0, 0, 0.252, 0.212, 0.226)
-    oval(root, white, 0, -0.065, 0.085, 0.223, 0.139, 0.164)
+    plush(root, fur, 0, 0, 0, 0.252, 0.212, 0.226)
+    plush(root, white, 0, -0.065, 0.085, 0.223, 0.139, 0.164)
     for (const side of sides) {
       cylinder(root, fur, side * 0.157, 0.155, 0.007, 0.016, 0.115, 0.213, 4).rotation.z = -side * 0.19
       cylinder(root, 0xff8a69, side * 0.164, 0.16, 0.047, 0.005, 0.073, 0.141, 4).rotation.z = -side * 0.19
       oval(root, 0xff8964, side * 0.152, -0.033, 0.194, 0.035, 0.018, 0.026)
+      for (const tilt of [-1, 1]) {
+        trim(root, 0x8c5639, 0.00245, [
+          [side * 0.119, -0.076 + tilt * 0.011, 0.22],
+          [side * 0.181, -0.076 + tilt * 0.022, 0.205],
+          [side * 0.235, -0.087 + tilt * 0.032, 0.159],
+        ])
+      }
+      trim(root, 0x894329, 0.005, [[0, -0.049, 0.25], [0.021 * side, -0.068, 0.249], [0.043 * side, -0.058, 0.246]])
     }
-    oval(root, 0x904124, 0, -0.04, 0.246, 0.026, 0.016, 0.016)
+    plush(root, 0x904124, 0, -0.04, 0.246, 0.026, 0.016, 0.016)
     for (const x of [-0.07, 0, 0.07]) oval(root, 0xd87f2f, x, 0.13, 0.155, 0.019, 0.057, 0.029).rotation.x = -0.59
   })
   const eyes = model(head, null, 0, 0.014, 0.218, (root) => {
     for (const side of sides) {
-      oval(root, ink, side * 0.098, 0, 0, 0.027, 0.034, 0.025)
+      plush(root, ink, side * 0.098, 0, 0, 0.027, 0.034, 0.025)
       oval(root, ivory, side * 0.098 - 0.007, 0.011, 0.022, 0.009)
     }
   })
   const tail = model(cat, null, 0.06, 0.122, -0.142, (root) => {
-    oval(root, fur, 0.108, 0.01, -0.1, 0.174, 0.056, 0.068).rotation.y = 0.64
-    oval(root, fur, 0.258, 0.057, -0.157, 0.123, 0.057, 0.063).rotation.z = 0.63
-    oval(root, white, 0.346, 0.125, -0.157, 0.062)
+    plush(root, fur, 0.108, 0.01, -0.1, 0.174, 0.056, 0.068).rotation.y = 0.64
+    plush(root, fur, 0.258, 0.057, -0.157, 0.123, 0.057, 0.063).rotation.z = 0.63
+    plush(root, white, 0.346, 0.125, -0.157, 0.062)
   })
   const paws = sides.flatMap((side) =>
     sides.map((end) => {
       const paw = model(cat, null, side * 0.103, 0.066, end * 0.118, (root) =>
-        oval(root, white, 0, 0, 0, 0.076, 0.066, 0.098),
+        plush(root, white, 0, 0, 0, 0.076, 0.066, 0.098),
       )
       return { paw, end, phase: side * end }
     }),

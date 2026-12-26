@@ -5,22 +5,31 @@ import { coast } from './sea.js'
 
 function rainbow(root, double) {
   const palette = [0xd775ff, 0x627afa, 0x30cdff, 0x5cd459, 0xffe848, 0xff9c31, 0xff4f65]
+  // 一条连续的光带，外沿和靠近海面的两端淡出。贴近菜园时也不会露出硬切边。
+  const segments = 96
+  const tint = palette.map((hex) => new T.Color(hex))
+  const material = new T.MeshBasicMaterial({
+    side: T.DoubleSide,
+    vertexColors: true,
+    transparent: true,
+    depthWrite: false,
+  })
   for (let band = 0; band < (double ? 2 : 1); band++) {
-    palette.forEach((color, i) => {
-      const r = 4.372 + band * 0.836 + (band ? 6 - i : i) * 0.087
-      const stripe = new T.Mesh(
-        new T.RingGeometry(r, r + 0.089, 96, 1, 0, Math.PI),
-        new T.MeshBasicMaterial({
-          color,
-          side: T.DoubleSide,
-          transparent: true,
-          depthWrite: false,
-          opacity: band ? 0.43 : 0.771,
-        }),
-      )
-      stripe.scale.y = 0.595
-      root.add(stripe)
-    })
+    const inner = 4.372 + band * 0.836
+    const geometry = new T.RingGeometry(inner, inner + 0.61, segments, 8, 0, Math.PI)
+    const rgba = new T.BufferAttribute(new Float32Array(geometry.attributes.position.count * 4), 4)
+    for (let i = 0; i < rgba.count; i++) {
+      const row = Math.floor(i / (segments + 1))
+      const angle = (i % (segments + 1)) * Math.PI / segments
+      const index = T.MathUtils.clamp(row - 1, 0, 6)
+      const { r, g, b } = tint[band ? 6 - index : index]
+      const fade = row === 0 || row === 8 ? 0 : T.MathUtils.smoothstep(Math.sin(angle), 0, 0.38)
+      rgba.setXYZW(i, r, g, b, fade * (band ? 0.43 : 0.77))
+    }
+    geometry.setAttribute('color', rgba)
+    const arc = new T.Mesh(geometry, material)
+    arc.scale.y = 0.595
+    root.add(arc)
   }
   root.position.set(0, 0.04, -4.61)
 }

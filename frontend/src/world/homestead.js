@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { decorateHouse } from './houseTrim.js'
 import { treeStage } from '../life/goalTree.js'
 import { box, cylinder, group, mesh, oval, ring, tau } from './shapes.js'
 import {
@@ -252,20 +253,6 @@ function createTrophies(root, house) {
   }
 }
 
-function veggiePatch(p) {
-  for (let i = 0; i < 3; i++) {
-    const z = -0.35 + i * 0.35
-    box(p, 0x77432e, 0, 0.371, z, 1.19, 0.122, 0.327, 0.043)
-    for (let x = -2; x <= 2; x++) {
-      if (i === 0) grassTuft(p, x * 0.234, z, 0.95)
-      else {
-        oval(p, i === 2 ? 0xff8531 : flame, x * 0.234, 0.458, z, 0.115)
-        cylinder(p, 0x399d3e, x * 0.234, 0.565, z, 0.02, 0.08, 0.06, 5)
-      }
-    }
-  }
-  for (const side of sides) box(p, oak, side * 0.657, 0.41, 0, 0.064, 0.19, 1.218)
-}
 function waterfall(p) {
   for (let i = 0; i < 9; i++) {
     const x = Math.cos(i * 2.41) * 0.789
@@ -329,7 +316,6 @@ function privateIslands(p) {
   box(p, teal, 0, 0.513, 0.301, 0.181, 0.351, 0.03)
 }
 const expansion = {
-  garden: [-4.81, -3.091, 1.07, 0.826, veggiePatch],
   forest: [4.353, -3.927, 1.32, 1.15, waterfall],
   spring: [5.436, -1.131, 0.981, 0.82, spring],
   observatory: [-5.316, 2.596, 1.042, 0.961, observatory],
@@ -340,6 +326,7 @@ const expansion = {
 export function createHomestead(scene, root) {
   const anchor = scene.getObjectByName('houseAnchor')
   const house = createResidence(anchor)
+  const trim = decorateHouse(anchor, anchor.getObjectByName('cottageRoof'))
   const tree = createTree(root)
   const trophies = createTrophies(root, anchor)
   const areas = new Map()
@@ -351,8 +338,9 @@ export function createHomestead(scene, root) {
     puff.visible = false
   }
   return {
-    sync(life) {
+    sync(life, now) {
       house(life.house)
+      trim.sync(life.house || 1, now)
       tree(life)
       trophies(life.trophies, life.house)
       for (const [id, item] of areas) item.visible = life.areas?.includes(id) ?? false
@@ -369,6 +357,7 @@ export function createHomestead(scene, root) {
       }
     },
     tick(t) {
+      trim.tick(t)
       const active = !!areas.get('spring')?.visible
       steam.forEach((puff, i) => {
         puff.visible = active

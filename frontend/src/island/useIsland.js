@@ -32,17 +32,26 @@ export function useIsland() {
   const harbor = createHarbor(() => context, refresh)
   const { readFriends, replace, friends, friendsLoaded, friendsUnavailable } = useFriends(username, readPage)
 
+  // 试玩和正式岛走不同接口，客户端始终只传指令和看到的版本。
+  function play(endpoint, command) {
+    return send(username.value ? endpoint : 'trial', { ...command, revision: island.value.revision })
+  }
+
   function request(type, value, extras = {}) {
-    return type ? send('action', { ...extras, type, value, revision: island.value.revision }) : send()
+    return type ? play('action', { ...extras, type, value }) : send()
   }
 
   function account(method, credentials = {}) {
-    return send(method, { ...credentials, revision: island.value.revision })
+    return send(method, {
+      ...credentials,
+      ...(method === 'register' && island.value.trial ? { keepTrial: true } : {}),
+      revision: island.value.revision,
+    })
   }
 
   function life(type, value = '') {
     const details = type === 'AVATAR' ? { avatar: value } : { value }
-    return send('life', { type, ...details, revision: island.value.revision })
+    return play('life', { type, ...details })
   }
 
   function interact(username, type, value = '') {
@@ -63,7 +72,17 @@ export function useIsland() {
     busy.value = true
     error.value = ''
     try {
-      const { response, payload } = await exchange(method, body, context, username.value)
+      const submit = () => exchange(method, body, context, username.value)
+      // 两个全新窗口可能都还没有 Cookie。只把首次匿名写入排队，让后一个请求带上已签发的会话。
+      const first = method && !username.value && !island.value?.revision
+      const { response, payload } =
+        first && navigator.locks
+          ? await navigator.locks.request(
+              'island-first-write',
+              { signal: AbortSignal.timeout(12000) },
+              submit
+            )
+          : await submit()
       const data = payload.home ?? payload
       if (method && (response.status === 409 || (response.status === 401 && username.value))) {
         busy.value = false

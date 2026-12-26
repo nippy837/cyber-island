@@ -1,19 +1,22 @@
 <script setup>
 import MovingNumber from '../shared/MovingNumber.vue'
 import { computed, ref } from 'vue'
-import { Check, Cherry, Fish, Logs, Mountain, Paintbrush, Shell, Telescope, Trees, Waves } from '@lucide/vue'
+import { Check, Cherry, Fish, Logs, Mountain, Paintbrush, Telescope, Trees, Waves } from '@lucide/vue'
 import { areaHints } from './catalog.js'
+import { perks } from '../home/perks.js'
 
 const props = defineProps({ life: Object, island: Object, busy: Boolean, act: Function, now: Number })
 const emit = defineEmits(['open'])
 const page = ref('house')
 const homes = computed(() => Object.values(props.island.rules.houses))
 const nextHouse = computed(() => homes.value[props.life.houseLevel])
-const areas = computed(() => Object.keys(areaHints).map((id) => ({
-  id,
-  ...props.island.rules.areas[id],
-  hint: id === 'aquarium' ? '鱼缸扩到 ' + props.island.rules.aquariumCapacity + ' 条' : areaHints[id],
-})))
+const areas = computed(() =>
+  Object.keys(areaHints).map((id) => ({
+    id,
+    ...props.island.rules.areas[id],
+    hint: id === 'aquarium' ? '鱼缸扩到 ' + props.island.rules.aquariumCapacity + ' 条' : areaHints[id],
+  }))
+)
 const icons = {
   garden: Cherry,
   aquarium: Fish,
@@ -41,7 +44,7 @@ function cost(item) {
         <img src="/art/coin.svg" alt="金币" />
         <MovingNumber :value="island.coins" />
       </b>
-      <b>
+      <b v-if="page === 'areas'">
         <img src="/art/diamond.svg" alt="钻石" />
         <MovingNumber :value="island.collection.diamond" />
       </b>
@@ -49,17 +52,10 @@ function cost(item) {
         <Logs :size="20" />
         木材 <MovingNumber :value="life.wood" />
       </b>
-      <b>
-        <Shell :size="18" />
-        贝壳 <MovingNumber :value="life.shells" />
-      </b>
     </div>
     <button class="life-row life-cell" @click="emit('open', 'edit')">
-      <img src="/art/throne.svg" width="52" height="52" alt="" />
-      <span>
-        <strong>布置小岛</strong>
-        <small>移动或收起小屋、树木、苹果和装饰</small>
-      </span>
+      <img src="/art/throne.svg" width="38" height="38" alt="" />
+      <span><strong>布置小岛</strong></span>
       <Paintbrush :size="22" />
     </button>
     <div role="group" aria-label="建造类型" class="life-tabs">
@@ -68,53 +64,36 @@ function cost(item) {
     </div>
     <div :key="page" class="building">
       <template v-if="page === 'house'">
-        <div class="life-cell">
-          <div class="life-row" :key="life.house">
-            <img src="/art/cabin.svg" width="68" height="68" alt="" />
+        <div v-if="nextHouse" class="life-cell">
+          <div class="life-row" :key="life.houseLevel">
+            <img :src="'/art/house-' + (life.houseLevel + 1) + '.webp'" width="84" height="84" alt="" />
             <span>
-              <strong>{{ homes[life.house - 1].name }}</strong>
-              <small>{{ nextHouse ? '下一阶 · ' + nextHouse.name : '小屋已经升到最高级了' }}</small>
-              <small v-if="nextHouse">{{ cost(nextHouse) }}</small>
+              <strong>下一阶 · {{ nextHouse.name }}</strong>
+              <small>{{ perks[life.houseLevel + 1] }}</small>
+              <small>{{ cost(nextHouse) }}</small>
             </span>
           </div>
-          <button
-            v-if="nextHouse"
-            class="primary"
-            :disabled="busy || nextHouse.level > island.level || !canAfford(nextHouse)"
-            @click="act('UPGRADE', '', '小屋升级了')"
-          >
-            {{
-              nextHouse.level > island.level
-                ? '岛主 ' + nextHouse.level + ' 级可升级'
-                : canAfford(nextHouse)
-                  ? '升级小屋'
-                  : '还缺建造材料'
-            }}
+          <button class="primary" :disabled="busy" @click="emit('open', 'upgrade')">
+            {{ nextHouse.level <= island.level && canAfford(nextHouse) ? '升级小屋' : '查看升级条件' }}
           </button>
         </div>
-        <small class="life-note">去海边捡漂流木，或出海探险带回木材。升级后可以免费换回喜欢的外观。</small>
-        <h3>房屋外观</h3>
-        <div class="life-list">
-          <div v-for="(item, i) in homes" :key="item.name" class="life-row">
-            <span>
-              {{ item.name }}
-              <small v-if="i >= life.houseLevel">{{ cost(item) }}</small>
-            </span>
-            <small v-if="i >= life.houseLevel">{{ item.level }} 级可建</small>
-            <b v-else-if="life.house === i + 1">
-              <Check :size="16" />
-              使用中
-            </b>
+        <template v-if="life.houseLevel > 1">
+          <h3>已拥有的外观</h3>
+          <div class="skins">
             <button
-              v-else
-              class="pill"
+              v-for="(item, i) in homes.slice(0, life.houseLevel)"
+              :key="item.name"
+              :aria-pressed="life.house === i + 1"
               :disabled="busy"
-              @click="act('HOUSE', String(i + 1), '已换成' + item.name)"
+              @click="life.house !== i + 1 && act('HOUSE', String(i + 1), '已换成' + item.name)"
             >
-              换上
+              <img :src="'/art/house-' + (i + 1) + '.webp'" width="68" height="68" alt="" />
+              <Check v-if="life.house === i + 1" :size="18" />
+              {{ item.name }}
             </button>
           </div>
-        </div>
+          <small class="life-note">切换外观会保留屋内设施和菜地。</small>
+        </template>
       </template>
       <template v-else>
         <div class="life-list">
@@ -140,12 +119,11 @@ function cost(item) {
             </button>
           </div>
         </div>
-        <small class="life-note">每处都可以建造一次。拾取海鸥的礼物或探索新海域，有机会获得钻石。</small>
+        <small class="life-note">捡漂流木或远航能得到木材。</small>
       </template>
     </div>
   </div>
 </template>
-
 <style scoped>
 .wallet {
   margin: 4px 0 14px;
@@ -166,5 +144,29 @@ function cost(item) {
 .wallet svg,
 .area-icon {
   color: var(--accent-text);
+}
+.skins {
+  display:grid;
+  gap:8px;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+}
+.skins button {
+  position:relative;
+  background:var(--bg-cell);
+  border-radius:19px;
+  flex-direction:column;
+  justify-content:flex-start;
+  font-size:.83rem;
+  padding:10px 4px;
+  gap:4px;
+}
+.skins button[aria-pressed="true"] {
+  box-shadow:inset 0 0 0 2px var(--accent-text);
+  color:var(--accent-text);
+}
+.skins svg { position:absolute; top:6px; right:6px; background:var(--accent-text); color:var(--bg-cell);
+  border-radius:50%; padding:2px }
+@media (max-width:365px) {
+  .skins { grid-template-columns:repeat(2, minmax(0,1fr)) }
 }
 </style>

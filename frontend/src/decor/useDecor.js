@@ -1,7 +1,7 @@
 import { computed, nextTick } from 'vue'
 import { isMemorial } from '../life/goalTree.js'
 import { chime } from '../shell/sound.js'
-import { apples, appleTree, items, itemName, stored, treasures } from './furnishings.js'
+import { apples, appleTree, gifts, items, itemName, stored, treasures } from './furnishings.js'
 export function useDecor(
   { island, busy, life, now, error, request },
   { scene, editing, own, sound, loaded, dialog, close, say, notify, action },
@@ -33,6 +33,8 @@ export function useDecor(
   }
 
   function useItem(id) {
+    if (busy.value || (!own.value && !gifts.includes(id) && id !== 'christmasSet')) return
+    if (id === 'christmasSet') return action('BUY', id, '穿上圣诞套装了', true)
     const item = items[id]
     const buying = !island.value.owned.includes(id)
     const removing = !buying && island.value.placed.includes(id)

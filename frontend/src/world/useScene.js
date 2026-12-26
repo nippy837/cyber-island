@@ -31,7 +31,7 @@ export function useScene({
   const flash = ref(false)
   function placePin(node, point) {
     if (!node) return
-    node.hidden = !point
+    if (node.hidden !== !point) node.hidden = !point
     if (point)
       node.style.transform = 'translate3d(' + Math.round(point.x) + 'px,' + Math.round(point.y) + 'px,0)'
   }
@@ -51,9 +51,17 @@ export function useScene({
   function keyCamera(e) {
     if (!scene.value) return
     if (editing.value && e.key === 'Escape') return scene.value.edit(null)
-    const actions = {
+    if (e.altKey || e.metaKey || e.ctrlKey) return
+    const actions = e.shiftKey && e.key.startsWith('Arrow') ? {
+      ArrowLeft: () => scene.value.pan(-0.2, 0),
+      ArrowRight: () => scene.value.pan(0.2, 0),
+      ArrowUp: () => scene.value.pan(0, -0.2),
+      ArrowDown: () => scene.value.pan(0, 0.2),
+    } : {
       ArrowLeft: () => scene.value.rotate(-0.32),
       ArrowRight: () => scene.value.rotate(0.32),
+      ArrowUp: () => scene.value.rotate(0, 0.13),
+      ArrowDown: () => scene.value.rotate(0, -0.13),
       '+': () => scene.value.zoom(1.18),
       '-': () => scene.value.zoom(0.85),
       Home: () => scene.value.reset(),
@@ -65,8 +73,7 @@ export function useScene({
   }
 
   function placeMarker(point, changed) {
-    marker.value.style.transform =
-      'translate3d(' + Math.round(point.x) + 'px,' + Math.round(point.y) + 'px,0)'
+    placePin(marker.value, point)
     moved.value = changed
   }
 

@@ -85,7 +85,7 @@ const snow = computed(() => sky.value === 'snow' && !props.life.environment.incl
 const wish = computed(
   () =>
     props.life.wonder === 'meteor' ||
-    (props.life.areas.includes('observatory') && night.value && sky.value === 'clear'),
+    (night.value && (props.life.areas.includes('observatory') || (props.life.houseLevel >= 3 && sky.value === 'clear'))),
 )
 </script>
 

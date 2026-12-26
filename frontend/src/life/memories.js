@@ -3,7 +3,7 @@ import { items } from '../decor/furnishings.js'
 const visits = {
   VISIT: '乘船来看你，路上还有一串脚印。',
   LETTER: '留下了一封信，打开小岛日记就能读到。',
-  WATER: '帮忙浇了花，花儿会早点开。',
+  WATER: '浇过水了，花和菜会早些成熟。',
   FEED: '喂了小猫一点面包屑，碗里还剩几粒。',
   FLOWER: '送了一朵花，已经插进门前的花瓶。',
   SHELL: '带来一枚贝壳，包裹留在码头。',

@@ -6,7 +6,8 @@ export function usePreferences(notify, { island, username }, music) {
   const systemMotion = matchMedia('(prefers-reduced-motion: reduce)')
   const noMotion = ref(systemMotion.matches)
   const calm = computed(() => reduced.value || noMotion.value)
-  const muted = ref(false)
+  // 未选择过的设备先安静进入小岛，显式开过声音的设备仍沿用上一次选择。
+  const muted = ref(true)
   const mix = ref(false)
   const selected = computed(() => music.track?.version)
   const sound = computed(() => {
@@ -17,7 +18,7 @@ export function usePreferences(notify, { island, username }, music) {
 
   try {
     reduced.value = localStorage.getItem('calm-island') === '1'
-    muted.value = localStorage.getItem('island-nature-muted') === '1'
+    muted.value = localStorage.getItem('island-nature-muted') !== '0'
   } catch {
     // 受限环境仍跟随系统减少动态的偏好。
   }

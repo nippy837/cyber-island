@@ -1,5 +1,7 @@
+import { createBeachPlay } from './beachPlay.js'
 import { group } from './shapes.js'
 import { createCompanion } from './companion.js'
+import { createKitchenGarden } from './kitchenGarden.js'
 import { createHomestead } from './homestead.js'
 import { createHabitat } from './habitat.js'
 import { createWonders } from './wonders.js'
@@ -19,13 +21,16 @@ export function createLifeScene(scene, kitten) {
   root.visible = false
   const cat = createCompanion(root, kitten)
   const home = createHomestead(scene, root)
+  const beach = createBeachPlay(scene)
+  const garden = createKitchenGarden(root)
   const habitat = createHabitat(root)
   const wonders = createWonders(scene)
   const expedition = createExpeditions(scene)
   let previous, previousWonder, previousPreview
   return {
     summon: cat.summon,
-    sync(state, now, dark, conditions, own) {
+    playBeach: beach.play,
+    sync(state, now, dark, conditions, own, seeds) {
       const life = state.life || {}
       const preview = conditions.end ? null : conditions.weather
       const wonder = state.expedition === 'reef' ? null : (conditions.wonder ?? (preview ? null : life.wonder))
@@ -35,19 +40,22 @@ export function createLifeScene(scene, kitten) {
         surface.visible = state.expedition !== 'reef'
         expedition.sync(state.expedition)
         wonders.sync(wonder)
-        home.sync(life)
+        home.sync(life, now)
         habitat.sync(life, preview, own ? state.traces : undefined)
         previous = state
         previousWonder = wonder
         previousPreview = preview
       }
       cat.sync(state, now, dark, conditions, own)
-      return habitat.bite(life, now) || changed
+      const grew = garden.sync(state, now, seeds)
+      return habitat.bite(life, now) || changed || grew
     },
     tick(time, dt, still, catTime) {
       if (root.visible) {
         cat.tick(time, dt, still, catTime)
         home.tick(time)
+        beach.tick(dt, still)
+        garden.tick(time, dt, still)
         habitat.tick(time, still)
       } else expedition.tick(time)
       wonders.tick(time)

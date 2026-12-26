@@ -18,9 +18,9 @@ const letter = useLetter(props.username, props.destination.username)
 const note = ref('')
 const hostHere = computed(() => props.people.find((p) => p.username === props.destination.username))
 const available = computed(() => Object.entries(props.island.life.fish).filter(([, n]) => n > 0))
-const growing = computed(() => props.destination.plots.some((p) => p && p.readyAt > props.now))
+const growing = computed(() => [...props.destination.plots, ...(props.destination.beds || [])].some((p) => p && p.readyAt > props.now))
 const gifts = computed(() => [
-  ['WATER', Droplets, '浇花', growing.value ? '花圃的剩余时间缩短四分之一' : '花圃暂时不需要浇水', growing.value],
+  ['WATER', Droplets, '浇水', growing.value ? '花和菜的生长时间缩短 ¼' : '暂时不需要浇水', growing.value],
   ['FEED', PawPrint, '喂猫', '面包屑 × ' + props.island.collection.crumbs, props.island.collection.crumbs],
   ['FLOWER', Flower2, '送花', '鲜花 × ' + props.island.life.flowers, props.island.life.flowers],
   ['SHELL', Shell, '送贝壳', '贝壳 × ' + props.island.life.shells, props.island.life.shells],

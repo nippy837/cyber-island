@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <defs>
+    <linearGradient id="s" x2="1" y2=".2"><stop stop-color="#ffedd2"/><stop offset=".74" stop-color="#fff9ed"/><stop offset="1" stop-color="#e6c6ba"/></linearGradient>
+    <linearGradient id="r" x2="1" y2=".2"><stop stop-color="#de0e34"/><stop offset=".72" stop-color="#ff3342"/><stop offset="1" stop-color="#b51135"/></linearGradient>
+    <path id="cane" d="M30 30a18 18 0 1 1 36 0v52"/>
+    <clipPath id="stripe"><path d="m9 19 34 15v11L9 31ZM24 3l26 19-10 5L14 9Zm21 0 9 26 14-8L55-3Zm34 10-26 17v10l28-17Zm0 17L54 44v11l25-14Zm0 18L54 62v11l25-14Zm0 18L54 80v11l25-14Z"/></clipPath>
+  </defs>
+  <ellipse fill="#763138" opacity=".1" cx="50" cy="88" rx="22" ry="3"/>
+  <g transform="rotate(18 48 48)">
+    <g fill="none" stroke-linecap="round">
+      <use href="#cane" stroke="#b46b66" stroke-width="17"/>
+      <use href="#cane" stroke="url(#s)" stroke-width="15"/>
+      <use href="#cane" stroke="url(#r)" stroke-width="15" clip-path="url(#stripe)"/>
+      <path d="M26 28a22 22 0 0 1 30-18m6 24v45" stroke-width="3" stroke="#fff" opacity=".45"/>
+    </g>
+    <path fill="#198553" d="M66 49Q49 51 45 39q13-3 21 9 4-13 18-11-2 12-18 12Z"/>
+    <circle fill="#f4a727" cx="66" cy="50" r="7"/><circle fill="#fff3c4" cx="64" cy="48" r="2.4"/>
+  </g>
+</svg>

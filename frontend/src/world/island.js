@@ -252,11 +252,10 @@ function pathAndFence(root) {
   box(post, gold, 0.211, 1.022, 0.06, 0.032, 0.085, 0.129)
 }
 
-function beach(root) {
+function beach(root, stage) {
   const parasol = partGroup(root, 'umbrella', -3.67, 0.21, 2.21, 0.4)
   cylinder(parasol, wood, 0, 0.64, 0, 0.032, 0.04, 1.28)
-  const canopy = group(parasol, 0, 1.19, 0)
-  canopy.rotation.z = 0.17
+  const canopy = new T.Group()
   for (let i = 0; i < 12; i++) {
     const color = i % 2 ? white : 0xffac0c
     const theta = (i * tau) / 12
@@ -273,11 +272,15 @@ function beach(root) {
     ).rotation.y = theta + tau / 24 + Math.PI / 2
   }
   oval(canopy, wood, 0, 0.45, 0, 0.056)
+  const shade = partGroup(stage, 'umbrella', -3.67, 1.4, 2.21, 0.4)
+  shade.rotation.z = 0.17
+  const top = batch(canopy)
+  top.name = 'sunshade'
+  shade.add(top)
   const towel = partGroup(root, 'towel', -2.38, 0.241, 3.09, -0.64)
   box(towel, white, 0, 0.015, 0, 0.7, 0.035, 1.03)
   for (let i = -2; i <= 2; i++) box(towel, 0x3cbdbd, 0, 0.041, i * 0.185, 0.7, 0.02, 0.086)
-  const ball = partGroup(root, 'ball', -1.58, 0.414, 3.24)
-  ball.rotation.z = -0.61
+  const ball = new T.Group()
   for (let i = 0; i < 6; i++)
     mesh(
       ball,
@@ -287,6 +290,10 @@ function beach(root) {
       0,
       0,
     )
+  const toy = place(stage, batch(ball), -1.58, 0.436, 3.24)
+  toy.userData.part = 'ball'
+  toy.name = 'beachBall'
+  toy.rotation.z = -0.61
   const starfish = partGroup(root, 'starfish')
   for (const [x, z] of [
     [-3.95, 1.87],
@@ -447,7 +454,7 @@ export function makeIsland(scene) {
   }
   pathAndFence(root)
   garden(root)
-  beach(root)
+  beach(root, scene)
   jetty(root)
   shadows.push([0.7, 0.01, 5.07, 0.78, 1.14], [-0.47, lawn, 1.39, 0.52, 1.24])
   const sand = partGroup(root, 'sand')

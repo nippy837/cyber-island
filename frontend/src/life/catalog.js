@@ -38,7 +38,7 @@ export const wildlife = {
   bunny: ['小兔', '建岛第 2 天起入住'],
   fox: ['小狐狸', '建岛第 8 天起入住'],
   mushroom: ['红伞菇', '雨停后的草地'],
-  bee: ['蜜蜂', '晴或多云的白天，花圃开花或建好菜园'],
+  bee: ['蜜蜂', '晴或多云的白天，花开或有蔬菜生长'],
   otter: ['小水獭', '鱼缸养鱼或建好水下世界'],
 }
 export const keepsakes = {
@@ -64,11 +64,11 @@ export const souvenirs = {
 
 // 这里仅定义展示顺序与用途，价格和等级由服务器下发。
 export const areaHints = {
-  garden: '',
+  garden: '永久多一块菜地',
   aquarium: '',
   forest: '',
   spring: '',
-  observatory: '晴夜也能许愿',
+  observatory: '阴雨夜也能许愿',
   archipelago: '解锁群岛航线',
 }
 

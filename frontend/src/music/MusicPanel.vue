@@ -105,7 +105,7 @@ function confirm() {
       />
       <output>{{ music.volume }}%</output>
     </label>
-    <p>未选歌时默认播放自然声。上传的音乐仅自己能听到，每个账号可保存一首 MP3 或 PCM WAV，最大 12 MB。</p>
+    <p>仅自己可听，可保存一首 MP3 或 PCM WAV，最大 12 MB。</p>
     <Transition name="fade" mode="out-in">
       <div v-if="removing || replacement" class="confirm">
         <b v-if="replacement">用「{{ replacement.name }}」替换当前音乐？</b>

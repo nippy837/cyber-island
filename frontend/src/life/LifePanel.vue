@@ -1,8 +1,8 @@
 <script setup>
 import CatPanel from './CatPanel.vue'
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
-import { Check, ChevronRight, Images, LockKeyhole } from '@lucide/vue'
-import { catDetails, areaHints, wonders, fishNames } from './catalog.js'
+import { Check, ChevronRight, LockKeyhole } from '@lucide/vue'
+import { areaHints, fishNames } from './catalog.js'
 import DiaryPanel from '../diary/DiaryPanel.vue'
 import ProgressBar from './ProgressBar.vue'
 import MemorialTrees from './MemorialTrees.vue'
@@ -14,6 +14,7 @@ import './panels.css'
 
 const props = defineProps({
   page: String,
+  incoming: Number,
   island: Object,
   now: Number,
   busy: Boolean,
@@ -21,7 +22,7 @@ const props = defineProps({
   readPage: Function,
   loaded: Boolean,
 })
-const emit = defineEmits(['open', 'equip', 'move'])
+const emit = defineEmits(['open', 'move'])
 const go = (id) => emit('open', id)
 const life = computed(() => props.island.life)
 const subpages = { fishing: Fishing, atlas: Atlas, build: Build, explore: Explore }
@@ -31,54 +32,28 @@ const rules = computed(() => props.island.rules)
 const milestone = computed(() => {
   const { fishingLevel, sailingLevel, humanLevel, houses, areas } = rules.value
   return [
-    [1, '种花、摘果，和猫咪相遇', 'cat'],
+    [1, '菜园、花圃和小猫', 'cat'],
     [fishingLevel, '码头钓鱼与鱼缸', 'fishing'],
     [sailingLevel, '乘船拜访好友', 'friends'],
     [humanLevel, '自定义出行小人', 'avatar'],
-    ...Object.values(houses).slice(1).map((house) => [house.level, '升级' + house.name, 'build']),
+    ...Object.values(houses)
+      .slice(1)
+      .map((house) => [house.level, '升级' + house.name, 'build']),
     ...Object.keys(areaHints).map((id) => [areas[id].level, '扩建' + areas[id].name, 'build']),
     ...Object.values(props.island.routes).map((route) => [route.level, route.name + '航线', 'explore']),
   ].sort(([a], [b]) => a - b)
 })
-const nextMilestone = computed(() => milestone.value.find(([level]) => level > props.island.level))
-const options = computed(() => {
-  const state = life.value
-  const firstRoute = Math.min(...Object.values(props.island.routes).map((route) => route.level))
-  return [
-    ['cat', state.catName, catDetails(state.personality)[0] + ' · 亲密 ' + state.bond, 'cat.svg'],
-    [
-      'trees',
-      '纪念树',
-      state.treeTarget ? '生长第 ' + state.treeDays + ' 天' : '已长成 ' + state.archivedGoals + ' 棵',
-      'grow.svg',
-    ],
-    [
-      'fishing',
-      '码头钓鱼',
-      props.island.level < rules.value.fishingLevel
-        ? rules.value.fishingLevel + ' 级开放'
-        : state.biteAt
-          ? state.biteAt <= props.now
-            ? '有鱼上钩'
-            : '等待咬钩'
-          : '鱼缸里有 ' + state.tank.length + ' 条',
-      'rod.svg',
-    ],
-    [
-      'atlas',
-      '自然图鉴',
-      wonders[state.wonder]?.[0] || '发现 ' + state.discoveries.length + ' 种',
-      'butterfly.svg',
-    ],
-    ['build', '建设小岛', rules.value.houses[state.house].name, 'cabin.svg'],
-    [
-      'explore',
-      '出海探险',
-      props.island.level < firstRoute ? firstRoute + ' 级开放' : '已探索 ' + state.expeditions.length + ' 处',
-      'boat.webp',
-    ],
-  ]
-})
+const options = computed(() => [
+  ['cat', '小猫', 'cat.svg'],
+  ['friends', '好友', 'friends.svg'],
+  ['bag', '背包', 'bag.svg'],
+  ['fishing', '钓鱼', 'rod.svg'],
+  ['explore', '出海', 'boat.webp'],
+  ['build', '建设', 'cabin.svg'],
+  ['atlas', '图鉴', 'butterfly.svg'],
+  ['trees', '纪念树', 'grow.svg'],
+  ['diary', '日记', 'life.svg'],
+])
 
 function clear() {
   clearTimeout(timer)
@@ -124,48 +99,15 @@ async function perform(type, value = '', message = '') {
       </Transition>
     </div>
     <template v-if="page === 'life'">
-      <button class="life-row life-cell journal" @click="go('diary')">
-        <img src="/art/life.svg" alt="" />
-        <span>
-          <strong>小岛日记</strong>
-          <small>回忆、好友来信和海边的日常</small>
-        </span>
-        <ChevronRight :size="18" />
-      </button>
-      <button v-if="loaded" class="life-row life-cell journal" @click="go('album')">
-        <Images :size="30" />
-        <span>
-          <strong>时光相册</strong>
-          <small>每天回岛留一张，连起来看小岛长大</small>
-        </span>
-        <ChevronRight :size="18" />
-      </button>
-      <div class="life-row daily">
-        <img src="/art/daily.svg" alt="" width="34" height="34" />
-        <span>
-          <strong>{{ island.claimed ? '今日已签到' : '签到领 ' + rules.daily.coins + ' 金币' }}</strong>
-          <small>{{ island.claimed ? '明天再来吧' : '同时获得 ' + rules.daily.xp + ' 经验' }}</small>
-        </span>
-        <button class="pill" @click="go('daily')">{{ island.claimed ? '已签到' : '去签到' }}</button>
-      </div>
-      <div class="home-grid">
-        <button v-for="[id, label, hint, image] in options" :key="id" class="life-cell" @click="go(id)">
-          <img :src="'/art/' + image" alt="" />
-          <span>
-            <strong>{{ label }}</strong>
-            <small>{{ hint }}</small>
-          </span>
+      <div class="activities">
+        <button v-for="[id, label, icon] in options" :key="id" @click="go(id)">
+          <img :src="'/art/' + icon" alt="" />{{ label }}
+          <i v-if="id === 'friends' && incoming" aria-label="有好友申请"></i>
         </button>
       </div>
-      <button class="life-row life-cell rank" @click="go('level')">
-        <div>
-          <strong>{{ island.level }} 级</strong>
-          <small>{{ island.xp % rules.xpPerLevel }}/{{ rules.xpPerLevel }} 经验</small>
-        </div>
-        <span>
-          <small>{{ nextMilestone ? nextMilestone[0] + ' 级 · ' + nextMilestone[1] : '已解锁全部区域' }}</small>
-          <ProgressBar :value="island.xp % rules.xpPerLevel" :max="rules.xpPerLevel" aria-label="本级经验" />
-        </span>
+      <button v-if="loaded" class="life-row life-cell journal" @click="go('album')">
+        <img src="/art/island.webp" alt="" class="album-preview" />
+        <span><strong>时光相册</strong></span>
         <ChevronRight :size="18" />
       </button>
     </template>
@@ -178,7 +120,8 @@ async function perform(type, value = '', message = '') {
         </div>
         <ProgressBar :value="island.xp % rules.xpPerLevel" :max="rules.xpPerLevel" aria-label="本级经验" />
         <small>
-          再得 {{ rules.xpPerLevel - (island.xp % rules.xpPerLevel) }} 经验升到 {{ island.level + 1 }} 级。种花、摘果都能获得经验。
+          再得 {{ rules.xpPerLevel - (island.xp % rules.xpPerLevel) }} 经验升到
+          {{ island.level + 1 }} 级。收菜、种花、摘果都能获得经验。
         </small>
       </div>
       <h3>新能力与建造资格</h3>
@@ -201,7 +144,7 @@ async function perform(type, value = '', message = '') {
       :life="life"
       :busy="busy"
       :act="perform"
-      @equip="emit('equip', $event)"
+      @open="go"
     />
 
     <MemorialTrees
@@ -225,124 +168,18 @@ async function perform(type, value = '', message = '') {
     />
   </div>
 </template>
-
 <style scoped>
-.daily {
-  padding: 10px 3px;
+.activities { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px }
+.activities button { background:var(--bg-cell); flex-direction:column; gap:5px; padding:14px 4px; font-size:.925rem; border-radius:20px; position:relative }
+.activities img { width:46px; height:46px; transition:transform var(--motion-panel) var(--ease-out) }
+.activities i { position:absolute; top:9px; right:12px; background:#f0553c; width:8px; height:8px; border-radius:50% }
+.journal { margin-top:10px; padding:11px 15px }
+.journal img { width:65px; height:44px; object-fit:cover; border-radius:10px }
+@media (max-height:620px) {
+  .activities button { padding:9px 3px; gap:3px; font-size:.84rem }
+  .activities img { width:35px; height:35px }
 }
-.daily strong {
-  font-size: 0.9375rem;
-}
-.daily small {
-  font-size: 0.8125rem;
-}
-.journal img {
-  width: 65px;
-  height: 65px;
-}
-.journal strong {
-  font-size: 1.125rem;
-}
-.journal small {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  margin-top: 4px;
-}
-.home-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 11px;
-}
-.home-grid button {
-  justify-content: flex-start;
-  text-align: left;
-  padding: 14px 9px;
-  gap: 9px;
-  min-height: 89px;
-  margin: 0;
-}
-.home-grid span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.home-grid strong {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.home-grid small {
-  margin-top: 4px;
-}
-.home-grid img {
-  width: clamp(36px, 11vw, 50px);
-  height: 52px;
-}
-.home-grid img,
-.journal img {
-  filter: drop-shadow(0 3px 2px #2c50491c);
-  transition: transform var(--motion-change) var(--ease-out);
-}
-.rank {
-  margin-top: 11px;
-}
-.rank span {
-  padding-left: 6px;
-}
-.rank small {
-  font-variant-numeric: tabular-nums;
-}
-@media (max-width: 375px) {
-  .home-grid {
-    gap: 8px;
-  }
-  .home-grid button {
-    padding: 12px 7px;
-    gap: 6px;
-    min-height: 75px;
-  }
-  .home-grid small {
-    font-size: 0.75rem;
-  }
-  .journal img {
-    width: 50px;
-    height: 50px;
-  }
-}
-@media (max-height: 635px) and (orientation: portrait) {
-  .home-grid {
-    gap: 7px;
-  }
-  .home-grid button {
-    padding: 6px;
-    min-height: 62px;
-  }
-  .home-grid img {
-    width: 36px;
-    height: 38px;
-  }
-  .journal,
-  .rank {
-    padding: 8px;
-  }
-  .journal img {
-    width: 42px;
-    height: 42px;
-  }
-  .journal small {
-    -webkit-line-clamp: 1;
-    margin-top: 1px;
-  }
-  .daily {
-    padding: 7px 3px;
-  }
-}
-@media (hover: hover) {
-  .home-grid button:hover img,
-  .journal:hover img {
-    transform: translateY(-3px) rotate(-4deg);
-  }
+@media (hover:hover) {
+  .activities button:hover img { transform:translateY(-3px) rotate(-4deg) }
 }
 </style>

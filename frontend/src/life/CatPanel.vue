@@ -2,20 +2,25 @@
 import { computed, nextTick, ref } from 'vue'
 import { Heart, PawPrint, PencilLine, MessageCircle, ChevronRight } from '@lucide/vue'
 import { catMemories } from './memories.js'
-import { clothes, items, wardrobeHint } from '../decor/furnishings.js'
+import { clothes, items } from '../decor/furnishings.js'
 import MovingNumber from '../shared/MovingNumber.vue'
 import { catDetails } from './catalog.js'
 
 const props = defineProps({ life: Object, island: Object, busy: Boolean, act: Function })
-const emit = defineEmits(['equip'])
+const emit = defineEmits(['open'])
+const outfit = computed(() => clothes.filter((id) => props.island.placed.includes(id)))
 const personality = computed(() => catDetails(props.life.personality))
 const petsToday = computed(() => (props.life.petDate === props.island.today ? props.life.petCount : 0))
 const nameField = ref(null)
 const draft = ref('')
 const editing = ref(false)
 const stories = computed(() => catMemories(props.island))
-const storyIndex = ref(0)
-const story = computed(() => stories.value.length && stories.value[storyIndex.value % stories.value.length])
+const storyIndex = ref(-1)
+const line = computed(() => stories.value[storyIndex.value] || props.life.catHint || personality.value[1])
+function touch(type) {
+  storyIndex.value = -1
+  props.act(type, '', type === 'PET' ? '轻轻摸了摸它' : '吃得好香')
+}
 const invalidName = computed(() => !draft.value.trim() || [...draft.value.trim()].length > 10)
 
 async function editName() {
@@ -59,71 +64,45 @@ async function saveName() {
         </div>
         <small v-if="invalidName" role="alert" class="error">请给猫咪取一个 1 到 10 个字的名字。</small>
       </form>
-      <p>{{ personality[1] }}</p>
-      <div class="cat-says" :key="life.catHint">{{ life.catHint }}</div>
-      <div v-if="story" class="remember">
-        <div class="life-row">
-          <MessageCircle :size="17" />
-          <span>我还记得</span>
-          <button v-if="stories.length > 1" class="life-link" @click="storyIndex++">
-            再听一件<ChevronRight :size="16" />
-          </button>
-        </div>
-        <div aria-live="polite">
-          <span :key="story">{{ story }}</span>
-        </div>
-      </div>
-    </div>
-    <button class="primary" :disabled="busy" @click="act('PET', '', '轻轻摸了摸它')">
-      <Heart :size="19" />
-      摸摸头
-    </button>
-    <small class="life-note">
-      今天 <MovingNumber :value="Math.min(petsToday, 3)" />/3
-      次。每天前三次抚摸增加亲密度，离开再久也不会减少。
-    </small>
-    <div class="life-cell life-row">
-      <img src="/art/crumbs.svg" width="44" height="44" alt="" />
-      <span>
-        <strong>面包屑 × <MovingNumber :value="island.collection.crumbs" /></strong>
-        <small>{{ island.collection.crumbs ? '喂一次增加 3 亲密' : '留意叼着面包屑的海鸥' }}</small>
-      </span>
+      <div class="cat-says" :key="line" aria-live="polite">{{ line }}</div>
       <button
-        class="pill"
-        :disabled="busy || !island.collection.crumbs"
-        @click="act('FEED', '', '吃得好香')"
+        v-if="stories.length"
+        class="life-link story"
+        @click="storyIndex = storyIndex + 1 < stories.length ? storyIndex + 1 : -1"
       >
-        <PawPrint :size="17" />
-        喂食
+        <MessageCircle :size="16" />{{
+          storyIndex < 0 ? '听听它的回忆' : storyIndex + 1 < stories.length ? '再听一件' : '回到现在'
+        }}
       </button>
     </div>
-    <h3>
-      猫咪衣橱<small><MovingNumber :value="island.coins" /> 金币</small>
-    </h3>
-    <div class="life-list">
-      <div v-for="id of clothes" :key="id" class="life-row">
-        <img :src="'/art/' + items[id].art" width="46" height="46" alt="" />
-        <span>
-          <strong>{{ items[id].name }}</strong>
-          <small>{{ island.placed.includes(id) ? '穿戴中' : wardrobeHint(id, island.placed) }}</small>
-        </span>
-        <button v-if="island.owned.includes(id)" class="pill" :disabled="busy" @click="emit('equip', id)">
-          {{ island.placed.includes(id) ? items[id].remove : items[id].wear }}
-        </button>
-        <button
-          v-else
-          class="pill"
-          :disabled="busy || island.coins < island.rules.prices[id]"
-          @click="emit('equip', id)"
-        >
-          {{ island.rules.prices[id] }} 金币购买
-        </button>
-      </div>
+    <div class="together">
+      <button class="primary" :disabled="busy" @click="touch('PET')">
+        <Heart :size="18" />摸摸头<small v-if="petsToday < 3">+1 亲密</small>
+      </button>
+      <button v-if="island.collection.crumbs" class="pill" :disabled="busy" @click="touch('FEED')">
+        <PawPrint :size="17" />喂食 · {{ island.collection.crumbs }}
+      </button>
     </div>
-    <small class="life-note">买下就能穿戴。花环和皇冠只能戴一件，换下的会留在背包里。</small>
+    <button class="life-cell life-row wardrobe-link" @click="emit('open', 'wardrobe')">
+      <img src="/art/hollyBow.svg" width="44" height="44" alt="" />
+      <span>
+        <strong>猫咪衣橱</strong>
+        <small v-if="!outfit.length">免费领圣诞礼物</small>
+      </span>
+      <span v-if="outfit.length" class="worn">
+        <img
+          v-for="id of outfit"
+          :key="id"
+          :src="'/art/' + items[id].art"
+          width="31"
+          height="31"
+          :alt="items[id].name"
+        />
+      </span>
+      <ChevronRight :size="18" />
+    </button>
   </div>
 </template>
-
 <style scoped>
 .pet-face {
   width: 72px;
@@ -131,6 +110,7 @@ async function saveName() {
   animation: life-reveal var(--motion-change) var(--ease-out);
 }
 .cat-says {
+  margin-top: 8px;
   background: var(--fill-2);
   border-radius: 18px;
   padding: 12px;
@@ -139,33 +119,17 @@ async function saveName() {
   line-height: 1.55;
   animation: life-reveal var(--motion-change) var(--ease-out);
 }
-.remember {
-  margin-top: 10px;
-  font-size: 0.9375rem;
-  line-height: 1.55;
-}
-.remember .life-row {
-  color: var(--accent-text);
-  font-weight: 600;
-}
-.remember [aria-live] span {
-  display: block;
-  animation: life-reveal var(--motion-change) var(--ease-out);
-}
-
+.story { margin: 0 auto -8px }
+.together { display: flex; align-items: center; gap: 8px; margin-block: 12px }
+.together .primary { margin: 0; min-height: 46px }
+.together .pill { flex: none; background: var(--bg-cell) }
+.together small { color: inherit; padding-left: 4px }
+.wardrobe-link .worn { display: flex; justify-content: end; flex: 0 0 auto }
+.worn img + img { margin-left: -6px }
 @media (max-width: 375px) {
-  .cat .life-list .life-row {
-    gap: 6px;
-  }
-  .life-list .life-row img {
-    width: 36px;
-  }
-  .life-list .pill {
-    padding-inline: 9px;
-  }
-  .pet-face {
-    width: 50px;
-    height: 50px;
-  }
+  .pet-face { width: 50px; height: 50px }
+  .together button { padding-inline: 9px }
+  .together small { display: none }
+  .worn img { width: 23px }
 }
 </style>

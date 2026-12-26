@@ -1,11 +1,14 @@
 <script setup>
-import { RotateCcw, Sailboat } from '@lucide/vue'
+import { computed } from 'vue'
+import { ArrowRight, RotateCcw, Sailboat, X } from '@lucide/vue'
 import { souvenirs } from '../life/catalog.js'
-defineProps({
+const props = defineProps({
   own: Boolean,
+  indoor: Boolean,
   island: Object,
   incoming: Number,
   ready: Number,
+  task: Object,
   destination: Object,
   visiting: Boolean,
   souvenirFound: Boolean,
@@ -13,46 +16,85 @@ defineProps({
   offline: Boolean,
   busy: Boolean,
   toast: String,
+  showSave: Boolean,
 })
-const emit = defineEmits(['refresh', 'open', 'souvenir', 'home'])
-const dock = { life: '生活', grow: '种植', shop: '商店', bag: '背包', friends: '好友' }
+const emit = defineEmits(['refresh', 'open', 'souvenir', 'home', 'advance', 'skip'])
+const dock = computed(() => {
+  if (props.indoor)
+    return [
+      ['wardrobe', '换装', 'hollyBow.svg'],
+      ['pet', '摸摸', 'cat.svg'],
+      props.island.life.houseLevel >= 2 ? ['kitchen', '厨房', 'carrot.svg'] : ['upgrade', '升级', 'shop.svg'],
+      ['room', '屋内', 'cabin.svg'],
+    ]
+  return [
+    ['grow', '种植', 'grow.svg'],
+    ['enter', '小屋', 'cabin.svg'],
+    ...(props.own
+      ? [
+          ['shop', '商店', 'shop.svg'],
+          ['life', '生活', 'life.svg'],
+        ]
+      : [
+          ['wardrobe', '换装', 'hollyBow.svg'],
+          ['account', props.island?.trial ? '保存' : '登录', 'friends.svg'],
+        ]),
+  ]
+})
 </script>
 
 <template>
   <div class="bottom">
     <Transition name="notify">
       <button v-if="offline" class="glass notice" @click="emit('refresh')" :disabled="busy">
-        <RotateCcw :size="17" /> {{ busy ? '连接中…' : '连接中断，点此重试' }}
+        <RotateCcw :size="17" /> {{ busy ? '正在连接…' : '连接中断，点此重试' }}
       </button>
       <div v-else-if="toast" :key="toast" class="glass notice" role="status">{{ toast }}</div>
-    </Transition>
-    <nav v-if="own" class="glass dock" aria-label="小岛活动">
+      <div v-else-if="task" class="glass notice quest" key="task" role="group" aria-label="新手任务">
+        <button class="quest-act" :disabled="busy" @click="emit('advance')">
+          <span class="step" :style="{ '--step': (task.n / 6) * 100 + '%' }">{{ task.n }}/6</span>
+          <span :key="task.id + task.n" aria-live="polite">{{ task.text }}</span>
+          <ArrowRight :size="16" />
+        </button>
+        <button
+          aria-label="跳过新手任务"
+          title="跳过新手任务"
+          class="skip"
+          :disabled="busy"
+          @click="emit('skip')"
+        >
+          <X :size="17" />
+        </button>
+      </div>
       <button
-        v-for="(label, id) in dock"
-        :key="id"
-        :aria-description="id === 'friends' && incoming ? incoming + ' 条好友申请' : undefined"
-        @click="emit('open', id)"
-        :disabled="!island"
+        v-else-if="showSave && !own && !destination"
+        class="glass notice"
+        @click="emit('open', 'account')"
       >
-        <span
-          ><img :src="'/art/' + id + '.svg'" alt="" />
+        注册保留小岛 <ArrowRight :size="17" />
+      </button>
+    </Transition>
+    <nav v-if="island && !destination" class="glass dock" :aria-label="indoor ? '屋内活动' : '小岛活动'">
+      <button
+        v-for="[id, label, art] in dock"
+        :key="id"
+        :aria-description="
+          id === 'life' && incoming ? incoming + ' 条好友申请' : id === 'account' ? '登录 / 注册' : undefined
+        "
+        @click="emit('open', id)"
+      >
+        <span>
+          <img :src="'/art/' + art" alt="" />
           <Transition name="badge"
-            ><i
-              v-if="
-                island &&
-                ((id === 'life' && !island.claimed) ||
-                  (id === 'grow' && ready >= 0) ||
-                  (id === 'friends' && incoming))
-              "
-            ></i
+            ><i v-if="(id === 'grow' && ready >= 0) || (id === 'life' && incoming)"></i
           ></Transition>
         </span>
         {{ label }}
       </button>
     </nav>
-    <div v-else-if="island" class="glass mooring">
+    <div v-else-if="island && destination" class="glass mooring">
       <img src="/art/boat.webp" alt="" />
-      <div v-if="destination?.expedition">
+      <div v-if="destination.expedition">
         <strong>{{ destination.name }}</strong>
         <small v-if="souvenirFound">已收藏 · {{ souvenirs[destination.expedition][0] }}</small>
         <button v-else-if="fallback" class="pill" @click="emit('souvenir', destination.expedition)">
@@ -64,15 +106,43 @@ const dock = { life: '生活', grow: '种植', shop: '商店', bag: '背包', fr
         <strong>{{ destination.username }}</strong>
         <small>{{ destination.name }} · 第 {{ destination.day }} 天</small>
       </div>
-      <div v-else>
-        <strong>想拥有自己的小岛？</strong>
-        <small>种花、攒金币，开船去看朋友</small>
-      </div>
       <button v-if="visiting" class="pill host" @click="emit('open', 'host')">互动</button>
-      <button v-if="destination" class="pill" @click="emit('home')" aria-label="返航回家">
+      <button class="pill" @click="emit('home')" aria-label="返航回家">
         <Sailboat :size="18" />返航<span class="long-label">回家</span>
       </button>
-      <button v-else class="pill" @click="emit('open', 'account')">登录 / 注册</button>
     </div>
   </div>
 </template>
+<style scoped>
+.dock { width:min(348px,calc(100vw - 30px)); border-radius:30px; padding:6px 9px; gap:4px }
+.dock button { font-weight:600; font-size:.83rem; gap:1px; padding:4px 0 }
+.dock img { width:43px; height:43px }
+.quest { padding:3px 4px 3px 6px; gap:0; max-width:calc(100vw - 38px); border-radius:32px }
+.quest-act { gap:9px; font-size:.91rem; text-align:left; border-radius:26px; padding-right:8px }
+.quest-act svg { color:var(--accent-text) }
+.quest-act span + span { animation:next-task var(--motion-panel) var(--ease-out) }
+.step { display:grid; place-items:center; position:relative; isolation:isolate; flex:none; width:37px; height:37px; border-radius:50%; background:conic-gradient(var(--accent-text) var(--step),var(--fill-2) 0); font-size:.73rem; color:var(--accent-text); font-variant-numeric:tabular-nums }
+.step:before { position:absolute; content:''; inset:3px; z-index:-1; border-radius:inherit; background:var(--bg-cell) }
+.skip { position:relative; border-radius:50%; color:var(--label-2) }
+.skip:before { position:absolute; left:0; background:var(--fill-2); content:''; width:1px; height:18px }
+@keyframes next-task { from { opacity:0; transform:translateY(3px) } }
+@media (max-width:620px) {
+  .dock { max-width:322px; padding:5px 8px }
+  .dock img { width:39px; height:39px }
+  .notice { max-width:calc(100vw - 52px); bottom:calc(100% + 12px) }
+}
+@media (max-height:610px) {
+  .dock img { width:31px; height:31px }
+  .dock { padding:3px 8px; border-radius:23px; max-width:294px }
+  .dock button { font-size:.76rem }
+  .quest { bottom:calc(100% + 6px); min-height:44px; padding-block:0 }
+  .quest-act { font-size:.84rem }
+  .step { width:32px; height:32px }
+}
+@media (orientation:landscape) and (max-height:490px) {
+  .dock { flex-direction:column; max-width:68px; padding:8px 6px; gap:0 }
+  .dock button { flex:0 1 auto; gap:0; line-height:1.1 }
+  .dock img { width:29px; height:29px }
+  .quest, .notice { position:fixed; bottom:0; left:calc(50vw - var(--edge)); translate:-50% }
+}
+</style>

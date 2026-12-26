@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { tileColors } from '../home/perks.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 // Local +Z faces the path. All the parts are static, including the glazing.
@@ -16,7 +17,7 @@ export function makeCottage() {
     glass = 0x458899,
     shadow = 0x5c3830,
     brass = 0xffbd44
-  const clay = [0xe74a2a, 0xf35931, 0xf76633, 0xe9512a, 0xfd6134]
+  const clay = tileColors[1]
 
   function add(parent, geometry, color, x, y, z) {
     if (!paints.has(color)) paints.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.83 }))

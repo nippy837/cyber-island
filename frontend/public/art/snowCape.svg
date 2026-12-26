@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <defs>
+    <linearGradient id="r" x2=".66" y2="1"><stop stop-color="#ff7160"/><stop offset=".55" stop-color="#ed2139"/><stop offset="1" stop-color="#ae122d"/></linearGradient>
+    <linearGradient id="s" x2="0" y2="1"><stop stop-color="#fffdf1"/><stop offset=".5" stop-color="#fff7e6"/><stop offset="1" stop-color="#e5bdaa"/></linearGradient>
+    <path id="star" fill="none" stroke="#fff6c0" stroke-linecap="round" stroke-width="2.3" d="M0-6V6M-5.2-3 5.2 3M-5.2 3 5.2-3"/>
+    <g id="lapel">
+      <path fill="url(#r)" d="M34 21Q18 26 6 63q11 9 21 9 12-11 22-40Z"/>
+      <path stroke="#ffba3d" fill="none" stroke-width="2.3" d="M10 57q7 6 22 5"/>
+      <use href="#star" transform="translate(25 48)"/>
+      <path fill="none" stroke-linecap="round" stroke="url(#s)" stroke-width="9" d="M48 35Q33 73 24 72 6 69 7 64"/>
+    </g>
+  </defs>
+  <ellipse fill="#793638" opacity=".1" cx="48" cy="81" rx="38" ry="4"/>
+  <path fill="#971432" d="M8 61Q24 21 48 20q24 1 40 41-13 26-40 19T8 61Z"/>
+  <path d="M18 72Q40 85 75 73" stroke="url(#s)" stroke-width="8" fill="none"/>
+  <use href="#lapel"/><use href="#lapel" transform="translate(96 0) scale(-1 1)"/>
+  <ellipse fill="#821626" cx="48" cy="23" rx="19" ry="7"/>
+  <path d="M30 23Q47 39 66 23" stroke="url(#s)" stroke-linecap="round" stroke-width="14" fill="none"/>
+  <path fill="#157953" d="M48 34Q34 36 33 24q12 2 15 10 7-10 17-9-3 12-17 9Z"/>
+  <circle cx="48" cy="39" r="7" fill="#ffbb26"/><circle cx="46" cy="37" r="2.3" fill="#fff0a4"/>
+  <circle cx="48" cy="42" r="1.8" fill="#85402e"/>
+</svg>

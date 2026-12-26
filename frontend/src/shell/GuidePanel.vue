@@ -1,82 +1,50 @@
 <script setup>
-import { Apple } from '@lucide/vue'
-defineProps({ own: Boolean, rules: Object, destination: Object })
-const emit = defineEmits(['open'])
+import { ChevronRight } from '@lucide/vue'
+defineProps({ own: Boolean, destination: Object })
+defineEmits(['open'])
 </script>
 
 <template>
-  <div class="rows guide">
-    <div>
-      <img src="/art/daily.svg" alt="" /><span
-        >登录后经营小岛<small
-          >新岛从 1 级、0 金币起步。签到得 {{ rules.daily.coins }} 金币和
-          {{ rules.daily.xp }} 经验，按北京时间零点刷新。</small
-        ></span
-      >
-    </div>
-    <div>
-      <Apple :size="40" color="#e44b32" />
-      <span
-        >摘红苹果<small
-          >点树上或草地上的红苹果，每颗得 {{ rules.apple.coins }} 金币和 {{ rules.apple.xp }} 经验。{{
-            rules.appleSeconds / 60
-          }}
-          分钟后重新长熟，离线也会长。试试点点灯塔、信箱和海鸥。</small
-        ></span
-      >
-    </div>
-    <div>
-      <img src="/art/grow.svg" alt="" /><span
-        >种花赚金币<small
-          >点空花圃选种，点成熟的花只收这一朵。点「种植」也能免费播种。花期越长，平均每分钟收获的金币和经验越多。三个花圃可一起种，离线也会生长，雨天更快。</small
-        ></span
-      >
-    </div>
-    <div>
-      <img src="/art/boat.webp" alt="" /><span
-        >乘船拜访<small
-          >点底栏「好友」，输入对方的注册昵称，等对方同意。花 {{ rules.prices.boat }} 金币买下帆船，升到
-          {{ rules.sailingLevel }} 级后点船，选好友「拜访」。默认小猫出行，{{
-            rules.humanLevel
-          }}
-          级可以在「出行形象」定制小人。</small
-        ></span
-      >
-    </div>
-    <div>
-      <img src="/art/garland.svg" alt="" />
-      <span>打扮小猫<small>在商店买下服饰就会穿上。点小猫进衣橱换装，出门做客也会带上这身搭配。</small></span>
-    </div>
-    <div>
-      <img src="/art/diamond.svg" alt="" /><span
-        >海鸥的礼物<small
-          >鸟群中偶尔有一只叼着礼物。点它或沙滩上的礼物，收入背包并获得
-          {{ rules.gullXp }} 经验。拾取后一小时内会随机再来。</small
-        ></span
-      >
-    </div>
+  <div v-if="!destination" class="guide">
+    <button class="feature" @click="$emit('open', 'startGuide')">
+      <img src="/art/carrot.svg" alt="" />
+      <span>新手任务<small>种一份菜，给小猫煮汤</small></span>
+      <ChevronRight :size="19" />
+    </button>
+    <details>
+      <summary>怎样赚金币？</summary>
+      <p>点红苹果就能摘。点空地免费种菜或种花，成熟后轻点收获。离线也会长大。</p>
+    </details>
+    <details>
+      <summary>怎样进屋和升级？</summary>
+      <p>点屋顶或底栏的「小屋」。点衣橱换装，点灯开关，点小猫摸摸。点「屋内」可以升级和查看房间里的物件。</p>
+    </details>
+    <details>
+      <summary>怎样看清小细节？</summary>
+      <p>双指缩放，放大后拖动平移。双指转向或鼠标右键拖动。点右侧取景框可以跟着小猫走，点准星回到全景。</p>
+    </details>
+    <details v-if="own">
+      <summary>怎样布置和拜访？</summary>
+      <p>长按房屋、树木或摆件来移动。在「生活」里打开背包，或找好友出航。点头像看等级和解锁条件。</p>
+    </details>
+    <details v-else open>
+      <summary>试玩进度如何保存？</summary>
+      <p>注册会保留当前试玩。登录已有账号会回到原岛。试玩一小时不操作或服务重启后会结束。</p>
+      <button class="primary" @click="$emit('open', 'account')">登录 / 注册</button>
+    </details>
   </div>
-  <p>
-    点底栏「生活」看日记、养猫和建设家园。点信箱读日记，点码头钓鱼，点小屋升级或布置，点灯塔选择探险航线。好友来访时可以互相挥手、合影，访客点「互动」还能浇花、留言和送礼。
+  <p v-else>
+    {{
+      destination.expedition ? '点岛上的纪念物收藏，点「返航」回家。' : '用「互动」浇水或送礼。收成留给岛主。'
+    }}
   </p>
-  <p>
-    初遇纪念树会陪着小岛一起长大。建岛第七天，去「生活 → 纪念树」就能把它摆在喜欢的地方。
-  </p>
-  <p>
-    每周一换季。看看码头右边的纪念物，点一下就能收藏。好友来过后，找找脚印、花瓶和邮箱旁的信，也可以问问小猫。
-  </p>
-  <p>
-    从「生活 →
-    时光相册」回看往日小岛，也能拍下现在。想安静看海，点扶手椅或在设置中打开陪伴模式，轻触画面或移动鼠标唤回按钮。
-  </p>
-  <p>按住标题栏可以拖开面板，双击标题回到原位。手机上往下拉可只留标题，轻点标题展开。</p>
-  <p>小岛默认有海浪声，下雨时能听见雨声。点右上角喇叭可以静音，也可以在「设置 → 背景音乐」换成自己的歌。</p>
-  <p>登岛的前七天，松树、苹果树、灌木和野花会慢慢长高。小屋和灯塔会在夜里点灯。</p>
-  <p>
-    长按小屋、树、苹果或装饰可以移动或收起。小屋、树和装饰还能旋转。在「背包 →
-    布置小岛」里可以放回物品。点国王高背椅请猫咪入座，皇冠和斗篷可以在猫咪页面穿脱。
-  </p>
-  <p>点天气可以预览四季。留心跃出海面的小鱼和花丛里的蝴蝶，遇到漂流瓶记得点开读信。</p>
-  <button v-if="own" class="primary" @click="emit('open', 'grow')">去种花</button>
-  <button v-else-if="!destination" class="primary" @click="emit('open', 'account')">登录 / 注册</button>
 </template>
+<style scoped>
+.feature { display:flex; width:100%; padding:12px; text-align:left; gap:12px; background:var(--bg-cell); border-radius:18px; margin-bottom:10px }
+.feature img { width:48px; height:48px }
+.feature span { flex:1 }
+details { border-bottom:1px solid var(--fill-2); padding:2px 3px }
+summary { padding:13px 0; cursor:pointer; font-weight:600; color:var(--accent-text) }
+p { margin-top:2px }
+.primary { margin:0 0 10px }
+</style>

@@ -4,10 +4,10 @@ import {
   ChevronLeft,
   X,
   Camera,
-  Armchair,
+  ScanSearch,
+  Heart,
   Sparkles,
   Flower2,
-  Sprout,
   Fish,
   Sailboat,
   LockKeyhole,
@@ -28,7 +28,10 @@ import { useScene } from './world/useScene.js'
 import { useEncounters } from './world/useEncounters.js'
 import { flyCoin } from './shell/flyCoin.js'
 import { chime } from './shell/sound.js'
-import { remaining } from './garden/seeds.js'
+import { useHome } from './home/useHome.js'
+import HousePanel from './home/HousePanel.vue'
+import CloseUp from './home/CloseUp.vue'
+import CatWardrobe from './life/CatWardrobe.vue'
 import { titles, lifePages } from './shell/pages.js'
 import { souvenirs } from './life/catalog.js'
 import IslandDock from './shell/IslandDock.vue'
@@ -77,7 +80,10 @@ const mode = ref('')
 const replay = shallowRef(null)
 const current = computed(() => destination.value || island.value)
 const own = computed(() => !!username.value && !destination.value)
+const legacy = computed(() => !username.value && island.value?.revision > 0 && !island.value.trial)
 const accountLabel = computed(() => username.value || '登录 / 注册')
+// WebKit 会在弹层关闭时给触摸进入的小屋恢复键盘焦点。只在键盘导航时画全屏焦点框。
+const pointerControls = ref(false)
 const coins = ref(null)
 
 const header = ref(null)
@@ -136,12 +142,11 @@ const {
   error,
   bubble,
   notify,
-  onTalk: (...args) => talk(...args),
+  onTalk: (...args) => handleScene(...args),
   onGarden: (...args) => garden(...args),
   onPick: (...args) => pickApple(...args),
 })
-const { plots, chosenPlot, ready, countdown, pickApple, garden, harvest } = useGarden(store, {
-  own,
+const { plots, chosenPlot, ready, flowerReady, pickApple, garden, plant, harvest } = useGarden(store, {
   current,
   destination,
   sound,
@@ -149,13 +154,42 @@ const { plots, chosenPlot, ready, countdown, pickApple, garden, harvest } = useG
   open,
   notify,
   say,
-  action,
   close,
-  gardenScene(index) {
-    const point = scene.value?.dropApple(index)
-    if (!calm.value) flyCoin(point, header.value?.balance, coins.value)
+  legacy,
+  effect(part, type, point) {
+    const world = scene.value
+    if (!world) return
+    const apple = type === 'PICK_APPLE'
+    if (apple) point = world.dropApple(Number(part.slice(5))) ?? point
+    else {
+      if (type === 'PLANT') world.lookAtPart(part)
+      world.burst(part)
+    }
+    if (!calm.value && type !== 'PLANT') {
+      flyCoin(point || { x: innerWidth / 2, y: innerHeight * 0.44 }, header.value?.balance, coins.value)
+    }
   },
 })
+const home = useHome(store, {
+  scene,
+  canvas,
+  dialog,
+  mode,
+  plots,
+  notify,
+  open,
+  close,
+  destination,
+  own,
+  clearFeedback,
+  sound,
+  legacy,
+  pickApple,
+  harvest,
+  fallback,
+  runLife,
+})
+const { indoor, task, heart, showSave } = home
 const { startEdit, finishEdit, useItem, pickLoot, gullAway } = useDecor(store, {
   scene,
   editing,
@@ -198,10 +232,44 @@ const {
   notify,
   loaded,
   beforeSail() {
+    home.leave()
     clearFeedback()
     coins.value.replaceChildren()
   },
 })
+// 室内、本人小岛和访客岛有各自的操作范围。点击自然景物优先给画面反馈。
+function handleScene(part, point) {
+  if (mode.value || !current.value) return
+  if (indoor.value) {
+    if (part.startsWith('room:')) return home.interact(part.slice(5))
+    return
+  }
+  if (part === 'ball' || part === 'umbrella') return scene.value?.playBeach(part)
+  if (part.startsWith('bed:')) return garden(island.value.plots.length + Number(part.slice(4)), point)
+  if (!destination.value) {
+    if (part === 'house' || part === 'attic') return open('enter')
+    if (part === 'cat') return home.pet(point)
+    if (part === 'area:garden') return open('grow', island.value.plots.length)
+    if (['grass', 'sand', 'soil', 'cloud', 'rock', 'path', 'sea', 'smoke', 'bush'].includes(part)) return
+  }
+  return talk(part, point)
+}
+
+async function upgrade() {
+  if (await runLife('UPGRADE')) {
+    close()
+    const level = island.value.life.houseLevel
+    if (indoor.value) {
+      const furniture = { 2: 'stove', 3: 'scope', 4: 'radio', 5: 'greenhouse' }
+      scene.value?.lookAtPart(furniture[level])
+    } else {
+      scene.value?.lookAtPart('house')
+      scene.value?.burst('house')
+    }
+    notify('已升级为' + island.value.rules.houses[level].name)
+  }
+}
+
 const talk = useEncounters({
   readPage,
   island,
@@ -259,7 +327,8 @@ async function findSouvenir(id) {
 }
 
 async function runLife(type, value = '') {
-  if (!own.value || busy.value) return false
+  if (busy.value || destination.value || legacy.value) return false
+  if (!own.value && !['PET', 'SOUP', 'UPGRADE'].includes(type)) return false
   const before = island.value
   if (type === 'REVISIT') {
     if (before.life.exploredOn[value] !== before.today || !before.placed.includes('boat')) return false
@@ -272,6 +341,15 @@ async function runLife(type, value = '') {
   }
   if (sound.value) chime()
   const after = island.value
+  if (type === 'HOUSE') {
+    if (indoor.value) home.leave()
+    else {
+      close()
+      scene.value?.lookAtPart('house')
+      scene.value?.burst('house')
+    }
+    notify('已换成' + after.rules.houses[after.life.house].name)
+  }
   if (type === 'CAST' && loaded.value) {
     close()
     notify('已抛竿，等浮漂动了再收竿')
@@ -322,6 +400,19 @@ function exitFocus() {
 }
 
 function open(id, plot = null) {
+  if (!island.value && !offline.value) return
+  if (offline.value) return request()
+  if (legacy.value && !['account', 'settings', 'guide', 'weather', 'rest', 'lens'].includes(id))
+    id = 'account'
+  if (id === 'enter') return home.enter()
+  if (id === 'outside') return home.leave()
+  if (id === 'pet') return home.pet()
+  if (id === 'startGuide') return home.guide(true)
+  if (
+    indoor.value &&
+    ['grow', 'edit', 'friends', 'explore', 'fishing', 'trees', 'weather', 'life'].includes(id)
+  )
+    home.leave()
   if (id === 'rest' || (id === 'album' && own.value)) {
     if (!loaded.value) return notify('开启 3D 画面后就能使用')
     if (id === 'album') previewSky(null)
@@ -332,12 +423,11 @@ function open(id, plot = null) {
     return
   }
   bubble.value = null
-  if (!island.value && !offline.value) return
-  if (offline.value) return request()
   if (
     !own.value &&
     !(id === 'host' && visiting.value) &&
     !(id === 'music' && username.value) &&
+    !(!destination.value && ['grow', 'room', 'upgrade', 'kitchen', 'lens', 'wardrobe'].includes(id)) &&
     !['account', 'guide', 'settings', 'weather'].includes(id)
   )
     id = destination.value ? 'guide' : 'account'
@@ -350,13 +440,14 @@ function open(id, plot = null) {
 
 function changeIsland(message) {
   exitFocus()
+  home.reset()
   cancelPassage()
   clearFeedback()
   previewSky(null)
   if (editing.value) scene.value?.edit(null)
   destination.value = null
   panel.value = ''
-  scene.value?.reset()
+  scene.value?.reset(true)
   coins.value?.replaceChildren()
   notify(message)
 }
@@ -393,16 +484,22 @@ async function action(type, value, message, stay = false, extras) {
       crossing: !!sailing,
       arranging: !!editing,
       focused: !!mode,
+      indoor,
     }"
     :inert="!!sailing"
+    @pointerdown.capture="pointerControls = true"
+    @keydown.capture="pointerControls = false"
+    @keydown="home.keyRoom"
   >
     <canvas
       v-show="!fallback"
       :inert="!!mode"
       ref="canvas"
-      :class="{ loaded }"
+      :class="{ loaded, 'pointer-controls': pointerControls }"
       tabindex="0"
-      aria-label="小岛全景，左右方向键旋转，加减键缩放，Home 键复位"
+      :aria-label="
+        (indoor ? '小屋内景' : '小岛全景') + '，方向键旋转，Shift 加方向键平移，加减键缩放，Home 键复位'
+      "
       @keydown="keyCamera"
     />
     <div v-if="fallback" class="still" role="img" aria-label="小岛静态全景"></div>
@@ -432,7 +529,17 @@ async function action(type, value, message, stay = false, extras) {
       </div>
     </Transition>
 
+    <div
+      v-if="heart && !indoor && !calm"
+      :key="heart.id"
+      :style="{ left: heart.x + 'px', top: heart.y + 'px' }"
+      aria-hidden="true"
+      class="heart-wisp"
+    >
+      <Heart fill="currentColor" :size="33" />
+    </div>
     <IslandHeader
+      :indoor="indoor"
       ref="header"
       :key="username || ''"
       :own="own"
@@ -442,7 +549,6 @@ async function action(type, value, message, stay = false, extras) {
       :island="island"
       :sound="audible"
       :sound-label="soundLabel"
-      :account-label="accountLabel"
       :climate="climate"
       :scene-night="sceneNight"
       :preview="preview"
@@ -457,24 +563,18 @@ async function action(type, value, message, stay = false, extras) {
       </div>
     </Transition>
 
-    <div ref="marker" class="pin" v-show="loaded && own && !moved">
-      <button @click="garden" :aria-label="ready >= 0 ? '收获鲜花' : '打开花圃'" :disabled="busy">
-        <span :class="{ ripe: ready >= 0 }">
-          <template v-if="ready >= 0"><Flower2 :size="19" />收获</template>
-          <template v-else-if="Number.isFinite(countdown)"
-            ><Sprout :size="18" />{{ remaining(countdown) }}</template
-          >
-          <template v-else><Sprout :size="24" fill="#a6e557" /></template>
-        </span>
+    <div ref="marker" class="pin" v-show="loaded && !destination && !indoor && !moved && flowerReady >= 0">
+      <button @click="harvest(flowerReady)" aria-label="收获鲜花" :disabled="busy">
+        <span class="ripe"><Flower2 :size="19" />收获</span>
       </button>
     </div>
 
-    <div ref="fishPin" hidden class="pin fish-pin" v-show="own && !moved && island?.life.biteAt">
+    <div ref="fishPin" hidden class="pin fish-pin" v-show="own && !indoor && !moved && island?.life.biteAt">
       <button :disabled="busy || !fishReady" @click="fishAtPier">
         <span><Fish :size="18" />{{ fishReady ? '收竿' : '等鱼' }}</span>
       </button>
     </div>
-    <div ref="boatPin" hidden class="pin boat-pin" v-show="own && !moved">
+    <div ref="boatPin" hidden class="pin boat-pin" v-show="own && !indoor && !moved">
       <button @click="open('friends')" aria-label="乘船拜访">
         <span
           ><LockKeyhole v-if="island && island.level < island.rules.sailingLevel" :size="16" /><Sailboat
@@ -484,7 +584,7 @@ async function action(type, value, message, stay = false, extras) {
         >
       </button>
     </div>
-    <div ref="lootPin" hidden class="pin loot-pin" v-show="own && !moved">
+    <div ref="lootPin" hidden class="pin loot-pin" v-show="own && !indoor && !moved">
       <button @click="pickLoot()" :disabled="busy" aria-label="拾取海鸥掉落物">
         <Sparkles :size="19" fill="#ffd342" />
       </button>
@@ -492,7 +592,13 @@ async function action(type, value, message, stay = false, extras) {
 
     <aside v-if="loaded" aria-label="视角">
       <Transition name="notify">
-        <button v-if="company" class="glass round" @click="greet" aria-label="挥挥手" title="挥挥手">
+        <button
+          v-if="company && !indoor"
+          class="glass round"
+          @click="greet"
+          aria-label="挥挥手"
+          title="挥挥手"
+        >
           <Hand />
         </button> </Transition
       ><Transition name="notify"
@@ -507,20 +613,20 @@ async function action(type, value, message, stay = false, extras) {
         </button> </Transition
       ><button
         v-if="!destination"
-        class="glass round rest-toggle"
-        title="陪伴模式"
-        aria-label="陪伴模式"
-        @click="open('rest')"
+        class="glass round lens-button"
+        title="拉近看看"
+        aria-label="拉近看看"
+        @click="open('lens')"
       >
-        <Armchair />
+        <ScanSearch />
       </button>
       <button class="glass round" title="拍张照片" aria-label="拍张照片" @click="snapshot">
         <Camera />
       </button>
       <div class="glass zoom">
-        <button aria-label="放大" title="放大" @click="scene.zoom(1.2)"><Plus /></button>
+        <button aria-label="放大" title="放大" @click="scene.zoom(1.4)"><Plus /></button>
         <i></i>
-        <button aria-label="缩小" title="缩小" @click="scene.zoom(1 / 1.2)"><Minus /></button>
+        <button aria-label="缩小" title="缩小" @click="scene.zoom(1 / 1.4)"><Minus /></button>
       </div>
     </aside>
 
@@ -537,6 +643,11 @@ async function action(type, value, message, stay = false, extras) {
       />
     </Transition>
     <IslandDock
+      :indoor="indoor"
+      :task="task"
+      :show-save="showSave"
+      @advance="home.advance"
+      @skip="home.guide(false)"
       :own="own"
       :island="island"
       :incoming="incoming"
@@ -605,13 +716,33 @@ async function action(type, value, message, stay = false, extras) {
               @move="startEdit"
               :read-page="readPage"
               v-if="own && lifePages[panel]"
+              :incoming="incoming"
               :page="panel"
               :island="island"
               :now="now"
               :busy="busy"
               :run="runLife"
-              @equip="useItem"
               @open="open"
+            />
+            <CloseUp v-else-if="panel === 'lens'" :island="island" :indoor="indoor" @look="home.observe" />
+            <HousePanel
+              v-else-if="['room', 'upgrade', 'kitchen'].includes(panel)"
+              :island="island"
+              :own="own"
+              :loaded="loaded"
+              :busy="busy"
+              :page="panel"
+              @open="open"
+              @interact="home.interact"
+              @cook="home.cook"
+              @upgrade="upgrade"
+            />
+            <CatWardrobe
+              v-else-if="panel === 'wardrobe'"
+              :island="island"
+              :busy="busy"
+              :trial="!own"
+              @equip="useItem"
             />
             <TravelPanel
               v-else-if="panel === 'avatar' && own"
@@ -679,7 +810,8 @@ async function action(type, value, message, stay = false, extras) {
               </template>
               <AccountForm
                 v-else
-                :has-progress="island.revision > 0"
+                :has-progress="legacy"
+                :trial="island.trial"
                 :busy="busy"
                 :error="error"
                 @edit="error = ''"
@@ -695,13 +827,7 @@ async function action(type, value, message, stay = false, extras) {
               @preview="previewSky"
             />
 
-            <GuidePanel
-              v-else-if="panel === 'guide'"
-              :own="own"
-              :rules="island.rules"
-              :destination="destination"
-              @open="open"
-            />
+            <GuidePanel v-else-if="panel === 'guide'" :own="own" :destination="destination" @open="open" />
             <RewardPanel
               v-else-if="panel === 'daily'"
               :island="island"
@@ -718,20 +844,26 @@ async function action(type, value, message, stay = false, extras) {
               :now="now"
               :busy="busy"
               @harvest="harvest"
-              @action="action"
+              @plant="plant"
+              @focus="open"
               @pick="pickApple"
             />
-            <InventoryPanel
-              v-else-if="panel === 'shop' || panel === 'bag'"
-              :island="island"
-              :busy="busy"
-              :in-bag="panel === 'bag'"
-              :gull-away="gullAway"
-              :fallback="fallback"
-              @item="useItem"
-              @loot="pickLoot()"
-              @open="open"
-            />
+            <template v-else-if="panel === 'shop' || panel === 'bag'">
+              <button v-if="panel === 'shop'" class="friends-link" @click="open('bag')">
+                <img src="/art/bag.svg" width="36" height="36" alt="" /> 我的背包
+                <ChevronLeft style="rotate: 180deg" :size="18" />
+              </button>
+              <InventoryPanel
+                :island="island"
+                :busy="busy"
+                :in-bag="panel === 'bag'"
+                :gull-away="gullAway"
+                :fallback="fallback"
+                @item="useItem"
+                @loot="pickLoot()"
+                @open="open"
+              />
+            </template>
             <ProfilePanel
               v-else-if="panel === 'profile'"
               :island="island"

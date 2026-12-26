@@ -1,9 +1,21 @@
 <script setup>
-import MovingNumber from '../shared/MovingNumber.vue'
+import { computed } from 'vue'
 import { ChevronRight, Paintbrush, Sailboat } from '@lucide/vue'
-import { items, treasures, wardrobeHint } from './furnishings.js'
-defineProps({ island: Object, busy: Boolean, inBag: Boolean, gullAway: Boolean, fallback: Boolean })
+import { items, treasures } from './furnishings.js'
+import MovingNumber from '../shared/MovingNumber.vue'
+
+const props = defineProps({
+  island: Object,
+  busy: Boolean,
+  inBag: Boolean,
+  gullAway: Boolean,
+  fallback: Boolean,
+})
 const emit = defineEmits(['open', 'loot', 'item'])
+// 服饰集中在有实装预览的衣橱，商店和背包只展示岛上的实物。
+const objects = computed(() =>
+  Object.keys(items).filter((id) => !items[id].wear && (!props.inBag || props.island.owned.includes(id)))
+)
 </script>
 
 <template>
@@ -21,46 +33,69 @@ const emit = defineEmits(['open', 'loot', 'item'])
         <b>{{ island.collection[key] }}</b>
       </div>
     </div>
-    <p class="between">
-      海鸥的礼物 · 每件 +{{ island.rules.gullXp }} 经验
-      <small v-if="gullAway">一小时内随机飞回</small>
-      <button v-else class="pill" :disabled="busy" @click="emit('loot')">拾取</button>
+    <p v-if="!gullAway" class="between">
+      海鸥送来了礼物
+      <button class="pill" :disabled="busy" @click="emit('loot')">拾取</button>
     </p>
   </template>
-  <div v-if="inBag && !island.owned.length">
-    <button class="primary" @click="emit('open', 'shop')">去商店挑选装饰</button>
-  </div>
+  <button class="closet-link" @click="emit('open', 'wardrobe')">
+    <img src="/art/hollyBow.svg" width="42" height="42" alt="" />
+    猫咪衣橱
+    <small v-if="!island.owned.includes('snowCape')">圣诞礼物</small>
+    <ChevronRight :size="18" />
+  </button>
+  <button v-if="inBag && !objects.length" class="primary" @click="emit('open', 'shop')">去挑选装饰</button>
   <template v-else>
     <p class="between">
-      {{ inBag ? '收起的装饰随时可以放回。' : '买下后自动摆放或穿戴。'
-      }}<b><img src="/art/coin.svg" alt="金币" /><MovingNumber :value="island.coins" /></b>
+      {{ inBag ? '我的装饰' : '买下后自动摆放' }}
+      <b><img src="/art/coin.svg" alt="金币" /><MovingNumber :value="island.coins" /></b>
     </p>
     <div class="catalog">
-      <template v-for="(item, id) in items" :key="id">
-        <div v-if="!inBag || island.owned.includes(id)">
-          <img :src="'/art/' + item.art" alt="" />
-          <strong>{{ item.name }}</strong>
-          <small v-if="item.wear && island.placed.includes(id)" role="status">穿戴中</small>
-          <small v-else-if="item.hint">{{ wardrobeHint(id, island.placed) }}</small>
-          <button v-if="island.owned.includes(id)" class="pill" :disabled="busy" @click="emit('item', id)">
-            {{ island.placed.includes(id) ? item.remove || '收起' : item.wear || '摆放' }}
-          </button>
-          <button v-else :disabled="busy || island.coins < island.rules.prices[id]" class="pill" @click="emit('item', id)">
-            <img src="/art/coin.svg" alt="金币" />{{ island.rules.prices[id] }} · 购买
-          </button>
-        </div>
-      </template>
+      <div v-for="id in objects" :key="id">
+        <img :src="'/art/' + items[id].art" alt="" />
+        <strong>{{ items[id].name }}</strong>
+        <button v-if="island.owned.includes(id)" class="pill" :disabled="busy" @click="emit('item', id)">
+          {{ island.placed.includes(id) ? '收起' : '摆放' }}
+        </button>
+        <button
+          v-else
+          :disabled="busy || island.coins < island.rules.prices[id]"
+          class="pill"
+          @click="emit('item', id)"
+        >
+          <img src="/art/coin.svg" alt="金币" />{{ island.rules.prices[id] }} · 购买
+        </button>
+      </div>
     </div>
-    <button v-if="fallback && island.placed.includes('boat')" class="primary" @click="emit('open', 'friends')">
+    <button
+      v-if="fallback && island.placed.includes('boat')"
+      class="primary"
+      @click="emit('open', 'friends')"
+    >
       <Sailboat />乘船拜访
     </button>
-    <p
-      v-if="
-        !inBag &&
-        Object.keys(items).some((id) => !island.owned.includes(id) && island.coins < island.rules.prices[id])
-      "
-    >
-      签到、收获花果或卖鱼都能赚金币。
-    </p>
   </template>
 </template>
+<style scoped>
+.closet-link {
+  width: 100%;
+  padding: 7px 14px;
+  background: var(--bg-cell);
+  border-radius: 17px;
+  color: var(--label);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.closet-link img { margin-right: 2px }
+.closet-link small { margin-left: auto; color: var(--accent-text) }
+.closet-link svg { margin-left: auto }
+.closet-link small + svg { margin-left: 0 }
+.catalog > div { gap: 6px; padding-block: 11px }
+.catalog > div > img { width: 72px; height: 72px }
+.catalog > div:last-child:nth-child(odd) { grid-column: 1 / -1; flex-direction: row; gap: 12px; padding-inline: 12px }
+.catalog > div:last-child:nth-child(odd) .pill { margin-left: auto }
+@media (max-width: 375px) {
+  .catalog > div:last-child:nth-child(odd) { gap: 8px; font-size: .91rem }
+  .catalog > div:last-child:nth-child(odd) > img { width: 54px; height: 54px }
+}
+</style>

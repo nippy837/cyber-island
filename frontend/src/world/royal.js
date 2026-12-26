@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { box, cylinder, group, mesh, oval, ring, tau } from './shapes.js'
 import { model, sides, ivory } from './lifeShapes.js'
+import { bead, trim, fabric, sample } from './tailoring.js'
 
 const bronze = 0xc47a1b
 const gold = 0xffbb28
@@ -8,42 +9,6 @@ const light = 0xffe783
 const wine = 0x930f2d
 const velvet = 0xd91839
 const ruby = 0xf6314c
-
-// 小珠钉和雕花收尾共用紧凑网格。最后与所属物件合为一次绘制。
-const pearl = new T.SphereGeometry(1, 7, 5)
-function bead(root, color, x, y, z, radius, height = radius, depth = radius) {
-  const obj = mesh(root, pearl, color, x, y, z)
-  obj.scale.set(radius, height, depth)
-  return obj
-}
-
-function trim(p, color, radius, path) {
-  const points = path.map(([x, y, z]) => new T.Vector3(x, y, z))
-  const curve = new T.CatmullRomCurve3(points)
-  for (const point of [points[0], points.at(-1)]) bead(p, color, ...point.toArray(), radius)
-  mesh(p, new T.TubeGeometry(curve, Math.max(12, points.length * 2), radius, 6), color, 0, 0, 0)
-}
-
-function fabric(p, color, columns, rows, at) {
-  const vertices = [],
-    faces = []
-  for (let row = 0; row <= rows; ++row) {
-    for (let col = 0; col <= columns; ++col) {
-      vertices.push(...at(col / columns, row / rows))
-      if (row === rows || col === columns) continue
-      const i = row * (columns + 1) + col
-      const j = i + columns + 1
-      faces.push(i, i + 1, j, j, i + 1, j + 1)
-    }
-  }
-  const geometry = new T.BufferGeometry()
-  geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
-  geometry.setIndex(faces)
-  geometry.computeVertexNormals()
-  mesh(p, geometry, color, 0, 0, 0)
-}
-
-const sample = (steps, at) => Array.from({ length: steps + 1 }, (_, i) => at(i / steps))
 
 // 靠背上宽中窄，双拱轮廓向中间收。两组斜向缝线的交点向内凹陷。
 function upholstery(root) {

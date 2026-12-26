@@ -1,9 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import {
-  PencilLine,
-  UserRound,
-  ChevronRight,
+  ChevronLeft,
   Cloud,
   CloudDrizzle,
   CloudFog,
@@ -12,7 +10,6 @@ import {
   CloudSnow,
   Sun,
   Moon,
-  Plus,
   Volume2,
   VolumeX,
   Settings,
@@ -29,7 +26,7 @@ const props = defineProps({
   island: Object,
   sound: Boolean,
   soundLabel: String,
-  accountLabel: String,
+  indoor: Boolean,
   climate: Object,
   sceneNight: Boolean,
   preview: Object,
@@ -49,82 +46,70 @@ const weatherIcons = {
   fog: CloudFog,
 }
 const skyIcon = computed(() =>
-  props.climate.weather === 'clear' && props.sceneNight ? Moon : weatherIcons[props.climate.weather],
+  props.climate.weather === 'clear' && props.sceneNight ? Moon : weatherIcons[props.climate.weather]
 )
 const skyName = computed(() =>
   props.preview?.wonder
     ? wonders[props.preview.wonder]
     : props.climate.weather === 'clear' && props.sceneNight
       ? '晴夜'
-      : skies[props.climate.weather].name,
+      : skies[props.climate.weather].name
 )
 </script>
 
 <template>
   <header>
+    <button v-if="indoor" class="glass door-back" aria-label="出门" @click="emit('open', 'outside')">
+      <ChevronLeft :size="19" /> 出门
+    </button>
     <button
+      v-else
       class="glass profile"
       :aria-label="own ? '我的小岛，修改岛名' : '玩法说明'"
       @click="emit('open', own ? 'profile' : 'guide')"
     >
       <img :src="profileImage" alt="" />
       <span>
-        <strong>{{ current?.name || '小满岛' }} <PencilLine v-if="own" :size="15" /></strong>
+        <strong>{{ current?.name || '小满岛' }}</strong>
         <small v-if="own" class="level"
-          ><MovingNumber :value="island.level" /> 级 · <span class="xp-label">经验 </span
-          ><MovingNumber :value="island.xp % island.rules.xpPerLevel" />/{{ island.rules.xpPerLevel }}</small
+          ><MovingNumber :value="island.level" /> 级 ·
+          <MovingNumber :value="island.xp % island.rules.xpPerLevel" />/{{ island.rules.xpPerLevel }}</small
         >
-        <small v-else>{{
-          destination?.expedition ? '远航探索中' : visiting ? '拜访中 · ' + destination.level + ' 级' : '游客漫游'
-        }}</small>
+        <small v-else>{{ destination?.expedition ? '远航中' : visiting ? '拜访中' : '试玩' }}</small>
       </span>
-    </button>
-    <button v-if="own" class="glass account-entry" :disabled="!island" @click="emit('open', 'account')">
-      <UserRound :size="17" /><span>{{ accountLabel }}</span
-      ><ChevronRight :size="15" />
-    </button>
-    <button
-      class="glass weather"
-      :class="{ previewing: preview }"
-      :aria-label="preview ? '结束天气预览' : '岛上天气，' + seasons[climate.season] + '季' + skyName"
-      @click="preview ? emit('stopPreview') : emit('open', 'weather')"
-    >
-      <span class="icon-swap"
-        ><Transition name="icon">
-          <component
-            :is="skyIcon"
-            :key="climate.weather"
-            :size="22"
-            :class="climate.weather === 'clear' && sceneNight ? 'moon' : climate.weather"
-          /> </Transition
-      ></span>
-      <span>{{ seasons[climate.season] }} · {{ skyName }}</span>
-      <template v-if="preview"><i />预览<X :size="16" /></template>
-      <template v-else
-        ><i /><time>{{ hhmm }}</time></template
-      >
     </button>
     <div class="tools">
       <button
-        v-if="own"
+        v-if="!indoor"
+        class="glass weather"
+        :class="{ previewing: preview }"
+        :aria-label="preview ? '结束天气预览' : '岛上天气，' + seasons[climate.season] + '季' + skyName"
+        @click="preview ? emit('stopPreview') : emit('open', 'weather')"
+      >
+        <span class="icon-swap">
+          <Transition name="icon"
+            ><component
+              :is="skyIcon"
+              :key="climate.weather"
+              :size="21"
+              :class="climate.weather === 'clear' && sceneNight ? 'moon' : climate.weather"
+          /></Transition>
+        </span>
+        <template v-if="preview">预览<X :size="16" /></template>
+        <span v-else class="weather-name">{{ skyName }} · {{ hhmm }}</span>
+      </button>
+      <button
+        v-if="!destination && island"
         ref="balance"
         class="glass balance"
-        :aria-label="'金币 ' + (island?.coins ?? 0) + '，查看签到奖励和收支明细'"
-        @click="emit('open', 'daily')"
+        :aria-label="'金币 ' + island.coins + (own ? '，查看奖励和收支明细' : '，试玩进度')"
+        @click="emit('open', own ? 'daily' : 'account')"
       >
         <img src="/art/coin.svg" alt="" />
         <b><MovingNumber :value="island.coins" /></b>
-        <Plus :size="17" :stroke-width="3" />
       </button>
-      <button
-        class="glass round"
-        :aria-label="soundLabel"
-        :title="soundLabel"
-        @click="emit('sound')"
-      >
-        <span class="icon-swap"
-          ><Transition name="icon"><Volume2 v-if="sound" /><VolumeX v-else /></Transition
-        ></span>
+      <button class="glass round playing" :aria-label="soundLabel" :title="soundLabel" @click="emit('sound')">
+        <component :is="sound ? Volume2 : VolumeX" :size="20" />
       </button>
       <button class="glass round" aria-label="设置" title="设置" @click="emit('open', 'settings')">
         <Settings />
@@ -132,3 +117,37 @@ const skyName = computed(() =>
     </div>
   </header>
 </template>
+<style scoped>
+header { align-items:center; gap:6px }
+.door-back { gap:3px; font-size:.94rem; padding:0 17px 0 10px }
+.profile { gap:9px; padding:5px 17px 5px 5px; max-width:min(34vw,236px) }
+.profile img { width:45px; height:45px }
+.profile strong { font-size:1.08rem; line-height:1.35 }
+.profile small { line-height:1.4 }
+.tools { padding-top:0; gap:8px }
+.balance { padding:0 15px 0 8px; font-size:1.02rem; gap:5px }
+.balance b { min-width:1ch }
+.balance img { height:30px; width:30px }
+.weather { top:50%; left:50%; translate:-50% -50%; min-height:44px; align-items:center }
+@media (max-width:850px) {
+  .weather { position:static; translate:0; padding:0; width:44px; height:44px }
+  .weather-name { display:none }
+  .weather.previewing { width:auto; padding:0 9px }
+}
+@media (max-width:620px) {
+  .tools { gap:6px }
+  .profile { max-width:calc(100vw - 209px); padding:4px 12px 4px 4px; gap:7px }
+  .profile img { width:38px; height:38px }
+  .profile small { font-size:.71rem }
+  .profile strong { font-size:.95rem }
+  .balance { padding:0 10px 0 6px; gap:4px; max-width:29vw; font-size:.94rem }
+  .balance b { text-overflow:ellipsis; overflow:hidden }
+  .balance img { width:25px; height:25px }
+  .playing { display:none }
+}
+@media (max-width:370px) {
+  .profile { padding-inline:12px; max-width:99px }
+  .profile img {display:none}
+  .tools {gap:4px}
+}
+</style>

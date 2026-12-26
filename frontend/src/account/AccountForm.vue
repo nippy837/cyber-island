@@ -2,9 +2,9 @@
 import { ref } from 'vue'
 import { Eye, EyeOff } from '@lucide/vue'
 
-const props = defineProps({ busy: Boolean, hasProgress: Boolean, error: String })
+const props = defineProps({ busy: Boolean, hasProgress: Boolean, trial: Boolean, error: String })
 const emit = defineEmits(['submit', 'edit'])
-const registering = ref(false)
+const registering = ref(props.trial)
 const username = ref('')
 const password = ref('')
 const visible = ref(false)
@@ -51,9 +51,9 @@ function submit() {
       <button type="button" :disabled="busy" :aria-pressed="registering" @click="selectMode(true)">注册</button>
     </div>
     <p v-if="registering">
-      账号也是你的唯一昵称，好友可以用它找到你。昵称不区分大小写。请保存好密码，暂不支持找回。
+      {{ trial ? '注册会保留这次试玩的进度。' : '账号也是好友找到你的昵称。' }}请记好密码，暂不支持找回。
     </p>
-    <p v-else>登录后经营自己的小岛，赚金币、升级和出航。</p>
+    <p v-else>{{ trial ? '登录会回到原来的岛，试玩进度不会合并。' : '登录后继续经营你的小岛。' }}</p>
     <label for="username">账号</label>
     <input
       id="username"

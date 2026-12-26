@@ -10,7 +10,7 @@ export function useFeedback(island, username, own) {
     clearTimeout(timer)
     timer = setTimeout(() => {
       toast.value = ''
-    }, 2300)
+    }, island.value?.farm?.guide && message?.length < 19 ? 1450 : 2300)
   }
 
   // 对白就近出现在被点到的物体旁，不打断连续操作。

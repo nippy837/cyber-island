@@ -131,7 +131,7 @@ async function save() {
         </div>
       </div>
     </div>
-    <button v-else class="details cat" @click="emit('open', 'cat')" :disabled="saving">
+    <button v-else class="details cat" @click="emit('open', 'wardrobe')" :disabled="saving">
       <span class="closet">
         <span
           >猫咪衣橱<small>{{

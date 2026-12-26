@@ -10,6 +10,11 @@ import { createDelivery } from './gull.js'
 import { createLifeScene } from './lifeScene.js'
 import { createHarbor } from './harbor.js'
 import { createEditor } from './layout.js'
+import { createCamera } from './camera.js'
+import { cameraInput } from './cameraInput.js'
+import { createFocus } from './cameraFocus.js'
+import { createWaterTouch } from './cameraWater.js'
+import { createInterior } from './interior.js'
 
 const locations = {
   throne: [-1.78, 0.62, 2.2, 0],
@@ -95,7 +100,7 @@ function atmosphere(scene, house, chimney, birds) {
   const smoke = Array.from({ length: 5 }, () => {
     const obj = new T.Mesh(
       new T.SphereGeometry(1, 10, 7),
-      new T.MeshBasicMaterial({ color: 0xfff9ee, transparent: true, depthWrite: false }),
+      new T.MeshBasicMaterial({ color: 0xfff9ee, transparent: true, depthWrite: false })
     )
     obj.userData.part = 'smoke'
     house.add(obj)
@@ -132,7 +137,7 @@ function atmosphere(scene, house, chimney, birds) {
       bird.position.set(
         Math.sin(angle) * (6.7 + i * 0.29),
         1.4 + Math.sin(angle * 3 + i * 0.7) * 0.32,
-        -Math.cos(angle) * 5.15,
+        -Math.cos(angle) * 5.15
       )
       bird.rotation.y = -angle
       bird.rotation.z = Math.cos(3 * angle) * 0.13
@@ -208,15 +213,22 @@ function createVoyage(scene, boat) {
 
 export function createScene(
   canvas,
-  { reduced, onMove, onGarden, onTalk, onPick, onDrag, onLootMove, onBoatMove, onEdit, onFishMove },
+  { reduced, onMove, onGarden, onTalk, onPick, onDrag, onLootMove, onBoatMove, onEdit, onFishMove }
 ) {
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'low-power' })
+  const renderer = new T.WebGLRenderer({
+    canvas,
+    antialias: true,
+    alpha: false,
+    powerPreference: 'low-power',
+  })
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
   const scene = new T.Scene()
-  const camera = new T.OrthographicCamera(-10, 10, 6, -6, 0.1, 100)
+  const outside = createCamera()
+  const inside = createCamera(true)
+  const camera = outside.camera
   const hemi = new T.HemisphereLight(0xfffcff, 0xffdfdf, 1.93)
   const sun = new T.DirectionalLight(0xfff2d6, 2.25)
   sun.position.set(-6, 10, 5)
@@ -234,9 +246,11 @@ export function createScene(
   scene.add(home)
   const { chimney, kitten, lamps, apples, fixtures } = makeIsland(home)
   const house = home.getObjectByName('houseAnchor')
+  const focus = createFocus(scene, fixtures, kitten)
   const growth = createGrowth(scene, apples, renderer, project)
   const ray = new T.Raycaster()
   const glow = nightLights(home, house, lamps)
+  const bounce = new T.Color(0xfff1da)
   const birds = []
   const updateAir = atmosphere(scene, house, chimney, birds)
   const decorations = buildDecorations(home)
@@ -262,54 +276,33 @@ export function createScene(
     }
     return kinds
   })
-  const clock = { last: performance.now(), elapsed: 0, gust: 0 }
-  let previousView
-  let yaw = 0,
-    angle = 0,
-    zoom = 1,
-    magnification = 1,
-    width = 0,
-    height = 0,
-    frame = null,
-    island,
-    night = 0,
+  const clock = { last: performance.now(), elapsed: 0, gust: 0, room: 0 }
+  let room, previousView, island, transition, waterTouch
+  let changed = false,
+    indoors = false,
+    width = 1,
+    height = 1,
+    frame = null
+  let night = 0,
     catTime = -2,
     canEdit = false,
-    hold
-  let pointer,
-    pinchDistance,
-    moved = false,
     dirty = true,
     isDark = false
+  // 相册和陪伴总是显示外景，退出时仍回到原来的室内机位。
+  const inRoom = () => indoors && !previousView
+  const activeView = () => (inRoom() ? inside : outside)
+  const activeScene = () => (inRoom() ? room.scene : scene)
   const zone = new T.Vector3()
   function project(x, y, z) {
     zone.set(x, y, z).project(camera)
     return { x: ((1 + zone.x) * width) / 2, y: ((1 - zone.y) * height) / 2 }
   }
 
-  function layout() {
-    const pitch = width < height ? 0.72 : 0.59
-    const span =
-      Math.max(width < 600 ? 12.05 : 12.8, ((height < 780 ? 11.45 : 11.1) * width) / height) / magnification
-    const h = (span * height) / width
-    Object.assign(camera, { left: -span / 2, right: span / 2, top: h * 0.46, bottom: -h * 0.54 })
-    camera.position.set(
-      24 * Math.sin(angle) * Math.cos(pitch),
-      0.94 + 24 * Math.sin(pitch),
-      24 * Math.cos(angle) * Math.cos(pitch),
-    )
-    camera.lookAt(0, 0.94, 0)
-    camera.updateProjectionMatrix()
-    camera.updateMatrixWorld()
-    const marker = project(2, island?.plots.some(Boolean) ? 1.97 : 1.45, 1.36)
-    onMove(
-      marker,
-      Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) > 0.015 || Math.abs(magnification - 1) > 0.015,
-    )
-  }
   function resize() {
-    width = canvas.clientWidth
-    height = canvas.clientHeight
+    width = Math.max(1, canvas.clientWidth)
+    height = Math.max(1, canvas.clientHeight)
+    outside.resize(width, height)
+    inside.resize(width, height)
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(4200000 / (width * height))))
     renderer.setSize(width, height, false)
     invalidate()
@@ -331,21 +324,25 @@ export function createScene(
     const still = reduced()
     if (!still) schedule()
     const ease = still ? 1 : 1 - Math.exp(-dt * 11)
+    clock.last = now
+    if (still && !dirty) return
+    if (still) transition?.cancel()
+    if (inRoom()) {
+      if (!still) clock.room += dt
+      room.tick(clock.room, dt, still)
+      focus.follow(inside)
+      if (inside.tick(dt, still) || dirty) onMove(null, inside.changed())
+      dirty = false
+      renderer.render(room.scene, inside.camera)
+      return
+    }
     if (!still) clock.elapsed += dt
     const time = clock.elapsed
-    clock.last = now
-    if (Math.abs(angle - yaw) + Math.abs(zoom - magnification) > 0.0001) {
-      angle += (yaw - angle) * (pointer ? 1 : ease)
-      magnification += (zoom - magnification) * ease
-      dirty = true
-    }
     const deltaNight = Number(isDark) - night
     if (Math.abs(deltaNight) > 0.001) {
       night += deltaNight * ease
       dirty = true
     }
-    if (still && !dirty) return
-    if (dirty) layout()
     climate.tick(time, dt, night, still)
     const { x: cloud, y: wind, w: snow } = climate.sky
     if (!still) clock.gust += dt * wind
@@ -372,13 +369,26 @@ export function createScene(
     growth.tick(time, still)
     updateAir(time, wind, breeze, home.visible)
     delivery.tick(time, still)
-    dirty = false
     lifeScene.tick(time, dt, still, catTime)
     harbor.tick(time, still)
+    focus.follow(outside)
+    if (outside.tick(dt, still) || dirty) {
+      changed = outside.changed()
+      onMove(changed ? null : project(2, island?.plots.some(Boolean) ? 1.97 : 1.45, 1.36), changed)
+    }
+    dirty = false
+    focus.tick(time, still, outside.pixelSize)
+    waterTouch?.tick(time, still)
+    // 夜里靠近时模拟相机适应暗部，收窄灯晕，保留脸部和服饰的颜色。
+    const close = T.MathUtils.smoothstep(outside.magnification, 1.55, 4.2)
+    hemi.intensity += (0.61 * night + 0.38 * cloud) * close
+    hemi.color.lerp(bounce, 0.56 * night * close)
+    glow.opacity *= 1 - 0.78 * close
     updateSea(breeze, night, cloud, wind, snow)
-    moveLoot(home.visible ? delivery.marker(project) : null)
-    moveFish(home.visible && island?.life?.biteAt ? project(0.71, 1.22, 4.87) : null)
-    moveBoat(home.visible ? voyage.marker(project) : null)
+    const pins = home.visible && !changed
+    moveLoot(pins ? delivery.marker(project) : null)
+    moveFish(pins && island?.life?.biteAt ? project(0.71, 1.22, 4.87) : null)
+    moveBoat(pins ? voyage.marker(project) : null)
     renderer.render(scene, camera)
   }
 
@@ -388,88 +398,39 @@ export function createScene(
     'visibilitychange',
     () => {
       if (document.hidden) {
+        cancelWarmup()
+        cancelInput()
         cancelAnimationFrame(frame)
         frame = null
       } else {
         clock.last = performance.now()
+        warmup()
         invalidate()
       }
     },
-    { signal: events.signal },
+    { signal: events.signal }
   )
-  function listen(type, handler) {
-    canvas.addEventListener(type, handler, { signal: events.signal })
-  }
-  // 按实际深度命中物件，隐藏的树、房屋及它们的子节点不参加拾取。
-  function partAt(point) {
+  // 拾取仅遍历当前画面。家具、隐藏的树木、编辑辅助线和雨雪不会穿透另一场景。
+  function hit(point) {
     const visible = []
-    scene.traverseVisible((obj) => {
+    activeScene().traverseVisible((obj) => {
       if (obj.isMesh && !obj.isInstancedMesh) visible.push(obj)
     })
-    ray.setFromCamera({ x: (2 * point.x) / width - 1, y: 1 - (2 * point.y) / height }, camera)
-    const hits = ray.intersectObjects(visible, false)
-    return hits.map(partOfHit).find(Boolean) || 'sea'
+    ray.setFromCamera({ x: (2 * point.x) / width - 1, y: 1 - (2 * point.y) / height }, activeView().camera)
+    for (const intersection of ray.intersectObjects(visible, false)) {
+      const part = partOfHit(intersection)
+      if (part) return { part, point: intersection.point }
+    }
   }
 
-  // 从屋顶或树冠开始拖动时保持手指和物品底部的距离，避免物品突然跳到手指上方。
-  function grab() {
-    const pose = editor.current()
-    if (!pointer || !pose) return
-    const floor = project(pose.x, 0.62, pose.z)
-    pointer.offset = { x: floor.x - pointer.x, y: floor.y - pointer.y }
-  }
-  listen('pointerdown', (e) => {
-    if (!e.isPrimary || e.button !== 0) return
-    pointer = { x: e.clientX, y: e.clientY, yaw: angle }
-    moved = false
-    canvas.setPointerCapture(e.pointerId)
-    if (!canEdit) return
-    const part = partAt(pointer)
-    if (editor.active()) {
-      if (editor.current().id === part) grab()
+  function tap(point, pointerType) {
+    const contact = hit(point)
+    let part = contact?.part || 'sea'
+    if (inRoom()) {
+      if (part.startsWith('room:')) onTalk(part, point)
       return
     }
-    if (!editor.has(part)) return
-    hold = setTimeout(() => {
-      if (!moved && pointer && canEdit) {
-        editor.begin(part, island)
-        grab()
-        moved = true
-      }
-    }, 480)
-  })
-  listen('pointermove', (e) => {
-    if (!pointer || !e.isPrimary) return
-    if (editor.active()) {
-      if (Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y) > 4) {
-        moved = true
-        editor.move(e, pointer.offset)
-      }
-      return
-    }
-    const dx = e.clientX - pointer.x
-    if (!moved && Math.hypot(dx, e.clientY - pointer.y) > 5) {
-      moved = true
-      onDrag()
-    }
-    if (moved) {
-      yaw = pointer.yaw - (dx * 4) / width
-      schedule()
-    }
-  })
-  listen('pointercancel', () => {
-    clearTimeout(hold)
-    pointer = null
-  })
-  listen('pointerup', (e) => {
-    if (!e.isPrimary || !pointer) return
-    pointer = null
-    clearTimeout(hold)
-    if (moved) return
-    if (editor.active()) return editor.move(e)
-    const point = { x: e.clientX, y: e.clientY }
-    let part = partAt(point)
-    const radius = e.pointerType === 'touch' ? 23 : 12
+    const radius = pointerType === 'touch' ? 23 : 12
     if (home.visible && ['sand', 'sea', 'starfish', 'grass', 'soil', 'cloud', 'rock'].includes(part)) {
       if (delivery.near(point, project, radius)) return onTalk('loot', point)
       if (
@@ -480,64 +441,154 @@ export function createScene(
       )
         return onTalk('gull', point)
     }
+    if (part === 'sea') {
+      if (contact && home.visible && !previousView) {
+        waterTouch ??= createWaterTouch(scene, invalidate)
+        waterTouch.touch(contact.point, outside, clock.elapsed, reduced())
+        invalidate()
+      }
+      return
+    }
     if (part === 'tree0' || part === 'tree1') {
-      part = growth.nearest(part, point, e.pointerType === 'touch' ? 17 : 11)
+      part = growth.nearest(part, point, pointerType === 'touch' ? 17 : 11)
     }
     if (part.startsWith('plot')) return onGarden(Number(part.slice(4)), point)
     if (part.startsWith('flower')) return onGarden(Number(part.slice(6)), point)
     if (part.startsWith('apple')) return onPick(Number(part.slice(5)), point)
     if (part === 'cat') catTime = clock.elapsed
     onTalk(part, point)
-  })
-  // 双指缩放锁住旋转，松手时不会误触花圃。
-  function distance(touches) {
-    return Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY)
   }
-  listen('touchstart', (e) => {
-    if (e.touches.length !== 2) return
-    clearTimeout(hold)
-    pointer = null
-    pinchDistance = distance(e.touches)
+  function interrupt() {
+    focus.release()
+    onDrag()
+  }
+  const cancelInput = cameraInput(canvas, events.signal, {
+    view: activeView,
+    invalidate,
+    hit,
+    tap,
+    project,
+    editor,
+    reduced,
+    onDrag: interrupt,
+    beginEdit(point) {
+      if (indoors || previousView || !canEdit) return false
+      const part = hit(point)?.part
+      if (!editor.has(part)) return false
+      interrupt()
+      outside.grab()
+      editor.begin(part, island)
+      return editor.active()
+    },
   })
-  listen('touchmove', (e) => {
-    if (e.touches.length !== 2 || !pinchDistance) return
-    const current = distance(e.touches)
-    changeZoom(current / pinchDistance)
-    magnification = zoom
+
+  function changeStage() {
+    waterTouch?.clear()
+    cancelInput()
+    interrupt()
+    moveBoat(null)
+    moveFish(null)
+    moveLoot(null)
+    renderer.shadowMap.needsUpdate = true
+    transition?.cancel()
+    if (!reduced())
+      transition = canvas.animate([{ opacity: 0.62 }, { opacity: 1 }], {
+        duration: 240,
+        easing: 'cubic-bezier(.2,.75,.3,1)',
+      })
     invalidate()
-    pinchDistance = current
-  })
-  function changeZoom(value) {
-    zoom = T.MathUtils.clamp(zoom * value, 0.82, 1.76)
-    schedule()
   }
-  listen('wheel', (e) => {
-    if (e.ctrlKey || e.metaKey) return
-    e.preventDefault()
-    changeZoom(Math.exp(-e.deltaY * 0.0013))
-  })
+
+  // 房间中的通用陈设只在前台分帧构建，岛主的穿搭和升级设施等进门时再读取。
+  let warmId
+  function cancelWarmup() {
+    if (warmId == null) return
+    if (window.cancelIdleCallback) window.cancelIdleCallback(warmId)
+    else clearTimeout(warmId)
+    warmId = null
+  }
+  function warmup() {
+    if (indoors || document.hidden || warmId != null || navigator.deviceMemory <= 2) return
+    const step = () => {
+      warmId = null
+      if (document.hidden || indoors) return
+      room ??= createInterior()
+      if (room.prepare()) warmup()
+    }
+    warmId = window.requestIdleCallback ? window.requestIdleCallback(step) : setTimeout(step, 110)
+  }
+
   const observer = new ResizeObserver(resize)
   observer.observe(canvas)
   resize()
+  warmup()
 
   return {
     invalidate,
-    focus(mode) {
-      // 固定相册机位，退出后恢复玩家原来的视角。
-      if (mode) {
-        previousView = { yaw, zoom }
-        yaw = angle - Math.atan2(Math.sin(angle), Math.cos(angle)) + (mode === 'rest' ? -0.12 : 0)
-        zoom = mode === 'rest' ? (width < height ? 0.96 : 1.045) : 0.94
-      } else if (previousView) {
-        yaw = previousView.yaw
-        zoom = previousView.zoom
-        previousView = null
+    enterRoom() {
+      if (indoors) return true
+      if (!island || island.expedition || previousView || editor.active()) return false
+      cancelWarmup()
+      room ??= createInterior()
+      room.sync(island, isDark)
+      indoors = true
+      if (!reduced()) {
+        const pose = inside.snapshot()
+        inside.move({ scale: pose.scale * 1.08 }, true)
+        inside.move(pose)
       }
+      changeStage()
+      return true
+    },
+    leaveRoom() {
+      if (!indoors) return
+      indoors = false
+      changeStage()
+    },
+    react(id) {
+      if (!inRoom()) return
+      room.react(id)
       invalidate()
+    },
+    playBeach(id) {
+      if (indoors || previousView || island?.expedition) return
+      lifeScene.playBeach(id, reduced())
+      invalidate()
+    },
+    lookAtPart(id) {
+      if (previousView || editor.active() || island?.expedition) return false
+      const found = focus.aim(id, activeView(), inRoom() ? room : null)
+      if (found) invalidate()
+      return found
+    },
+    burst(id) {
+      if (reduced() || indoors || previousView || island?.expedition) return
+      focus.burst(id, clock.elapsed)
+      invalidate()
+    },
+    focus(mode) {
+      if (mode) {
+        previousView ??= outside.snapshot()
+        outside.reset(indoors || mode === 'album')
+        outside.move(
+          {
+            yaw: mode === 'rest' ? -0.12 : 0,
+            scale: 1 / (mode === 'rest' ? (width < height ? 0.96 : 1.045) : 0.94),
+          },
+          indoors || mode === 'album'
+        )
+      } else if (previousView) {
+        outside.move(previousView, indoors)
+        previousView = null
+        if (indoors) room.sync(island, isDark)
+      }
+      changeStage()
     },
     sync(state, serverTime, dark, conditions, own, seeds) {
       // 减少动态效果时按需绘制。装饰、切岛等存档变化也需要重绘一帧。
       canEdit = own
+      if (inRoom() && (island !== state || isDark !== dark)) room.sync(state, dark)
+      if (island?.expedition !== state.expedition) waterTouch?.clear()
       if (island !== state) {
         if (editor.active() && !own) editor.end(state)
         else editor.sync(state)
@@ -545,7 +596,7 @@ export function createScene(
         dirty = true
         renderer.shadowMap.needsUpdate = true
       }
-      if (lifeScene.sync(state, serverTime, dark, conditions, own)) {
+      if (lifeScene.sync(state, serverTime, dark, conditions, own, seeds)) {
         renderer.shadowMap.needsUpdate = true
         dirty = true
       }
@@ -580,7 +631,10 @@ export function createScene(
     },
     edit(id) {
       if (!id) editor.end(island)
-      else if (canEdit) editor.begin(id, island)
+      else if (canEdit && !indoors && !previousView) {
+        interrupt()
+        editor.begin(id, island)
+      }
     },
     summon() {
       invalidate()
@@ -590,27 +644,55 @@ export function createScene(
     dropApple(index) {
       return growth.drop(index, clock.elapsed, reduced())
     },
-    zoom: changeZoom,
-    rotate(value) {
-      yaw += value
-      schedule()
+    zoom(ratio) {
+      onDrag()
+      activeView().zoom(ratio)
+      invalidate()
+    },
+    rotate(value, pitch = 0) {
+      onDrag()
+      activeView().rotate(value, pitch)
+      invalidate()
+    },
+    pan(x, y) {
+      interrupt()
+      activeView().gesture({ x: 0, y: 0 }, { x: -x * width, y: -y * height }, 1, 0, false)
+      invalidate()
     },
     sail() {
+      interrupt()
+      outside.reset()
       voyage.start()
       invalidate()
     },
-    reset() {
-      voyage.reset()
+    reset(newIsland = false) {
+      interrupt()
+      if (newIsland) {
+        // 换岛时不沿用上一位岛主屋内的取景、灯光和临时互动。
+        indoors = false
+        previousView = null
+        waterTouch?.clear()
+        inside.reset(true)
+        room?.dispose()
+        room = null
+        warmup()
+        clock.room = 0
+        renderer.shadowMap.needsUpdate = true
+      }
+      if (!inRoom()) voyage.reset()
+      activeView().reset()
       invalidate()
-      yaw = angle - Math.atan2(Math.sin(angle), Math.cos(angle))
-      zoom = 1
     },
     photo() {
-      renderer.render(scene, camera)
+      renderer.render(activeScene(), activeView().camera)
       return canvas.toDataURL('image/png')
     },
     dispose() {
-      clearTimeout(hold)
+      cancelWarmup()
+      waterTouch?.clear()
+      cancelInput()
+      transition?.cancel()
+      room?.dispose()
       cancelAnimationFrame(frame)
       observer.disconnect()
       events.abort()
@@ -618,6 +700,7 @@ export function createScene(
         obj.geometry?.dispose()
         obj.material?.map?.dispose()
         obj.material?.dispose()
+        if (obj.isInstancedMesh) obj.dispose()
       })
       sun.shadow.dispose()
       renderer.dispose()

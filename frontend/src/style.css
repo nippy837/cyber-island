@@ -56,6 +56,7 @@ canvas,.still { position:absolute; width:100%; height:100%; inset:0; touch-actio
 canvas { cursor:grab; opacity:0; transition: opacity var(--motion-panel) var(--ease-out) }
 canvas.loaded { opacity:1 }
 canvas:focus-visible { outline-offset:-5px }
+canvas.pointer-controls:focus-visible { outline:none }
 canvas:active {cursor:grabbing}
 .preview-note { position:absolute; top:21%; left:50%; translate:-50%; width:max-content; max-width:95vw; font-size:.8125rem; background:var(--bg-cell); padding:10px; border-radius:14px }
 .still { background:url(/art/island.webp) center / max(100vw, min(123vw, 143dvh)) auto no-repeat }
@@ -226,9 +227,7 @@ input::placeholder { color:var(--placeholder) }
 @media (max-height:700px) and (orientation:portrait){aside{display:flex;flex-direction:row-reverse;bottom:calc(var(--bottom) + 102px)} .zoom{display:flex}.zoom i{width:1px;height:18px} .notice{bottom:calc(100% + 67px);max-width:90vw}}
 
 /* 账号入口和设置 */
-.account-entry { position:absolute; top:80px; left:0; max-width:min(220px,27vw); gap:7px; padding:0 12px 0 16px; font-size:.9375rem }
-.account-entry span,.settings .account-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.account-entry svg:last-child { color:var(--label-2) }
+.settings .account-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .settings .account-name { min-width:0; flex:0 1 auto; margin-left:auto; color:var(--label-2); font-size:.9375rem }
 .settings button:first-child { white-space:nowrap }
 .owner { overflow-wrap:anywhere }
@@ -245,19 +244,12 @@ input::placeholder { color:var(--placeholder) }
 .account-form .transfer { min-height:44px; display:flex; gap:10px; align-items:center; cursor:pointer }
 .transfer input { width:21px; height:21px; padding:0; margin:0; accent-color:var(--accent-fill); flex:none }
 .transfer small { margin-top:3px }
-@media (max-width:850px) {
-  .account-entry { right:0; left:auto; max-width:44vw }
-}
-@media (max-width:620px) {
-  .account-entry { top:60px; font-size:.875rem; padding:0 11px; gap:5px }
-}
+
+
 @media (max-height:620px) and (orientation:landscape) {
   .profile { max-width:35% }
-  .account-entry { top:0; left:50%; right:auto; translate:-50% 0; max-width:22vw }
 }
-@media (min-height:421px) and (max-height:620px) and (orientation:landscape) and (max-width:760px) {
-  .account-entry { top:57px; left:0; translate:0; max-width:40vw }
-}
+
 
 /* 对白不截获触摸事件，连续摘果时也可以直接点到树。 */
 .speech { pointer-events:none; position:absolute; z-index:2; translate:-50% -100%; width:max-content; max-width:min(236px,90vw); background:var(--bg-cell); color:var(--label); font-size:.9375rem; font-weight:600; text-align:center; line-height:1.5; border-radius:19px; padding:11px 15px; box-shadow:0 5px 18px #14476424; transform-origin:calc(50% + var(--offset)) bottom }
@@ -267,16 +259,10 @@ input::placeholder { color:var(--placeholder) }
 .flying-coins { pointer-events:none; position:absolute; inset:0; z-index:3 }
 .flying-coins img { position:absolute; width:32px; height:32px; top:-16px; left:-16px; opacity:0; filter:drop-shadow(0 2px 4px #89450035) }
 .orchard { margin-top:12px }
-.guide svg,.orchard svg { width:42px }
+.orchard svg { width:42px }
 @media (max-height:420px) and (orientation:landscape) {
   .profile { max-width:28vw }
-  .account-entry { position:static; translate:0; margin:2px auto 0 8px; padding:0 10px; gap:4px; min-width:0; max-width:25vw }
-  .account-entry svg:last-child { display:none }
   aside { bottom:var(--bottom) }
-  .dock { display:grid; grid-template-columns:1fr 1fr; border-radius:20px }
-  .dock button { padding:1px 6px; min-height:44px }
-  .dock button:last-child { grid-column:1 / -1 }
-  .dock img { width:31px;height:31px }
 }
 
 /* 漫游和拜访只保留观察场景需要的工具。 */
@@ -331,7 +317,6 @@ header,aside,.bottom,.pin { transition:opacity var(--motion-change) var(--ease-o
 @keyframes boat-glide { 0%,24% {transform:translate(-60px,14px)} 70% {transform:translate(0,-5px)} 100% {transform:translate(38px,4px)} }
 .promotion { pointer-events:none; display:flex; align-items:center; gap:8px; position:absolute; z-index:3; top:calc(var(--top) + 68px); left:50%; translate:-50% 0; padding:12px 17px; width:max-content; max-width:95vw; font-weight:600; color:var(--accent-text) }
 @media (max-width:850px) { .promotion {top:calc(var(--top) + 120px)} }
-@media (max-width:620px) { .level .xp-label {display:none} }
 
 /* 天气按钮兼作预览退出入口。短横屏可从设置打开天气面板。 */
 .weather { white-space:nowrap; min-height:44px }
@@ -427,6 +412,33 @@ dialog .body:not(.page-leave-active) {min-height:0}
 
 /* 沉浸与回放只隐藏操作层。场景的呼吸、天气、音乐仍用主岛自己的时钟。 */
 .focused > :not(canvas, dialog, .focus-stage) { opacity:0;visibility:hidden;pointer-events:none;transition:opacity var(--motion-change) var(--ease-out),visibility 0s var(--motion-change) }
-@media (max-height:520px), (max-width:360px) and (max-height:720px) {
-  aside .rest-toggle {display:none}
+
+/* 按键和浮层采用相同的缓出曲线，移动只改变合成层。 */
+.heart-wisp {
+  position:absolute; pointer-events:none; left:50%; top:44%; z-index:3;
+  translate:-50% -50%; color:#ff5364; filter:drop-shadow(0 3px 4px #9a162c35);
+  animation:heart-rise 1.25s var(--ease-out) both;
+}
+.heart-wisp svg { stroke:#fff6ea; stroke-width:1.5 }
+@keyframes heart-rise {
+  from { opacity:0; transform:scale(.52) translateY(8px) }
+  23% { opacity:1; transform:scale(1.05) translateY(-16px) }
+  64% { opacity:1; transform:translateY(-34px) }
+  to { opacity:0; transform:translateY(-55px) scale(.86) }
+}
+.indoor { --glass:color-mix(in srgb,var(--bg-cell) 90%,transparent); --border:#efba794c }
+.indoor .pin { display:none }
+.indoor .glass { box-shadow:0 6px 22px #21130f22,inset 0 1px #fff4 }
+@media (max-width:620px) and (orientation:portrait) {
+  main aside, main.touring aside { bottom:calc(var(--bottom) + 151px); gap:6px }
+}
+@media (max-height:700px) and (orientation:portrait) {
+  main aside, main.touring aside { bottom:auto; top:calc(var(--top) + 61px); gap:5px }
+}
+@media (orientation:landscape) and (max-height:620px) {
+  main .bottom, main.touring .bottom { translate:0; left:max(var(--edge),env(safe-area-inset-left)) }
+  main .bottom .dock { width:70px; display:flex; flex-direction:column; gap:0; padding:5px; border-radius:23px }
+  main .bottom .dock button { flex-direction:column; font-size:.76rem; gap:1px; padding:2px 0 }
+  main .bottom .dock img { height:29px; width:29px }
+  main .bottom .notice { position:fixed; left:50vw; bottom:var(--bottom); translate:-50% 0; max-width:calc(100vw - 200px) }
 }

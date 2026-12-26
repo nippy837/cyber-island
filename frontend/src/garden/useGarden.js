@@ -1,69 +1,80 @@
 import { computed, ref } from 'vue'
-import { remaining } from './seeds.js'
+import { fieldAt, remaining, visibleBeds } from './seeds.js'
 import { chime } from '../shell/sound.js'
+
 export function useGarden(
   { island, busy, now, offline, error, request },
-  { current, own, destination, gardenScene, sound, dialog, open, notify, say, action, close },
+  { current, destination, sound, dialog, open, notify, say, close, effect, legacy }
 ) {
-  const plots = computed(() =>
-    (island.value?.plots ?? []).map((plot) => {
+  const plots = computed(() => {
+    const state = island.value
+    if (!state) return []
+    return [...state.plots, ...visibleBeds(state)].map((plot) => {
       if (!plot) return null
       const left = Math.max(0, Math.ceil((plot.readyAt - now.value) / 1000))
-      return { ...plot, ...island.value.seeds[plot.kind], left }
-    }),
-  )
+      return { ...plot, ...state.seeds[plot.kind], left }
+    })
+  })
+  const first = computed(() => island.value?.plots.length ?? 3)
   const ready = computed(() => plots.value.findIndex((p) => p?.left === 0))
+  const flowerReady = computed(() => plots.value.findIndex((p, i) => i < first.value && p?.left === 0))
   const chosenPlot = ref(null)
-  const countdown = computed(() => Math.min(...plots.value.filter(Boolean).map((p) => p.left)))
-  async function pickApple(index, point) {
-    if (!island.value || busy.value || index < 0) return
-    if (!own.value) {
-      return say(destination.value ? '这颗苹果留给岛主吧。' : '登录后就能摘苹果、赚金币啦！', point)
-    }
-    const remain = Math.ceil((island.value.appleReadyAt[index] - now.value) / 1000)
-    if (remain > 0) {
-      if (point) say('我还在长，再等 ' + remaining(remain) + '就熟啦。', point)
-      return
-    }
+
+  async function submit(type, value, index, name, point) {
+    if (busy.value || destination.value || !island.value) return
+    if (legacy.value) return open('account')
     const before = island.value
-    if (!(await request('PICK_APPLE', String(index)))) {
+    if (!(await request(type, value, type === 'PLANT' ? { plot: index } : {}))) {
       if (!dialog.value.open && error.value) notify(error.value)
       return
     }
     if (dialog.value.open) close()
-    gardenScene(index)
     if (sound.value) chime()
-    const message = '摘到红苹果，金币 +' + (island.value.coins - before.coins) + ' · 经验 +' + (island.value.xp - before.xp)
-    if (point) say(message, point)
-    else notify(message)
+    const part =
+      type === 'PICK_APPLE'
+        ? 'apple' + index
+        : index >= first.value
+          ? 'bed:' + (index - first.value)
+          : 'plot' + index
+    effect(part, type, point)
+    if (type === 'PLANT') return notify(name + '已种下')
+    const coins = island.value.coins - before.coins
+    const xp = island.value.xp - before.xp
+    notify(name + '  +' + coins + ' 金币 · +' + xp + ' 经验')
   }
 
-  function harvest(index) {
-    const { name } = plots.value[index]
-    action(
-      'HARVEST',
-      String(index),
-      (before, after) =>
-        '收获' + name + '，金币 +' + (after.coins - before.coins) + ' · 经验 +' + (after.xp - before.xp),
-    )
+  function pickApple(index, point) {
+    if (!island.value || busy.value || index < 0) return
+    if (destination.value) return say('这颗留给岛主吧。', point)
+    const left = Math.ceil((island.value.appleReadyAt[index] - now.value) / 1000)
+    if (left > 0) {
+      if (point) say('再等 ' + remaining(left) + ' 就熟了。', point)
+      return
+    }
+    return submit('PICK_APPLE', String(index), index, '苹果', point)
+  }
+
+  function plant(index, kind) {
+    const seed = island.value?.seeds[kind]
+    if (seed && plots.value[index] === null) return submit('PLANT', kind, index, seed.name)
+  }
+
+  function harvest(index, point) {
+    const plot = plots.value[index]
+    if (plot && !plot.left) return submit('HARVEST', String(index), index, plot.name, point)
   }
 
   function garden(index, point) {
-    if (!current.value) return
-    if (!own.value) {
-      const flower = current.value.plots[index]
-      const label = flower
-        ? island.value.seeds[flower.kind].name + '正在这里晒太阳。'
-        : '一小块松软的泥土，等一颗种子。'
-      return say(destination.value ? label : '登录后，来种下第一朵花吧！', point)
+    if (!current.value || busy.value) return
+    if (destination.value) {
+      const crop = fieldAt(current.value, index)
+      return say(crop ? island.value.seeds[crop.kind].name + '，留给岛主收吧。' : '等岛主来播种。', point)
     }
-    // 场景始终只处理点中的地块，只有标为「收获鲜花」的快捷按钮可以代选成熟的花。
-    if (!point && ready.value >= 0 && !offline.value) return harvest(ready.value)
-    const plot = point && plots.value[index]
-    if (plot?.left) return say('我是' + plot.name + '，还有 ' + remaining(plot.left) + '就开花啦。', point)
-    if (plot && !offline.value) return harvest(index)
-    open('grow', point ? index : null)
+    const plot = plots.value[index]
+    if (plot?.left && point) return say(plot.name + ' · ' + remaining(plot.left), point)
+    if (plot && !offline.value) return harvest(index, point)
+    open('grow', index)
   }
 
-  return { plots, chosenPlot, ready, countdown, pickApple, garden, harvest }
+  return { plots, chosenPlot, ready, flowerReady, pickApple, garden, plant, harvest }
 }

@@ -90,9 +90,7 @@ export function useEncounters({
         if (sitting === null) return
         return say(sitting ? '今天的国王是' + island.value.life.catName + '！' : '小国王去岛上散步啦。', point)
       }
-      if (part === 'cat') return open('cat')
       if (part === 'mailbox') return open(incoming.value ? 'friends' : 'diary')
-      if (part === 'house') return open('build')
       if (part === 'goalTree' || part === 'trophy') return open('trees')
       if (part === 'bobber' || part === 'jetty' || part === 'tank') return fishAtPier()
       if (part === 'lighthouse') return open('explore')

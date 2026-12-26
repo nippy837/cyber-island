@@ -1,163 +1,188 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { Apple, Sprout } from '@lucide/vue'
-import { remaining } from './seeds.js'
+import { Apple, ChevronRight, Sprout, Clock3 } from '@lucide/vue'
+import { remaining, seedArt, isStarter } from './seeds.js'
+
 const props = defineProps({ island: Object, now: Number, plots: Array, initialPlot: Number, busy: Boolean })
-const emit = defineEmits(['harvest', 'action', 'pick'])
-const selected = ref(props.initialPlot ?? props.plots.findIndex((plot) => !plot))
-const available = computed(() => props.plots[selected.value] === null)
-const ripeApples = computed(() => props.island?.appleReadyAt.filter((t) => t <= props.now).length ?? 0)
-const nextApple = computed(() =>
-  Math.max(0, Math.ceil((Math.min(...props.island.appleReadyAt) - props.now) / 1000)),
-)
-const full = computed(() => props.plots.every(Boolean))
+const emit = defineEmits(['harvest', 'plant', 'pick', 'focus'])
+const first = props.island.plots.length
+const defaultIndex = props.plots.findIndex((plot) => plot?.left === 0)
+const selected = ref(props.initialPlot ?? (defaultIndex === -1 ? first : defaultIndex))
+const tab = ref(selected.value < first ? 'flowers' : 'garden')
+const tabs = { garden: '菜园', flowers: '花圃', apples: '果树' }
+const fields = computed(() => {
+  const vegetables = tab.value === 'garden'
+  const start = vegetables ? first : 0
+  return props.plots.slice(start, vegetables ? undefined : first).map((plot, j) => ({ plot, i: start + j }))
+})
+const chosen = computed(() => props.plots[selected.value])
 const seeds = computed(() =>
   Object.entries(props.island.seeds)
-    .map(([id, seed]) => ({ id, ...seed }))
-    .sort((a, b) => a.seconds - b.seconds),
+    .filter(([, seed]) => seed.vegetable === (tab.value === 'garden'))
+    .map(([id, seed]) => ({
+      ...seed,
+      id,
+    }))
+    .sort((a, b) => a.seconds - b.seconds)
 )
-// 在同一块地里连续种到最长花期，只计已成熟的轮次。
-const period = computed(() => seeds.value.at(-1).seconds)
-const yields = computed(() =>
-  seeds.value.map((seed) => {
-    const rounds = Math.floor(period.value / seed.seconds)
-    return { id: seed.id, name: seed.name, rounds, coins: rounds * seed.reward, xp: rounds * seed.xp }
-  }),
+const apples = computed(() => props.island.appleReadyAt)
+const ripe = computed(() => apples.value.filter((t) => t <= props.now).length)
+const nextApple = computed(() => Math.max(0, Math.ceil((Math.min(...apples.value) - props.now) / 1000)))
+const firstCrop = computed(() => tab.value === 'garden' && isStarter(props.island))
+// 首次种菜耗时相同，突出当前最划算的一种。常规种植按玩家的离岛时间自由选择。
+const firstPick = computed(() =>
+  firstCrop.value
+    ? seeds.value.reduce((pick, seed) => (!pick || pick.reward < seed.reward ? seed : pick), null)
+    : null
 )
+const pantry = computed(() => props.island.farm.produce)
 
-function revealComparison({ currentTarget: details }) {
-  if (!details.open) return
-  const calm = details.closest('.calm') || matchMedia('(prefers-reduced-motion: reduce)').matches
-  details.scrollIntoView({ block: 'nearest', behavior: calm ? 'instant' : 'smooth' })
+function switchTo(id) {
+  tab.value = id
+  const available =
+    fields.value.find(({ plot }) => plot?.left === 0) ?? fields.value.find(({ plot }) => !plot)
+  selected.value = available?.i ?? fields.value[0].i
 }
 </script>
 
 <template>
-  <div class="plots">
-    <div v-for="(p, i) in plots" :key="i" :class="{ vacant: !p }">
-      <template v-if="p">
-        <img :src="'/art/' + p.kind + '.webp'" :alt="p.name" />
-        <span v-if="p.left">{{ remaining(p.left) }}</span>
-        <button v-else class="pill" :disabled="busy" @click="emit('harvest', i)">收获</button>
-      </template>
-      <button
-        v-else
-        class="plot"
-        :aria-pressed="selected === i"
-        :disabled="busy"
-        @click="selected = i"
-      >
-        <Sprout :size="28" /><small>第 {{ i + 1 }} 块</small>
+  <div class="grow-panel">
+    <div class="seed-tabs" role="group" aria-label="种植区域">
+      <span :style="{ transform: 'translateX(' + Object.keys(tabs).indexOf(tab) * 100 + '%)' }"></span>
+      <button v-for="(label, id) in tabs" :key="id" :aria-pressed="tab === id" @click="switchTo(id)">
+        {{ label }}
+        <i
+          v-if="
+            id !== tab &&
+            id !== 'apples' &&
+            plots.some((p, i) => p?.left === 0 && (id === 'garden') === i >= first)
+          "
+        ></i>
       </button>
     </div>
-  </div>
-  <p aria-live="polite">
-    {{ full ? '花圃满了，收获后可以继续种。' : available ? '选一颗种子，免费种进第 ' + (selected + 1) + ' 块花圃。' : '选一块空花圃继续种。' }}
-  </p>
-  <div class="rows">
-    <div v-for="seed in seeds" :key="seed.id">
-      <img :src="'/art/' + seed.id + '.webp'" alt="" />
-      <span>
-        {{ seed.name }} <small class="duration">{{ remaining(seed.seconds) }}</small>
-        <small>+{{ seed.reward }} 金币 · +{{ seed.xp }} 经验</small>
-      </span>
+    <div v-if="tab === 'apples'" class="orchard">
+      <Apple :size="50" color="#ca4134" fill="#ff755b" />
+      <strong>{{ ripe ? ripe + ' 颗苹果熟了' : remaining(nextApple) + ' 后成熟' }}</strong>
+      <small>每颗 +{{ island.rules.apple.coins }} 金币 · +{{ island.rules.apple.xp }} 经验</small>
       <button
-        class="pill"
-        :disabled="busy || !available"
-        @click="emit('action', 'PLANT', seed.id, seed.name + '已种下，雨水会加快开花', false, { plot: selected })"
-      >
-        种下
-      </button>
-    </div>
-  </div>
-  <details class="compare" @toggle="revealComparison">
-    <summary>同一花圃种 {{ remaining(period) }}，能收多少？</summary>
-    <div v-for="row in yields" :key="row.id">
-      <span>{{ row.name }}</span>
-      <span>{{ row.rounds }} 次</span>
-      <span>{{ row.coins }} 金币</span>
-      <span>{{ row.xp }} 经验</span>
-    </div>
-    <small>按基础花期连续播种计算，雨天和好友浇水会加快开花。</small>
-  </details>
-  <div class="rows orchard">
-    <div>
-      <Apple :size="36" color="#e95035" />
-      <span
-        >全岛苹果<small>{{
-          ripeApples
-            ? '成熟 ' + ripeApples + ' / ' + island.appleReadyAt.length + ' · 每颗 +' + island.rules.apple.coins + ' 金币'
-            : '再等 ' + remaining(nextApple) + '就有苹果了'
-        }}</small></span
-      >
-      <button
-        class="pill"
-        :disabled="busy || !ripeApples"
+        class="primary"
+        :disabled="busy || !ripe"
         @click="
           emit(
             'pick',
-            island.appleReadyAt.findIndex((t) => t <= now),
+            apples.findIndex((t) => t <= now)
           )
         "
       >
         摘一颗
       </button>
     </div>
+    <template v-else>
+      <div class="beds" :key="tab">
+        <button
+          v-for="({ plot, i }, j) in fields"
+          :key="i"
+          :aria-pressed="selected === i"
+          :aria-label="
+            tabs[tab] +
+            '第 ' +
+            (j + 1) +
+            ' 块，' +
+            (plot ? plot.name + (plot.left ? '生长中' : '可收获') : '空地')
+          "
+          @click="selected = i"
+        >
+          <template v-if="plot">
+            <img :src="seedArt(plot.kind)" alt="" />
+            <small>{{ plot.left ? remaining(plot.left) : '成熟了' }}</small>
+          </template>
+          <template v-else>
+            <Sprout :size="26" />
+            <small>{{
+              firstCrop && fields.length === 1
+                ? '第一份菜只需 ' + island.rules.starterSeconds + ' 秒'
+                : fields.length === 1
+                  ? '选颗种子'
+                  : '空地 ' + (j + 1)
+            }}</small>
+          </template>
+        </button>
+      </div>
+      <div v-if="chosen" class="crop" :key="selected">
+        <img :src="seedArt(chosen.kind)" alt="" />
+        <span>
+          <strong>{{ chosen.name }}</strong>
+          <small>+{{ chosen.reward }} 金币 · +{{ chosen.xp }} 经验</small>
+        </span>
+        <button v-if="!chosen.left" class="pill reap" :disabled="busy" @click="emit('harvest', selected)">
+          收获
+        </button>
+        <small v-else class="time"><Clock3 :size="16" />{{ remaining(chosen.left) }}</small>
+      </div>
+      <div v-else class="seeds" :key="tab + '-seeds'">
+        <div class="crop" v-for="seed in seeds" :key="seed.id">
+          <img :src="seedArt(seed.id)" alt="" />
+          <span>
+            <strong>{{ seed.name }}</strong>
+            <small class="period">{{ (firstCrop ? '通常 ' : '') + remaining(seed.seconds) }}</small>
+            <small>+{{ seed.reward }} 金币 · +{{ seed.xp }} 经验</small>
+          </span>
+          <button
+            class="pill"
+            :class="{ reap: seed === firstPick }"
+            :aria-label="'种下' + seed.name"
+            :disabled="busy"
+            @click="emit('plant', selected, seed.id)"
+          >
+            种下
+          </button>
+        </div>
+      </div>
+      <button v-if="tab === 'garden' && pantry" class="bowl" @click="emit('focus', 'kitchen')">
+        厨房有 {{ pantry }} 份菜 <ChevronRight :size="17" />
+      </button>
+      <small v-else-if="firstCrop && fields.length > 1" class="foot"
+        >第一份菜只需 {{ island.rules.starterSeconds }} 秒</small
+      >
+      <small v-else class="foot">{{
+        chosen?.left
+          ? '离线也会长，雨水和浇水能加快生长。'
+          : tab === 'garden'
+            ? '种子免费，收下的菜还能给小猫煮汤。'
+            : '种子免费，开出的花能送给朋友。'
+      }}</small>
+    </template>
   </div>
 </template>
-
 <style scoped>
-.plots > .vacant {
-  padding: 0;
-}
-.plot {
-  width: 100%;
-  flex: 1;
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 6px;
-  border-radius: inherit;
-  transition: background-color var(--motion-press), box-shadow var(--motion-change), scale var(--motion-change) var(--ease-out);
-}
-.plot[aria-pressed='true'] {
-  background: var(--fill-2);
-  box-shadow: inset 0 0 0 2px var(--accent-text);
-}
-.plot[aria-pressed='true'] small {
-  color: var(--accent-text);
-  font-weight: 600;
-}
-.duration {
-  display: inline-block;
-  margin-left: 4px;
-  white-space: nowrap;
-}
-.compare {
-  font-size: 0.875rem;
-  margin: 6px 4px 0;
-}
-.compare summary {
-  color: var(--accent-text);
-  line-height: 1.5;
-  padding: 12px 0;
-  font-weight: 600;
-  cursor: pointer;
-}
-.compare div {
-  display: grid;
-  grid-template-columns: 1fr 0.8fr 1fr 1fr;
-  padding: 4px 0;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.compare span:first-child {
-  text-align: left;
-}
-.compare small {
-  margin: 5px 0 10px;
-}
-.orchard {
-  margin-top: 0;
+.grow-panel { display:grid; gap:14px }
+.seed-tabs { display:flex; position:relative; padding:3px; background:var(--fill-2); border-radius:18px }
+.seed-tabs span { position:absolute; width:calc((100% - 6px) / 3); top:3px; bottom:3px; border-radius:15px; background:var(--bg-cell); box-shadow:0 1px 5px #183c5114; transition:transform var(--motion-panel) var(--ease-out) }
+.seed-tabs button { position:relative; flex:1; font-size:.95rem; color:var(--label-2); border-radius:14px }
+.seed-tabs button[aria-pressed=true], .bowl { color:var(--accent-text) }
+.seed-tabs i { width:7px; height:7px; background:#ff9348; border-radius:50% }
+.beds { display:flex; gap:8px; justify-content:stretch }
+.beds button { position:relative; border-radius:19px; padding:9px 2px; flex:1; background:var(--bg-cell); color:var(--accent-text); flex-direction:column; transition:box-shadow var(--motion-change), scale var(--motion-change), background-color var(--motion-change) }
+.beds button:only-child { flex-direction:row; min-height:50px; gap:10px }
+.beds button[aria-pressed=true] { background:var(--fill-2); box-shadow:inset 0 0 0 2px var(--accent-text) }
+.beds img { width:29px; height:29px }
+.beds [aria-pressed=true] small { color:var(--accent-text); font-weight:600 }
+.seeds, .crop { background:var(--bg-cell); border-radius:22px }
+.crop { display:flex; align-items:center; padding:13px 12px; gap:12px }
+.crop + .crop { border-top:1px solid var(--fill-2); border-radius:0 0 20px 20px }
+.crop > img { width:48px; height:48px }
+.crop span { flex:1 }
+.crop strong { font-size:1rem; line-height:1.65 }
+.period { display:inline-block; margin-left:7px; white-space:nowrap }
+.reap { background:var(--accent-fill); color:white }
+.time { display:flex; align-items:center; gap:5px }
+.bowl, .foot { text-align:center; font-size:.86rem; margin:auto }
+.orchard { text-align:center; padding-top:14px }
+.orchard strong { display:block; margin:8px }
+@media (max-width:365px) {
+  .crop { padding:11px 9px; gap:7px }
+  .crop > img { width:39px; height:39px }
+  .period { margin-left:4px }
+  .crop small { font-size:.76rem }
 }
 </style>
