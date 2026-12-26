@@ -57,6 +57,13 @@
                 <directory>src/main/resources</directory>
             </resource>
             <resource>
+                <directory>../frontend/src/decor</directory>
+                <includes>
+                    <include>placements.json</include>
+                    <include>regions.json</include>
+                </includes>
+            </resource>
+            <resource>
                 <directory>../frontend/dist</directory>
                 <targetPath>static</targetPath>
             </resource>

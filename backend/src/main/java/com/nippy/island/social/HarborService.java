@@ -20,6 +20,8 @@ import com.nippy.island.home.model.LifeState;
 import com.nippy.island.home.model.TravelAvatar;
 import com.nippy.island.inventory.InventoryEntity;
 import com.nippy.island.inventory.InventoryService;
+import com.nippy.island.wallet.WalletEntity;
+import com.nippy.island.wallet.WalletService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -54,6 +56,7 @@ public class HarborService {
     private final IslandStore store;
     private final IslandService islandService;
     private final FriendService friendService;
+    private final WalletService walletService;
 
     public record Interaction(
             // 拜访中的岛主昵称
@@ -62,12 +65,16 @@ public class HarborService {
             Activity type,
             // 信件内容或鱼种
             String value,
-            // 赠送前本人的存档版本
-            Long revision
+            // 互动前本人的存档版本
+            Long revision,
+            // 偷菜只传选中的地块和所见的作物，不接受价格
+            FarmingService.CropClaim crop
     ) {
     }
 
     public enum Activity {
+        // 从好友已成熟的花或菜中领取一半金币
+        STEAL,
         // 给花圃和菜园浇水
         WATER,
         // 用面包屑喂猫
@@ -108,13 +115,19 @@ public class HarborService {
         require(input.type() != null, "请选择要做的事");
         ZonedDateTime now = ZonedDateTime.now(ZONE);
         String host = AccountService.normalizeUsername(input.username());
+        require(!owner.username().equals(host), "只能拜访好友的小岛");
         checkDocked(owner, host, berths.get(owner.username()), now.toInstant().toEpochMilli());
         IslandEntity home = store.load(owner.islandId(), input.revision());
         Map<String, InventoryEntity> items = inventoryService.load(home);
         checkSailing(home);
         IslandEntity scene = friendService.destination(owner.username(), host);
         IslandEntity target = store.load(scene.getIslandId());
-        require(mark(target, owner.username(), input.type().name(), now), "今天已经做过这件事了，明天再来吧");
+        // 偷菜以地块和茬次去重，和赠礼的每日次数相互独立。
+        boolean stealing = input.type() == Activity.STEAL;
+        if (!stealing) {
+            require(mark(target, owner.username(), input.type().name(), now), "今天已经做过这件事了，明天再来吧");
+        }
+        WalletEntity wallet = stealing ? walletService.load(home) : null;
 
         //2、信件无须修改任一游戏版本，赠送物品时按固定顺序保存双方变更
         String text = transfer(home, target, input, now.toInstant().toEpochMilli());
@@ -124,7 +137,11 @@ public class HarborService {
             } else {
                 List.of(home, target).stream().sorted(Comparator.comparing(IslandEntity::getIslandId))
                         .forEach(store::save);
-                inventoryService.save(home, items);
+                if (stealing) {
+                    walletService.settle(home, wallet, "好友岛偷菜", now.toInstant().toEpochMilli());
+                } else {
+                    inventoryService.save(home, items);
+                }
             }
         }
 
@@ -156,6 +173,12 @@ public class HarborService {
         String value = input.value() == null ? "" : input.value().strip();
 
         return switch (input.type()) {
+            case STEAL -> {
+                FarmingService.Share share = FarmingService.steal(target, input.crop(), now);
+                home.setCoins(home.getCoins() + share.coins());
+                yield "偷走了" + share.name() + "的 " + share.coins()
+                        + " 金币，岛主收获时还可得 " + share.remaining() + " 金币。";
+            }
             case LETTER -> {
                 require(!value.isBlank() && value.codePointCount(0, value.length()) <= 100
                         && value.codePoints().noneMatch(Character::isISOControl), "请写一封 1 到 100 字的短信");
@@ -309,8 +332,8 @@ public class HarborService {
         }
 
         String host = pulse.host() == null || pulse.host().isBlank() ? name : pulse.host();
-        Berth previous = berths.get(name);
         berths.values().removeIf(entry -> now - entry.seen() > ONLINE_MILLIS);
+        Berth previous = berths.get(name);
         boolean visiting = !name.equals(host);
 
         //1、拜访资格和好友关系每次校验，版本未变时无需重复加载自己的生活进度和背包
@@ -326,8 +349,10 @@ public class HarborService {
 
         //2、仅返回同一座岛的角色，不暴露会话标识和其他岛的动向
         long waveUntil = previous != null && previous.host().equals(host) ? previous.waveUntil() : 0L;
-        berths.put(name, new Berth(host, owner.context(), appearance, now,
-                pulse.wave() ? now + WAVE_MILLIS : waveUntil));
+        Berth refreshed = new Berth(host, owner.context(), appearance, now,
+                pulse.wave() ? now + WAVE_MILLIS : waveUntil);
+        // 在线名单查询期间可能已起航或返航。迟到的心跳不能恢复上一座岛的停靠资格。
+        berths.compute(name, (key, current) -> current == previous ? refreshed : current);
         List<Person> people = berths.entrySet().stream()
                 .filter(entry -> entry.getValue().host().equals(host))
                 .map(entry -> {

@@ -75,7 +75,7 @@ public final class ShopService {
             return;
         }
 
-        // 帆船和服饰只切换展示状态，不覆盖布局撤销记录
+        // 服饰只切换展示状态，不覆盖布局撤销记录
         if (!island.getPlaced().remove(item)) {
             equip(island, item);
         }

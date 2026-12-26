@@ -88,13 +88,13 @@ function switchTo(id) {
             '第 ' +
             (j + 1) +
             ' 块，' +
-            (plot ? plot.name + (plot.left ? '生长中' : '可收获') : '空地')
+            (plot ? plot.name + (plot.left ? '生长中' : plot.stolen ? '已被偷过，仍可收获' : '可收获') : '空地')
           "
           @click="selected = i"
         >
           <template v-if="plot">
             <img :src="seedArt(plot.kind)" alt="" />
-            <small>{{ plot.left ? remaining(plot.left) : '成熟了' }}</small>
+            <small>{{ plot.left ? remaining(plot.left) : plot.stolen ? '已被偷过' : '成熟了' }}</small>
           </template>
           <template v-else>
             <Sprout :size="26" />
@@ -113,6 +113,7 @@ function switchTo(id) {
         <span>
           <strong>{{ chosen.name }}</strong>
           <small>+{{ chosen.reward }} 金币 · +{{ chosen.xp }} 经验</small>
+          <small v-if="chosen.stolen">好友偷走了 {{ chosen.stolen }} 金币，作物和经验都留给你。</small>
         </span>
         <button v-if="!chosen.left" class="pill reap" :disabled="busy" @click="emit('harvest', selected)">
           收获

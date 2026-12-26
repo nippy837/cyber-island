@@ -1,4 +1,5 @@
 import { MathUtils, OrthographicCamera, Vector3 } from 'three'
+import { areaShot, extent, worldSize, islands } from './archipelago.js'
 
 const { clamp } = MathUtils
 const keys = ['x', 'y', 'z', 'yaw', 'pitch', 'scale']
@@ -18,8 +19,16 @@ export function createCamera(indoor = false) {
   const up = new Vector3()
   const normal = new Vector3()
   const target = new Vector3()
-  const limits = indoor ? [3.3, 3.35, 2.45] : [7, 4.9, 7]
-  const minScale = 1 / (indoor ? 14 : 20)
+  const localMin = indoor ? [-3.3, 0, -2.45] : [-7, 0, -7]
+  const localMax = indoor ? [3.3, 3.35, 2.45] : [7, 4.9, 7]
+  const worldMin = [extent.left, 0, extent.back]
+  const worldMax = [extent.right, 5.75, extent.front]
+  const minScale = 1 / (indoor ? 24 : 48)
+  let maxScale = 1.2,
+    remote = false,
+    frequency = 20,
+    area
+  const archipelago = () => !indoor && !remote
   const top = indoor ? 0.5 : 0.46
   let width = 1,
     height = 1,
@@ -38,12 +47,17 @@ export function createCamera(indoor = false) {
     home.z = diving ? 0.54 : 0
   }
 
-  function frame(underwater, house) {
-    if (indoor || (diving === underwater && tier === house)) return
-    const crossing = diving !== underwater
+  function frame(underwater, house, away = underwater) {
+    if (indoor || (diving === underwater && tier === house && remote === away)) return
+    const crossing = diving !== underwater || remote !== away
     const natural = !changed()
     diving = underwater
     tier = house
+    remote = away
+    if (crossing) {
+      area = undefined
+      resize(width, height)
+    }
     framing()
     if (crossing || natural) reset(crossing)
   }
@@ -61,8 +75,10 @@ export function createCamera(indoor = false) {
   // 正交投影沿视线移动焦点不改变画面。优先沿视线找落在岛内的点，
   // 到达最外沿才限制平移，避免高倍率时在树梢、屋顶处撞上地面边界。
   function constrain(pose) {
+    const low = archipelago() ? worldMin : localMin
+    const high = archipelago() ? worldMax : localMax
     pose.pitch = clamp(pose.pitch, minPitch, 1.28)
-    pose.scale = clamp(pose.scale, minScale, 1.2)
+    pose.scale = clamp(pose.scale, minScale, maxScale)
     if (indoor) pose.yaw = clamp(pose.yaw, 0.04, 1.4)
     axes(pose)
     let near = -Infinity,
@@ -71,22 +87,15 @@ export function createCamera(indoor = false) {
       const d = normal.getComponent(i)
       if (Math.abs(d) < 0.00001) continue
       const p = pose[keys[i]]
-      const a = ((i === 1 ? 0 : -limits[i]) - p) / d
-      const b = (limits[i] - p) / d
+      const a = (low[i] - p) / d
+      const b = (high[i] - p) / d
       near = Math.max(near, Math.min(a, b))
       far = Math.min(far, Math.max(a, b))
     }
     const t = near <= far ? clamp(0, near, far) : 0
-    pose.x = clamp(pose.x + normal.x * t, -limits[0], limits[0])
-    pose.y = clamp(pose.y + normal.y * t, 0, limits[1])
-    pose.z = clamp(pose.z + normal.z * t, -limits[2], limits[2])
-    if (!indoor) {
-      const r = Math.hypot(pose.x, pose.z)
-      if (r > 7.2) {
-        pose.x *= 7.2 / r
-        pose.z *= 7.2 / r
-      }
-    }
+    pose.x = clamp(pose.x + normal.x * t, low[0], high[0])
+    pose.y = clamp(pose.y + normal.y * t, low[1], high[1])
+    pose.z = clamp(pose.z + normal.z * t, low[2], high[2])
   }
 
   function layout() {
@@ -101,6 +110,7 @@ export function createCamera(indoor = false) {
     target.set(view.x, view.y, view.z)
     camera.position.copy(target).addScaledVector(normal, distance)
     camera.lookAt(target)
+    camera.far = Math.max(150, distance + h / Math.sin(view.pitch) + worldSize)
     Object.assign(camera, { left: -w / 2, right: w / 2, top: h * top, bottom: h * (top - 1) })
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
@@ -111,28 +121,38 @@ export function createCamera(indoor = false) {
     height = Math.max(1, h)
     span = indoor
       ? Math.max(9.15, (8.25 * width) / height)
-      : Math.max(13.05, ((height < 780 ? 11.45 : 11.1) * width) / height)
+      : remote
+        ? Math.max(13.05, ((height < 780 ? 11.45 : 11.1) * width) / height)
+        : Math.max(islands.home.rx * 2.44, ((height < 700 ? 12.92 : 12.38) * width) / height)
+    maxScale = archipelago()
+      ? Math.max(1.3, (worldSize * 1.2) / span, areaShot('world', width, height, true).span / span)
+      : 1.2
     if (!indoor) {
       const pitch = home.pitch
       const scale = home.scale
       framing()
       if (goal.pitch === pitch) goal.pitch = view.pitch = home.pitch
       if (goal.scale === scale) goal.scale = view.scale = home.scale
-      minPitch = Math.max(0.2, Math.asin(Math.min(0.7, (span * height * 0.66) / (width * 50))))
+      minPitch = Math.max(0.2, Math.asin(Math.min(0.59, (span * height * maxScale * 0.61) / (width * 198))))
       view.pitch = Math.max(view.pitch, minPitch)
       goal.pitch = Math.max(goal.pitch, minPitch)
     }
-    layout()
+    if (area && archipelago()) focusArea(area.id, area.edit, true)
+    else layout()
   }
 
   function stop() {
     for (const key of keys) speed[key] = 0
     moving = false
+    frequency = 20
+    area = undefined
   }
 
   function settle() {
+    const targetArea = area
     Object.assign(view, goal)
     stop()
+    area = targetArea
     layout()
   }
 
@@ -143,7 +163,6 @@ export function createCamera(indoor = false) {
       return true
     }
     // 临界阻尼的解析解；不同刷新率使用相同的物理时间，不依赖固定帧数。
-    const frequency = 20
     const decay = Math.exp(-frequency * dt)
     moving = false
     for (const key of keys) {
@@ -156,13 +175,14 @@ export function createCamera(indoor = false) {
     }
     if (!moving) settle()
     else {
-      view.scale = clamp(view.scale, minScale, 1.2)
+      view.scale = clamp(view.scale, minScale, maxScale)
       layout()
     }
     return true
   }
 
   function move(next, immediate = false) {
+    area = undefined
     Object.assign(goal, next)
     constrain(goal)
     goal.yaw = view.yaw + wrap(goal.yaw - view.yaw)
@@ -170,13 +190,31 @@ export function createCamera(indoor = false) {
     else moving = true
   }
 
-  function reset(immediate = false) {
+  function startFlight(x, z) {
+    const distance = Math.hypot(x - view.x, z - view.z)
     stop()
+    frequency = 18 - 9 * MathUtils.smoothstep(distance, 2, 13)
+  }
+
+  function reset(immediate = false) {
+    startFlight(home.x, home.z)
     move(home, immediate)
   }
 
+  function focusArea(id, edit = false, immediate = false) {
+    if (!archipelago()) return
+    if (id === 'home' && !edit) return reset(immediate)
+    const shot = areaShot(id, width, height, edit, tier)
+    startFlight(shot.x, shot.z)
+    move(
+      { x: shot.x, y: shot.y, z: shot.z, yaw: shot.yaw, pitch: shot.pitch, scale: shot.span / span },
+      immediate
+    )
+    area = { id, edit }
+  }
+
   function focus(point, size, yaw, pitch) {
-    stop()
+    startFlight(point.x, point.z)
     const scale = Math.max(size, (size * width) / height) / span
     move({ ...point, scale, yaw, pitch })
   }
@@ -204,7 +242,7 @@ export function createCamera(indoor = false) {
       .set(goal.x, goal.y, goal.z)
       .addScaledVector(right, (from.x - 0.5 * width) * unit * goal.scale)
       .addScaledVector(up, (top * height - from.y) * unit * goal.scale)
-    const scale = clamp(goal.scale / ratio, minScale, 1.2)
+    const scale = clamp(goal.scale / ratio, minScale, maxScale)
     let yaw = goal.yaw + turn
     if (indoor) yaw = clamp(yaw, 0.04, 1.4)
     axes({ yaw, pitch: goal.pitch })
@@ -215,10 +253,12 @@ export function createCamera(indoor = false) {
   }
 
   function zoom(ratio, point = { x: width * 0.5, y: top * height }) {
+    if (frequency < 20) grab()
     gesture(point, point, ratio, 0, false)
   }
 
   function rotate(yaw, pitch = 0, immediate = false) {
+    if (frequency < 20) grab()
     move({ yaw: goal.yaw + yaw, pitch: goal.pitch + pitch }, immediate)
   }
 
@@ -231,6 +271,7 @@ export function createCamera(indoor = false) {
 
   return {
     camera,
+    focusArea,
     frame,
     resize,
     move,
@@ -248,6 +289,15 @@ export function createCamera(indoor = false) {
     },
     get distance() {
       return camera.position.distanceTo(target)
+    },
+    get center() {
+      return view
+    },
+    get span() {
+      return span * view.scale
+    },
+    get map() {
+      return archipelago()
     },
     get yaw() {
       return view.yaw

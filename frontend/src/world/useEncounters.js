@@ -101,7 +101,7 @@ export function useEncounters({
     }
     if (part === 'throne') return say('小国王的专属座位。', point)
     if (visiting.value && ['cat', 'mailbox'].includes(part)) return open('host')
-    if (part === 'boat') return destination.value ? sailHome() : open('friends')
+    if (part === 'boat') return destination.value ? sailHome() : open('port')
     if (part === 'loot') return pickLoot(point)
     if (part === 'mailbox' && !own.value) {
       return say(destination.value ? '嘘，岛主的信要留给自己拆。' : '登录后，来这里收朋友的信吧。', point)

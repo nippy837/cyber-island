@@ -1,8 +1,9 @@
 <script setup>
+import ArchipelagoMap from './ArchipelagoMap.vue'
 import { computed } from 'vue'
 import { ChevronRight, Telescope, Music, Flower2, Fish } from '@lucide/vue'
-const props = defineProps({ indoor: Boolean, island: Object })
-defineEmits(['look'])
+const props = defineProps({ indoor: Boolean, island: Object, motion: Function, visiting: Boolean })
+defineEmits(['look','walk'])
 const subjects = computed(() =>
   props.indoor
     ? [
@@ -23,18 +24,21 @@ const subjects = computed(() =>
         ['house', '小屋', 'cabin.svg'],
         ['plots', '花圃', 'sunflower.webp'],
         ['tree0', '苹果树', 'candyApple.svg'],
-      ].filter(([id]) => !props.island.life.hidden.includes(id))
+        [props.island.placed.includes('boat') ? 'boat' : 'jetty', props.island.placed.includes('boat') ? '帆船' : '码头', 'boat.webp'],
+      ].filter(([id]) => !props.island.life.hidden?.includes(id))
 )
 </script>
 <template>
-  <div class="lenses">
+  <ArchipelagoMap v-if="!indoor" :visiting="visiting" :motion="motion" @look="$emit('look',$event)" @walk="$emit('walk',$event)" />
+  <div class="lenses" :class="{ quick: !indoor }">
     <button v-for="[id, label, art] in subjects" :key="id" @click="$emit('look', id)">
       <img v-if="typeof art === 'string'" :src="'/art/' + art" alt="" />
       <component v-else :is="art" class="feature" :size="30" />
-      {{ label }}<ChevronRight :size="18" />
+      {{ label }}<ChevronRight v-if="indoor" :size="18" />
     </button>
   </div>
-  <small>双指或滚轮缩放，拖动平移。近看时，按住小猫轻轻揉一揉。</small>
+  <small v-if="indoor">双指或滚轮缩放。近看时，按住小猫轻轻揉一揉。</small>
+  <small v-else>拖动平移，双指或右键转向。{{visiting ? '点准星回到主岛。' : '轻点木桥，小猫就会过桥。'}}</small>
 </template>
 <style scoped>
 .lenses { display:grid; gap:7px; margin-bottom:13px }
@@ -42,4 +46,8 @@ const subjects = computed(() =>
 .lenses img { width:38px; height:38px }
 .lenses svg:last-child { margin-left:auto; color:var(--label-2) }
 .feature { width:38px; color:var(--accent-text) }
+.quick { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.quick button { padding:7px 10px; gap:8px; font-size:.94rem }
+
+.quick img { width:31px; height:31px }
 </style>

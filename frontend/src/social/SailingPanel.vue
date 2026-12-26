@@ -89,10 +89,10 @@ watch(() => props.username, () => {
     <div v-if="!ready" class="voyage">
       <img src="/art/boat.webp" alt="" />
       <div>
-        <strong>{{ island.level < island.rules.sailingLevel ? '升到 ' + island.rules.sailingLevel + ' 级再出海' : hasBoat ? '帆船还在背包里' : '买艘帆船去拜访' }}</strong>
+        <strong>{{ island.level < island.rules.sailingLevel ? '升到 ' + island.rules.sailingLevel + ' 级再拜访' : hasBoat ? '帆船还在背包里' : '买艘帆船去拜访' }}</strong>
         <small v-if="island.level < island.rules.sailingLevel">还差 {{ (island.rules.sailingLevel - 1) * island.rules.xpPerLevel - island.xp }} 经验</small>
         <small v-if="!hasBoat">帆船需要 {{ island.rules.prices.boat }} 金币</small>
-        <small v-else-if="!island.placed.includes('boat')">出海前先摆放帆船</small>
+        <small v-else-if="!island.placed.includes('boat')">拜访前先摆放帆船</small>
       </div>
       <button v-if="!island.placed.includes('boat')" class="pill" :disabled="busy" @click="emit('open', hasBoat ? 'bag' : 'shop')">
         {{ hasBoat ? '去背包' : '去商店' }}

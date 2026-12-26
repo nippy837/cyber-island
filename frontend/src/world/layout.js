@@ -1,66 +1,113 @@
 import * as T from 'three'
-import { decorations, pines, apples } from '../decor/furnishings.js'
+import { decorations, stored, unlocked } from '../decor/furnishings.js'
+import {
+  definition,
+  degreesOf,
+  footprint,
+  onGrass,
+  onTerrain,
+  overlaps,
+  precise,
+  radial,
+  reserved,
+  roomPlan,
+  waterBounds,
+} from '../decor/placement.js'
 import { isMemorial } from '../life/goalTree.js'
 import { memorialTree } from './memorial.js'
 
-// 草坪坐标、占地半径和 Java 的 LayoutService 保持一致，保存时再由服务端校验。
-const footprints = {
-  tent: 0.62,
-  balloons: 0.23,
-  windmill: 0.43,
-  throne: 0.56,
-  house: 1.16,
-  tree0: 0.47,
-  tree1: 0.39,
+const lawn = 0.62
+const sandLevel = 0.233
+const grid = {
+  minX: Math.floor(waterBounds.left * 4),
+  maxX: Math.ceil(waterBounds.right * 4),
+  minZ: Math.floor(waterBounds.top * 4),
+  maxZ: Math.ceil(waterBounds.bottom * 4),
 }
-const radius = (id) =>
-  isMemorial(id) ? 0.34 : pines.includes(id) ? 0.23 : apples.includes(id) ? 0.14 : footprints[id]
-const height = 0.62
+const { degToRad } = T.MathUtils
+const free = new T.Color(0xffffff)
+const shared = new T.Color(0xffbb36)
+const color = { ready: 0x007564, occupied: 0xd78104, invalid: 0xdf4331 }
+
+// 长按和点击共用拾取结果。轻点仍进入原来的互动，长按拖动所属建筑。
+function target(part) {
+  if (!part) return part
+  if (part.startsWith('area:')) return part.slice(5)
+  if (part.startsWith('bed:')) return 'garden'
+  if (/^(flower|plot)\d+$/.test(part)) return 'plots'
+  if (part === 'beacon' || part === 'flag') return 'lighthouse'
+  if (part === 'lifebuoy' || part === 'bobber') return 'jetty'
+  return part
+}
+
+function elevation(entry, x, z) {
+  if (definition(entry.id).zone === 'beach') {
+    if (onGrass(x, z)) return lawn
+    return entry.base === lawn ? sandLevel : entry.base
+  }
+  return entry.base
+}
+
+function guideY(entry, x, z) {
+  const { zone } = definition(entry.id)
+  if (zone === 'dock') return 0.35
+  if (zone === 'islet') return entry.id === 'tank' ? 0.25 : 0.33
+  return elevation(entry, x, z)
+}
 
 export function createEditor(root, entries, camera, canvas, change, render) {
-  const movable = new Map(entries.filter((e) => radius(e.id)).map((e) => [e.id, e]))
+  const movable = new Map()
+  for (const entry of entries) {
+    if (!definition(entry.id)) continue
+    entry.base = entry.tree ? lawn : entry.obj.position.y
+    movable.set(entry.id, entry)
+  }
   const ray = new T.Raycaster()
-  const lawn = new T.Plane(new T.Vector3(0, 1, 0), -height)
+  const plane = new T.Plane(new T.Vector3(0, 1, 0))
   const point = new T.Vector3()
   const tile = new T.Matrix4()
   const guide = { transparent: true, depthTest: false, depthWrite: false, fog: false }
   const dots = new T.InstancedMesh(
-    new T.CircleGeometry(0.037, 10).rotateX(-Math.PI / 2),
-    new T.MeshBasicMaterial({ ...guide, color: 0xffffff, opacity: 0.54 }),
-    1100,
+    new T.CircleGeometry(0.04, 10).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({ ...guide, opacity: 0.64 }),
+    (grid.maxX - grid.minX + 1) * (grid.maxZ - grid.minZ + 1)
   )
-  dots.frustumCulled = false
-  const halo = new T.Mesh(
-    new T.RingGeometry(0.9, 1, 64).rotateX(-Math.PI / 2),
-    new T.MeshBasicMaterial({ ...guide, color: 0x00a17e, opacity: 0.94 }),
+  const halo = new T.InstancedMesh(
+    new T.RingGeometry(0.91, 1, 64).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({ ...guide, opacity: 0.94 }),
+    12
   )
   dots.renderOrder = 20
   halo.renderOrder = 21
-  halo.raycast = () => {}
+  halo.raycast = dots.raycast = () => {}
+  halo.frustumCulled = dots.frustumCulled = false
   dots.visible = halo.visible = false
   root.add(dots, halo)
+
+  let selected, pose, template, source
+  let occupied = []
   const choices = []
-  let selected, pose, occupied
-  let template
+  const preview = []
 
   function growMemorial(id) {
     template ??= memorialTree()
     const obj = template.clone()
     obj.userData.part = id
-    obj.position.set(-2.84, height, 0.24)
+    const { x, z } = definition(id)
+    obj.position.set(x, lawn, z)
     root.add(obj)
-    movable.set(id, { id, obj })
+    movable.set(id, { id, obj, base: lawn, defaultPose: [x, z, 0] })
   }
 
-  // 枝头苹果跟随果树。移到草地后只改变父节点和位置，仍沿用原来的成熟时间。
+  // 枝头苹果跟随原树。扩建和鱼缸的显隐由生活模块按解锁状态决定。
   function sync(state) {
     const layout = state.life?.layout ?? {}
     for (const id of Object.keys(layout)) {
       if (isMemorial(id) && !movable.has(id)) growMemorial(id)
     }
     for (const entry of movable.values()) {
-      if (selected === entry) continue
       const { id, obj, tree, defaultPose } = entry
+      if (obj.userData.editing) continue
       if (isMemorial(id) && !layout[id]) {
         root.remove(obj)
         movable.delete(id)
@@ -70,37 +117,91 @@ export function createEditor(root, entries, camera, canvas, change, render) {
       const parent = branch || root
       if (obj.parent !== parent) parent.add(obj)
       const [x, z, degrees] = layout[id]?.split(',').map(Number) ?? defaultPose
-      obj.position.set(x, branch ? 0 : height, z)
-      obj.rotation.y = T.MathUtils.degToRad(degrees)
-      if (!decorations.includes(id)) obj.visible = !state.life?.hidden?.includes(id)
+      obj.position.set(x, branch ? 0 : elevation(entry, x, z), z)
+      obj.rotation.y = degToRad(degrees)
+      if (!decorations.includes(id) && definition(id).zone !== 'islet') {
+        obj.visible = !state.life?.hidden?.includes(id)
+      }
     }
   }
 
-  function allowed(x, z) {
-    const r = radius(selected.id)
-    return (
-      Math.hypot(x / (4.66 - r), (z + 0.31) / (3.37 - r)) <= 1 &&
-      Math.hypot(x + 3.03, z + 1.25) >= 0.65 + r &&
-      Math.hypot(x + 1.17, z - 1.41) >= 0.2 + r &&
-      (Math.abs(x - 1.97) >= 1.1 + r || Math.abs(z - 1.36) >= 0.39 + r) &&
-      occupied.every((other) => Math.hypot(x - other.x, z - other.z) >= r + other.r)
-    )
+  function position(entry, move) {
+    const { x, z, degrees } = move
+    entry.obj.position.set(x, elevation(entry, x, z), z)
+    entry.obj.rotation.y = degToRad(degrees)
   }
 
-  function update(x, z, degrees) {
-    const { id, obj } = selected
-    const valid = allowed(x, z)
-    pose = { id, x, z, degrees, valid }
-    obj.position.set(x, valid ? height : height + 0.09, z)
-    obj.rotation.y = T.MathUtils.degToRad(degrees)
-    halo.position.set(x, height + 0.015, z)
-    halo.scale.setScalar(Math.max(0.36, radius(id) + 0.1))
-    halo.material.color.set(valid ? 0x007564 : 0xdf4331)
+  function showRing(index, move) {
+    const { id, x, z, degrees } = move
+    const { radius, span = 0, offset = 0, zone } = definition(id)
+    const dock = zone === 'dock'
+    const width = Math.max(0.29, radius + 0.08)
+    const y = guideY(movable.get(id), x, z)
+    const angle = degToRad(degrees)
+    const dx = dock ? Math.sin(angle) : Math.cos(angle)
+    const dz = dock ? Math.cos(angle) : -Math.sin(angle)
+    const shift = dock ? 1.015 : offset
+    tile.makeRotationY(dock ? angle - Math.PI / 2 : angle)
+    tile.scale(point.set(width + (dock ? 1.015 : span), 1, width))
+    tile.setPosition(x + dx * shift, y + 0.015, z + dz * shift)
+    halo.setMatrixAt(index, tile)
+  }
+
+  function publish(next) {
+    pose = next
+    const { valid, blocked, plan = [] } = pose
+    halo.material.color.set(valid ? color.ready : blocked ? color.occupied : color.invalid)
+    halo.count = 1 + plan.length
+    showRing(0, pose)
+    plan.forEach((move, i) => showRing(i + 1, move))
+    halo.instanceMatrix.needsUpdate = true
     change(pose)
     render()
   }
 
+  function clearPreview() {
+    for (const { entry, previous } of preview) {
+      entry.obj.userData.editing = false
+      entry.obj.position.copy(previous.position)
+      entry.obj.rotation.y = previous.angle
+    }
+    preview.length = 0
+  }
+
+  function inspect(x, z, degrees) {
+    const { id } = selected
+    const shape = footprint(id, x, z, degToRad(degrees))
+    const fits = onTerrain(shape)
+    const blocked = fits ? occupied.find((other) => overlaps(shape, other)) : null
+    return { id, x, z, y: guideY(selected, x, z), degrees, valid: fits && !blocked, blocked: blocked?.id }
+  }
+
+  function update(next) {
+    clearPreview()
+    position(selected, next)
+    if (!next.valid && !next.blocked) {
+      next.reserved = reserved(footprint(next.id, next.x, next.z, degToRad(next.degrees)))
+    }
+    publish(next)
+  }
+
+  function makeRoom() {
+    if (!pose?.blocked) return
+    const next = footprint(pose.id, pose.x, pose.z, degToRad(pose.degrees))
+    const plan = roomPlan(next, occupied, source)
+    if (!plan) return publish({ ...pose, blocked: null, full: true })
+    for (const move of plan) {
+      const entry = movable.get(move.id)
+      const obj = entry.obj
+      preview.push({ entry, previous: { position: obj.position.clone(), angle: obj.rotation.y } })
+      obj.userData.editing = true
+      position(entry, move)
+    }
+    publish({ ...pose, blocked: null, valid: true, plan })
+  }
+
   function end(state) {
+    clearPreview()
     if (selected) {
       selected.obj.userData.editing = false
       if (decorations.includes(selected.id) && !state.placed.includes(selected.id)) {
@@ -108,55 +209,71 @@ export function createEditor(root, entries, camera, canvas, change, render) {
         selected.amount = 0
       }
     }
-    selected = pose = null
+    selected = pose = source = null
+    occupied.length = choices.length = 0
     dots.visible = halo.visible = false
     sync(state)
     change(null)
     render()
   }
 
-  // 指尖稍微偏离可放区域时吸附到最近的白点，位置不合适时明确显示红圈。
-  function snap(x, z, limit, degrees) {
-    if (!allowed(x, z)) {
-      let nearest
-      for (const choice of choices) {
-        const d = Math.hypot(x - choice.x, z - choice.z)
-        if (d < limit) {
-          nearest = choice
-          limit = d
-        }
-      }
-      if (nearest) return update(nearest.x, nearest.z, degrees)
-    }
-    update(x, z, degrees)
+  // 码头跟着岸线转向。用户仍可在两侧各微调 35°。
+  function heading(x, z, angle) {
+    return selected.id === 'jetty' ? (radial(x, z) + angle + 360) % 360 : angle
   }
 
-  function begin(id, state) {
-    if (isMemorial(id) && !movable.has(id) && state) growMemorial(id)
-    if (!movable.has(id) || !state || (decorations.includes(id) && !state.owned?.includes(id))) return
+  function markChoices(angle) {
+    choices.length = dots.count = 0
+    for (let i = grid.minX; i <= grid.maxX; i++) {
+      for (let j = grid.minZ; j <= grid.maxZ; j++) {
+        const x = i / 4,
+          z = j / 4
+        const next = inspect(x, z, heading(x, z, angle))
+        if (!next.valid && !next.blocked) continue
+        choices.push(next)
+        const size = next.valid ? 1 : 0.72
+        tile.makeScale(size, 1, size).setPosition(x, next.y + 0.01, z)
+        dots.setColorAt(dots.count, next.valid ? free : shared)
+        dots.setMatrixAt(dots.count++, tile)
+      }
+    }
+    dots.instanceMatrix.needsUpdate = true
+    if (dots.instanceColor) dots.instanceColor.needsUpdate = true
+  }
+
+  // 地形以外只吸附到指尖附近。与邻居重叠时不擅自挪动，要先看过让位预览。
+  function snap(x, z, limit, angle) {
+    let next = inspect(x, z, heading(x, z, angle))
+    if (!next.valid && (limit === Infinity || !next.blocked)) {
+      for (const choice of choices) {
+        if (choice.blocked) continue
+        const distance = Math.hypot(x - choice.x, z - choice.z)
+        if (distance < limit) {
+          next = { ...choice, degrees: heading(choice.x, choice.z, angle) }
+          limit = distance
+        }
+      }
+    }
+    update(next)
+  }
+
+  function begin(part, state) {
+    const id = target(part)
+    if (!state || !unlocked(state, id)) return
     if (selected) end(state)
+    if (isMemorial(id) && !movable.has(id)) growMemorial(id)
+    if (!movable.has(id)) return
     selected = movable.get(id)
     occupied = []
     for (const entry of movable.values()) {
       if (entry === selected || entry.obj.parent !== root) continue
-      if (decorations.includes(entry.id) ? !state.placed.includes(entry.id) : !entry.obj.visible) continue
-      const { x, z } = entry.obj.position
-      occupied.push({ x, z, r: radius(entry.id) })
+      if (stored(state, entry.id) || !unlocked(state, entry.id)) continue
+      const { position, rotation } = entry.obj
+      occupied.push(footprint(entry.id, position.x, position.z, rotation.y))
     }
     dots.visible = halo.visible = true
-    choices.length = 0
-    dots.count = 0
-    for (let i = -18; i <= 18; i++) {
-      for (let j = -14; j <= 12; j++) {
-        const x = i / 4,
-          z = j / 4
-        if (!allowed(x, z)) continue
-        choices.push({ x, z })
-        dots.setMatrixAt(dots.count++, tile.makeTranslation(x, height + 0.01, z))
-      }
-    }
-    dots.instanceMatrix.needsUpdate = true
     const { obj } = selected
+    source = !stored(state, id) && obj.parent === root ? obj.position.clone() : null
     obj.visible = true
     obj.userData.editing = true
     if (obj.parent !== root) {
@@ -164,29 +281,57 @@ export function createEditor(root, entries, camera, canvas, change, render) {
       root.add(obj)
       obj.position.copy(point)
     }
-    const { position, rotation } = obj
-    const degrees = (Math.round(T.MathUtils.radToDeg(rotation.y)) + 360) % 360
-    snap(+position.x.toFixed(2), +position.z.toFixed(2), Infinity, degrees)
+    const x = precise(obj.position.x),
+      z = precise(obj.position.z)
+    const yaw = degreesOf(obj.rotation.y)
+    const angle = id === 'jetty' ? ((yaw - radial(x, z) + 540) % 360) - 180 : yaw
+    markChoices(angle)
+    snap(x, z, source ? 0 : Infinity, angle)
+  }
+
+  function rotation() {
+    return selected.id === 'jetty'
+      ? ((pose.degrees - radial(pose.x, pose.z) + 540) % 360) - 180
+      : pose.degrees
   }
 
   function move(e, offset) {
-    if (!selected) return
+    if (!pose) return
     const rect = canvas.getBoundingClientRect()
-    const x = e.clientX - rect.left + (offset?.x || 0),
-      y = e.clientY - rect.top + (offset?.y || 0)
+    const x = e.clientX - rect.left + (offset?.x || 0)
+    const y = e.clientY - rect.top + (offset?.y || 0)
     ray.setFromCamera({ x: (2 * x) / rect.width - 1, y: 1 - (2 * y) / rect.height }, camera)
-    if (!ray.ray.intersectPlane(lawn, point)) return
-    const step = (v) => Math.round(T.MathUtils.clamp(v, -5, 5) * 10) / 10
-    snap(step(point.x), step(point.z), e.pointerType === 'touch' ? 0.36 : 0.19, pose.degrees)
+    plane.constant = -pose.y
+    if (!ray.ray.intersectPlane(plane, point)) return
+    // 沙滩物件可以摆上草坪。换层后重新投射一次，避免拖动时跳到手指外。
+    const nextHeight = guideY(selected, point.x, point.z)
+    if (nextHeight !== pose.y) {
+      plane.constant = -nextHeight
+      ray.ray.intersectPlane(plane, point)
+    }
+    snap(precise(point.x), precise(point.z), e.pointerType === 'touch' ? 0.42 : 0.23, rotation())
   }
+
+  function rotate(value) {
+    if (!pose) return
+    const angle =
+      value ??
+      (selected.id === 'jetty' ? (rotation() >= 20 ? -30 : rotation() + 15) : (rotation() + 45) % 360)
+    const { x, z } = pose
+    if (definition(selected.id).span || selected.id === 'jetty') markChoices(angle)
+    update(inspect(x, z, heading(x, z, angle)))
+  }
+
   return {
     sync,
     begin,
     end,
     move,
+    rotate,
+    target,
+    makeRoom,
     active: () => !!selected,
-    has: (id) => movable.has(id),
+    has: (part) => movable.has(target(part)),
     current: () => pose,
-    rotate: () => pose && update(pose.x, pose.z, (pose.degrees + 45) % 360),
   }
 }

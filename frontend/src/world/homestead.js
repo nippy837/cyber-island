@@ -21,8 +21,7 @@ import {
   teal,
 } from './lifeShapes.js'
 
-function createTree(root) {
-  const grove = group(root, -4.78, 0, 0.25)
+function createTree(grove) {
   model(grove, 'goalTree', 0, 0, 0, (p) => {
     islet(p, 0.76, 0.77)
     for (let i = 0; i < 5; i++) grassTuft(p, 0.42 * Math.sin(i * 1.31), 0.47 * Math.cos(i * 1.31), 0.55)
@@ -143,10 +142,11 @@ function createTrophies(root, house) {
     }),
   ]
   const tags = ['study', 'sport', 'work', 'sleep', 'water', 'code', 'goal']
-  return (items = [], level) => {
+  return (items = [], level, sites) => {
     shelves[3].position.y = 1.742 + floorRise(level)
     shelves.forEach((m, i) => {
       m.visible = items.includes(tags[i])
+      if (m.visible && i !== 3) sites.place(m, 0.29, i === 1 ? 'beach' : 'grass')
     })
   }
 }
@@ -224,21 +224,21 @@ function privateIslands(p) {
   box(p, teal, 0, 0.513, 0.301, 0.181, 0.351, 0.03)
 }
 const expansion = {
-  forest: [4.353, -3.927, 1.32, 1.15, waterfall],
-  spring: [5.436, -1.131, 0.981, 0.82, spring],
-  observatory: [-5.316, 2.596, 1.042, 0.961, observatory],
-  aquarium: [5.478, 1.248, 0.89, 0.84, reefGate],
-  archipelago: [-0.27, -5.697, 0.791, 0.659, privateIslands],
+  forest: [1.32, 1.15, waterfall],
+  spring: [0.981, 0.82, spring],
+  observatory: [1.042, 0.961, observatory],
+  aquarium: [0.89, 0.84, reefGate],
+  archipelago: [0.791, 0.659, privateIslands],
 }
 
-export function createHomestead(scene, root) {
-  const anchor = scene.getObjectByName('houseAnchor')
+export function createHomestead(root, anchors) {
+  const anchor = anchors.house
   const house = createResidence(anchor)
   const trim = decorateHouse(anchor, anchor.getObjectByName('cottageRoof'))
-  const tree = createTree(root)
+  const tree = createTree(anchors.goalTree)
   const trophies = createTrophies(root, anchor)
-  const areas = new Map()
-  const steam = Array.from({ length: 5 }, () => oval(root, ivory, 0, 0, 0, 0.18, 0.151, 0.129))
+  const built = new Set()
+  const steam = Array.from({ length: 5 }, () => oval(anchors.spring, ivory, 0, 0, 0, 0.18, 0.151, 0.129))
   const vapour = new T.MeshBasicMaterial({
     color: 0xe7ffff,
     transparent: true,
@@ -251,36 +251,35 @@ export function createHomestead(scene, root) {
     puff.visible = false
   }
   return {
-    sync(life, now) {
+    sync(life, now, sites) {
       house.sync(life.house)
       trim.sync(life.house || 1, now)
       tree(life)
-      trophies(life.trophies, life.house)
-      for (const [id, item] of areas) item.visible = life.areas?.includes(id) ?? false
-      for (const id of life.areas || []) {
-        if (areas.has(id) || !expansion[id]) continue
-        const [x, z, w, h, build] = expansion[id]
-        areas.set(
-          id,
-          model(root, 'area:' + id, x, 0, z, (p) => {
-            islet(p, w, h)
-            build(p)
-          })
-        )
+      trophies(life.trophies, life.house, sites)
+      for (const id of Object.keys(expansion)) {
+        const area = anchors[id]
+        area.visible = life.areas?.includes(id) ?? false
+        if (!area.visible || built.has(id)) continue
+        const [w, h, build] = expansion[id]
+        model(area, 'area:' + id, 0, 0, 0, (p) => {
+          islet(p, w, h)
+          build(p)
+        })
+        built.add(id)
       }
     },
     tick(t) {
       house.tick()
       trim.tick(t)
-      const active = !!areas.get('spring')?.visible
+      const active = anchors.spring.visible
       steam.forEach((puff, i) => {
         puff.visible = active
         if (!active) return
         const u = (t * 0.406 + i / 5) % 1
         puff.position.set(
-          expansion.spring[0] + Math.cos(i * 4.67) * 0.27 + u * 0.172,
+          Math.cos(i * 4.67) * 0.27 + u * 0.172,
           0.446 + u * 0.782,
-          expansion.spring[1] + Math.sin(i * 4.67) * 0.228
+          Math.sin(i * 4.67) * 0.228
         )
         puff.scale.setScalar(0.13 * Math.sin(Math.PI * u))
       })

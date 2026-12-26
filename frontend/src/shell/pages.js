@@ -31,5 +31,6 @@ export const titles = {
   account: '岛主账号',
   guide: '玩法说明',
   weather: '岛上天气',
+  port: '乘船出发',
   friends: '我的好友',
 }

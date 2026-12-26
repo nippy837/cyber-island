@@ -5,12 +5,12 @@ import {
   X,
   Camera,
   ScanSearch,
+  Map as MapIcon,
   Heart,
   Sparkles,
   Flower2,
   Fish,
   Sailboat,
-  LockKeyhole,
   Hand,
   Crosshair,
   Plus,
@@ -49,6 +49,7 @@ import ProfilePanel from './account/ProfilePanel.vue'
 import AccountForm from './account/AccountForm.vue'
 import WeatherPanel from './weather/WeatherPanel.vue'
 import SailingPanel from './social/SailingPanel.vue'
+import PortPanel from './social/PortPanel.vue'
 import VisitPanel from './social/VisitPanel.vue'
 import LifePanel from './life/LifePanel.vue'
 import ArrangePanel from './decor/ArrangePanel.vue'
@@ -249,8 +250,10 @@ function handleScene(part, point) {
     if (part.startsWith('room:')) return home.interact(part.slice(5))
     return
   }
+  if (part === 'blocked') return notify('这边走不通，给小猫留一条路吧')
   if (part === 'ball' || part === 'umbrella') return scene.value?.playBeach(part)
   if (part.startsWith('bed:')) return garden(island.value.plots.length + Number(part.slice(4)), point)
+  if (visiting.value && part === 'area:garden') return open('host', destination.value.plots.length)
   if (!destination.value) {
     if (part === 'house' || part === 'attic') return open('enter')
     if (part === 'cat') return home.pet(point)
@@ -423,6 +426,12 @@ function exitFocus() {
 }
 
 const giftFirst = ref(false)
+const visitPlot = ref(null)
+function crossBridge(id) {
+  close()
+  if (!scene.value?.travel(id)) notify('这边走不通，给小猫留一条路吧')
+}
+
 function open(id, plot = null) {
   if (id === 'wardrobe') giftFirst.value = plot === 'tree'
   if (!island.value && !offline.value) return
@@ -439,7 +448,7 @@ function open(id, plot = null) {
   if (id === 'startGuide') return home.guide(true)
   if (
     indoor.value &&
-    ['grow', 'edit', 'friends', 'explore', 'fishing', 'trees', 'weather', 'life'].includes(id)
+    ['grow', 'edit', 'friends', 'port', 'explore', 'fishing', 'trees', 'weather', 'life'].includes(id)
   )
     home.leave()
   if (id === 'rest' || (id === 'album' && own.value)) {
@@ -454,11 +463,11 @@ function open(id, plot = null) {
   bubble.value = null
   if (
     !own.value &&
-    !(id === 'host' && visiting.value) &&
+    !(['host', 'lens'].includes(id) && visiting.value) &&
     !(id === 'music' && username.value) &&
     !(
       !destination.value &&
-      ['grow', 'room', 'upgrade', 'kitchen', 'lens', 'wardrobe', 'explore', 'aquarium'].includes(id)
+      ['grow', 'room', 'upgrade', 'kitchen', 'lens', 'wardrobe', 'port', 'explore', 'aquarium'].includes(id)
     ) &&
     !['account', 'guide', 'settings', 'weather'].includes(id)
   )
@@ -466,6 +475,7 @@ function open(id, plot = null) {
   clearFriendNotice()
   if (id === 'friends') readFriends()
   if (id === 'grow') chosenPlot.value = plot
+  if (id === 'host') visitPlot.value = plot
 
   show(id, own.value)
 }
@@ -625,13 +635,8 @@ async function action(type, value, message, stay = false, extras) {
       </button>
     </div>
     <div ref="boatPin" hidden class="pin boat-pin" v-show="own && !indoor && !moved">
-      <button @click="open('friends')" aria-label="乘船拜访">
-        <span
-          ><LockKeyhole v-if="island && island.level < island.rules.sailingLevel" :size="16" /><Sailboat
-            v-else
-            :size="18"
-          />出航</span
-        >
+      <button @click="open('port')" aria-label="乘船出发" :disabled="busy">
+        <span><Sailboat :size="18" />出航</span>
       </button>
     </div>
     <div ref="lootPin" hidden class="pin loot-pin" v-show="own && !indoor && !moved">
@@ -662,13 +667,13 @@ async function action(type, value, message, stay = false, extras) {
           <Crosshair />
         </button> </Transition
       ><button
-        v-if="!destination"
+        v-if="!destination || visiting"
         class="glass round lens-button"
-        title="拉近看看"
+        :title="indoor ? '拉近看看' : '群岛地图 · 拉近看看'"
         aria-label="拉近看看"
         @click="open('lens')"
       >
-        <ScanSearch />
+        <ScanSearch v-if="indoor" /><MapIcon v-else />
       </button>
       <button class="glass round" title="拍张照片" aria-label="拍张照片" @click="snapshot">
         <Camera />
@@ -688,7 +693,9 @@ async function action(type, value, message, stay = false, extras) {
         :busy="busy"
         :error="error"
         @cancel="scene.edit(null)"
-        @rotate="scene.rotateItem()"
+        @rotate="scene.rotateItem($event)"
+        @arrange="scene.makeRoom()"
+        @focus-area="scene.focusArea($event)"
         @save="finishEdit"
       />
     </Transition>
@@ -702,6 +709,7 @@ async function action(type, value, message, stay = false, extras) {
       :island="island"
       :incoming="incoming"
       :ready="ready"
+      :now="now"
       :destination="destination"
       :visiting="visiting"
       :souvenir-found="souvenirFound"
@@ -755,7 +763,7 @@ async function action(type, value, message, stay = false, extras) {
             <ChevronLeft :size="21" />
           </button>
           <h2 id="sheet-title" tabindex="0" aria-description="方向键移动，Home 键复位" @keydown="moveByKey">
-            <span :key="panel">{{ titles[panel] }}</span>
+            <span :key="panel">{{ panel === 'lens' && !indoor ? '群岛地图' : titles[panel] }}</span>
           </h2>
           <button class="round" aria-label="关闭" @click="close"><X :size="20" /></button>
         </div>
@@ -779,7 +787,15 @@ async function action(type, value, message, stay = false, extras) {
               :run="runLife"
               @open="open"
             />
-            <CloseUp v-else-if="panel === 'lens'" :island="island" :indoor="indoor" @look="home.observe" />
+            <CloseUp
+              v-else-if="panel === 'lens'"
+              :island="current"
+              :indoor="indoor"
+              :motion="scene?.motion"
+              :visiting="visiting"
+              @look="home.observe"
+              @walk="crossBridge"
+            />
             <HousePanel
               v-else-if="['room', 'upgrade', 'kitchen'].includes(panel)"
               :island="island"
@@ -818,6 +834,13 @@ async function action(type, value, message, stay = false, extras) {
               @open="open"
             />
             <MusicPanel v-else-if="panel === 'music' && username" :music="music" :sound="sound" />
+            <PortPanel
+              v-else-if="panel === 'port'"
+              :island="island"
+              :trial="!own"
+              :busy="busy"
+              @open="open"
+            />
             <VisitPanel
               v-else-if="panel === 'host' && visiting"
               :key="username + ':' + destination.username"
@@ -827,6 +850,8 @@ async function action(type, value, message, stay = false, extras) {
               :island="island"
               :busy="busy"
               :now="now"
+              :error="error"
+              :focus-plot="visitPlot"
               :run="give"
               @wave="greet"
               @picture="picture"
@@ -926,6 +951,7 @@ async function action(type, value, message, stay = false, extras) {
                 :gull-away="gullAway"
                 :fallback="fallback"
                 @item="useItem"
+                @move="startEdit"
                 @loot="pickLoot()"
                 @open="open"
               />
@@ -958,7 +984,7 @@ async function action(type, value, message, stay = false, extras) {
             />
             <Transition name="fade">
               <p
-                v-if="error && panel !== 'friends' && (panel !== 'account' || username)"
+                v-if="error && !['friends', 'host'].includes(panel) && (panel !== 'account' || username)"
                 class="error operation-error"
                 role="alert"
               >

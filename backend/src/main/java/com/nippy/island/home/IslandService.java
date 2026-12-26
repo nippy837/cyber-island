@@ -93,7 +93,7 @@ public class IslandService {
     public IslandVO full(IslandEntity island, ZonedDateTime now) {
         walletService.load(island);
         inventoryService.load(island);
-        inventoryService.loadLayout(island, false);
+        inventoryService.loadLayout(island, false, true);
 
         return view(island, now, false);
     }
@@ -109,6 +109,7 @@ public class IslandService {
         return new IslandVO(island.getName(), island.getCoins(), island.getXp(), island.level(),
                 island.getGullItem(), island.getGullReadyAt(), island.getCollection(), IslandVO.Life.of(island),
                 day, island.getRevision(), today.equals(island.getClaimedOn()), island.getHarvests(), island.getPlots(), island.getFarm(),
+                FarmingService.stolen(island),
                 island.getOwned(), island.getPlaced(), island.getAppleReadyAt(), today.toString(),
                 FarmingService.SEEDS, ExplorationService.ROUTES,
                 IslandRules.CURRENT,
@@ -139,14 +140,14 @@ public class IslandService {
                 || type == IslandActionDTO.Type.BUY || type == IslandActionDTO.Type.TOGGLE;
         boolean layout = life == null ? type == IslandActionDTO.Type.BUY || type == IslandActionDTO.Type.TOGGLE
                 : switch (life.type()) {
-                    case LAYOUT, STOW, RESTORE, RESET_ITEM, RESET_LAYOUT, UNDO_LAYOUT -> true;
+                    case LAYOUT, STOW, RESTORE, RESET_ITEM, RESET_LAYOUT, UNDO_LAYOUT, BUILD, LAND, TANK -> true;
                     default -> false;
                 };
         boolean includeLife = advanced || stock || type == IslandActionDTO.Type.HARVEST;
         WalletEntity wallet = walletService.load(island);
         Map<String, InventoryEntity> items = stock ? inventoryService.load(island) : Map.of();
         if (includeLife) {
-            inventoryService.loadLayout(island, false);
+            inventoryService.loadLayout(island, false, stock);
         }
 
         //2、只有业务规则能决定物品价格、进度及本次奖励

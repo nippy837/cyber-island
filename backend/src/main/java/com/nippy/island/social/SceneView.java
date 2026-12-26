@@ -1,6 +1,7 @@
 package com.nippy.island.social;
 
 import com.nippy.island.decoration.LayoutService;
+import com.nippy.island.farming.FarmingService;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.home.model.LifeState;
 import com.nippy.island.nature.IslandNature;
@@ -30,6 +31,7 @@ public final class SceneView {
                 LayoutService.visibleLayout(life, target.getPlaced()), life.getHidden(), life.getTrophies(), target.getCatLook());
 
         return new VisitVO.Destination(username, target.getName(), day, target.getPlots(), target.getPlaced(),
-                target.getAppleReadyAt(), timestamp, target.level(), scene, target.getFarm().getBeds());
+                target.getAppleReadyAt(), timestamp, target.level(), scene, target.getFarm().getBeds(),
+                username == null ? null : FarmingService.stolen(target));
     }
 }

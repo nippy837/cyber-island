@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS cyber_island (
     harvests   INT UNSIGNED NOT NULL COMMENT '累计收获次数',
     plots      JSON NOT NULL COMMENT '三个花圃，空位为 null',
     farm       JSON DEFAULT NULL COMMENT '菜地、厨房和新手指引',
+    crop_shares JSON DEFAULT NULL COMMENT '本茬已由访客领取的金币，按地块号记录作物和成熟时间',
     voyage     JSON DEFAULT NULL COMMENT '航程、养鱼与鱼缸位置',
     cat_look   JSON DEFAULT NULL COMMENT '小猫外观',
     cat_styles JSON DEFAULT NULL COMMENT '收藏的猫咪造型与穿搭',

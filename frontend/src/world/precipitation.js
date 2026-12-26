@@ -13,6 +13,10 @@ const vertexShader = `
     q = position.xy;
     float phase = cycles * (.76 + .48 * seed.w) + seed.z;
     vec2 impact = 42. * (fract(seed.xy + floor(phase) * vec2(.31, .57) * (.5 + seed.w)) - .5);
+    // 在镜头附近平铺粒子。移动时仅视野外的粒子换边，雨雪不会跟着玩家移动。
+    vec3 gaze = vec3(viewMatrix[0].z,viewMatrix[1].z,viewMatrix[2].z);
+    vec2 focus = cameraPosition.xz - gaze.xz * (cameraPosition.y / max(.18,gaze.y));
+    impact += 42. * floor((focus - impact) / 42. + .5);
     float life = fract(phase);
     float depth = 1. - life / (flake ? 1. : .72);
     float gust = wind * (.26 + .04 * sin(time * 1.3 + impact.y * .31));

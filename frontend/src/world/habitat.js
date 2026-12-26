@@ -145,9 +145,7 @@ const residents = {
   ],
 }
 
-function createTank(root) {
-  const tank = group(root, 4.881, 0.076, 2.498, -0.176)
-  tank.userData.part = 'tank'
+function createTank(tank) {
   let aquarium
   return {
     sync(life) {
@@ -184,16 +182,16 @@ function previewLife(current, sky) {
   return visible
 }
 
-export function createHabitat(root) {
+export function createHabitat(root, anchors) {
   const items = new Map()
   const keeps = new Map()
-  const tank = createTank(root)
-  const gutter = group(root, 0.31, 0.62, -0.8, -0.407)
+  const tank = createTank(anchors.tank)
+  const gutter = group(anchors.house, 0, 0, 0)
   let eaves = 1.239
   const drops = Array.from({ length: 8 }, (_, i) =>
     oval(gutter, 0x76dcfc, i % 2 === 0 ? 1.48 : -1.48, 0, 1.015 - (i % 4) * 0.562, 0.028, 0.069, 0.028)
   )
-  const line = group(root, 0.944, 0.34, 5.097)
+  const line = group(anchors.jetty, 0.276, 0.34, 1.627, -0.32)
   model(line, 'bobber', 0, 0, 0, (p) => {
     rod(p, cocoa, [0, 0, 0], [-0.27, 0.415, -0.064], 0.038)
     rod(p, 0x268579, [-0.27, 0.415, -0.064], [-1.011, 0.781, 0.006], 0.031, 0.016)
@@ -208,22 +206,34 @@ export function createHabitat(root) {
   ripple.raycast = () => {}
   let biting = false
   return {
-    sync(life, preview, visits = []) {
+    sync(life, preview, visits = [], sites) {
       const current = life.environment || []
       const environment = preview ? previewLife(current, preview) : current
       for (const [id, item] of items) item.visible = environment.includes(id)
       for (const id of environment) {
         if (items.has(id) || !residents[id]) continue
         const [x, y, z, build, yaw] = residents[id]
-        const result = model(root, 'eco:' + id, x, y, z, build, yaw)
+        const parent = id === 'bee' ? anchors.plots : root
+        const result = model(parent, 'eco:' + id, x, y, z, build, yaw)
         if (id === 'ship') result.castShadow = false
         items.set(id, result)
+      }
+      for (const id of environment) {
+        const item = items.get(id)
+        if (!item || id === 'bee') continue
+        if (id === 'ship' || id === 'otter') sites.place(item, id === 'ship' ? 1.03 : 0.49, 'sea')
+        else if (residents[id][1] < 0.3) sites.place(item, id === 'chest' ? 0.32 : 0.24, 'beach')
+        else sites.place(item, id === 'puddle' || id === 'snail' ? 0.2 : 0.3, 'grass')
+        item.userData.base = item.position.y
       }
       // 好友的脚印和礼物独立于生态，切岛、访友、退出登录时立即隐藏。
       for (const item of keeps.values()) item.visible = false
       for (const { type } of visits) {
         if (!traces[type]) continue
-        if (!keeps.has(type)) keeps.set(type, model(root, 'trace:' + type, ...traces[type]))
+        if (!keeps.has(type)) {
+          const [base, ...args] = traces[type]
+          keeps.set(type, model(anchors[base] || root, 'trace:' + type, ...args))
+        }
         keeps.get(type).visible = true
       }
       gutter.visible = environment.includes('puddle')
@@ -256,7 +266,7 @@ export function createHabitat(root) {
         const item = items.get(id)
         if (item?.visible)
           item.position.y =
-            residents[id][1] +
+            item.userData.base +
             Math.max(0, Math.cos(time * 1.13 + id.length)) ** 31 * (id === 'fox' ? 0.05 : 0.152)
       }
       tank.tick(time, still)

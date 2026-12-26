@@ -1,19 +1,28 @@
 import * as T from 'three'
+import { bridgeWakes } from './bridge.js'
 import { lagoon, wakes } from './lagoon.js'
+import { districts, bridges, centerX, centerZ, extent, worldSize } from './archipelago.js'
 import { makeTidepool } from './tidepool.js'
 import { batch, group, oval, cylinder, place, tau, randomSequence } from './shapes.js'
 
-// 海水与沙滩共用同一条极坐标曲线，浪花始终沿岸边推进。
-export function coast(t) {
-  return 1 + 0.053 * Math.sin(t * 3 + 0.4) + 0.038 * Math.sin(t * 5 - 1) + 0.019 * Math.cos(t * 9)
-}
+// 海水、场景网格和布置边界共用同一条曲线。
+export { coast } from '../decor/placement.js'
 
 export function makeSea(scene, texture) {
   const material = new T.ShaderMaterial({
+    defines: { ISLAND_COUNT: districts.length, BRIDGE_COUNT: Math.max(1, bridges.length) },
     uniforms: {
+      shores: { value: districts.map(({ x, z, rx, rz }) => new T.Vector4(x, z, rx, rz)) },
+      crossings: {
+        value: bridges.length
+          ? bridges.map(({ a, b }) => new T.Vector4(...a, ...b))
+          : [new T.Vector4(400, 400, 400, 400)],
+      },
       surfaceMap: { value: texture },
       home: { value: 1 },
       solar: { value: new T.Vector2() },
+      gardenPose: { value: new T.Vector4() },
+      beacon: { value: new T.Vector2() },
       time: { value: 0 },
       night: { value: 0 },
       cloud: { value: 0 },
@@ -30,7 +39,9 @@ export function makeSea(scene, texture) {
       }`,
     fragmentShader: lagoon,
   })
-  const sea = new T.Mesh(new T.PlaneGeometry(120, 120), material)
+  const reach = Math.max(460, worldSize * 18)
+  const sea = new T.Mesh(new T.PlaneGeometry(reach, reach), material)
+  sea.position.set(centerX, 0, centerZ)
   sea.userData.part = 'sea'
   sea.rotation.x = -Math.PI / 2
   scene.add(sea)
@@ -45,20 +56,24 @@ export function makeSea(scene, texture) {
   glints.raycast = () => {}
   scene.add(glints)
   const stars = Array.from({ length: 180 }, () => [
-    rng() * 32 - 16,
-    rng() * 32 - 16,
+    extent.left - 4 + rng() * (extent.right - extent.left + 8),
+    extent.back - 6 + rng() * (extent.front - extent.back + 12),
     rng() * tau,
     rng() * 0.07 + 0.03,
   ])
   const islets = new T.Group()
   const outlines = []
   for (const [x, z, s] of [
-    [-7, 2, 0.67],
-    [6.5, -2.7, 0.8],
-    [4.7, 5.6, 0.39],
-    [-5.6, -5.9, 0.4],
+    [-8.5, 2, 0.59],
+    [8.6, -4.1, 0.74],
+    [6.52, 6.31, 0.46],
+    [-6.6, -6.2, 0.4],
     [-9, -3, 0.29],
-    [8.3, 3.6, 0.22],
+    [15.32, -5.18, 0.58],
+    [19.47, -2.37, 0.42],
+    [21.22, 1.54, 0.61],
+    [17.31, 8.77, 0.48],
+    [11.7, 7.41, 0.29],
   ]) {
     const rocks = group(islets, x, 0, z)
     rocks.scale.setScalar(s)
@@ -72,9 +87,10 @@ export function makeSea(scene, texture) {
   reef.userData.part = 'rock'
   scene.add(reef)
   const buoys = [
-    [-6.4, -2.2],
-    [6.4, 2.9],
-    [-4, 6],
+    [-7.98, -1.79],
+    [8.24, 6.65],
+    [19.54, 6.04],
+    [-4.14, 6.67],
   ].map(([x, z]) => {
     const root = new T.Group()
     cylinder(root, 0xf35135, 0, 0.16, 0, 0.095, 0.17, 0.29)
@@ -86,6 +102,8 @@ export function makeSea(scene, texture) {
     buoy.userData.part = 'buoy'
     return buoy
   })
+  const rocksOnly = outlines.length
+  for (const link of bridges) outlines.push(...bridgeWakes(link))
   const wash = new T.InstancedMesh(
     new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
     new T.ShaderMaterial({
@@ -113,9 +131,19 @@ export function makeSea(scene, texture) {
     wash.setMatrixAt(i, point.matrix)
   })
   scene.add(wash)
-  return (time, night, cloud, wind, snow, home, solar) => {
+  let glimmerAt
+  return (time, night, cloud, wind, snow, home, solar, { garden, lighthouse }) => {
+    const angle = garden.rotation.y
+    material.uniforms.gardenPose.value.set(
+      garden.visible ? garden.position.x : 100,
+      garden.position.z,
+      Math.cos(angle),
+      Math.sin(angle)
+    )
+    material.uniforms.beacon.value.set(lighthouse.position.x, lighthouse.position.z)
     material.uniforms.solar.value.copy(solar)
     material.uniforms.home.value = Number(home)
+    wash.count = home ? outlines.length : rocksOnly
     tidepool.visible = !!home
     material.uniforms.mist.value = (scene.fog?.density ?? 0) / 0.028
     material.uniforms.cloud.value = cloud
@@ -128,7 +156,8 @@ export function makeSea(scene, texture) {
       b.position.y = (0.018 + wind * 0.04) * Math.sin(2 * time + i)
     })
     glints.visible = cloud < 0.66
-    if (!glints.visible) return
+    if (!glints.visible || glimmerAt === time) return
+    glimmerAt = time
     stars.forEach(([x, z, seed, r], i) => {
       const wave = time * 1.45 + seed
       const size = r * (1 - 1.48 * cloud) * Math.max(0, Math.cos(wave)) ** 6

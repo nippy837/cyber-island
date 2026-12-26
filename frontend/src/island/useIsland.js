@@ -55,7 +55,8 @@ export function useIsland() {
   }
 
   function interact(username, type, value = '') {
-    return send('interact', { username, type, value, revision: island.value.revision })
+    const selection = type === 'STEAL' ? { crop: value } : { value }
+    return send('interact', { username, type, ...selection, revision: island.value.revision })
   }
 
   function visit(username) {

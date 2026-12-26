@@ -59,6 +59,10 @@ public class IslandEntity {
     @TableField(typeHandler = JacksonTypeHandler.class)
     private FarmState farm = new FarmState();
 
+    // 与花圃、菜地同一次版本更新，保持旧版的作物 JSON 和相册格式不变。
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private Map<Integer, CropShare> cropShares = new HashMap<>();
+
     // 独立于生活进度，旧版存档和未个性化的岛沿用初始外观。
     @TableField(typeHandler = JacksonTypeHandler.class)
     private CatLook catLook = CatLook.ORIGINAL;

@@ -1,4 +1,5 @@
 import { isMemorial } from '../life/goalTree.js'
+import { definition } from './placement.js'
 
 export const treasures = { fries: '小薯条', crumbs: '面包屑', rod: '小鱼竿', diamond: '小钻石' }
 
@@ -8,7 +9,7 @@ const paw = { slot: 'paw', wear: '拿起', remove: '放下', hint: '猫咪手持
 
 export const items = {
   throne: { name: '国王高背椅', art: 'throne.svg', hint: '点椅子邀请小猫入座' },
-  boat: { name: '柠檬号帆船', art: 'boat.webp', hint: '点船拜访好友' },
+  boat: { name: '柠檬号帆船', art: 'boat.webp', hint: '点船去探索或拜访好友' },
   tent: { name: '野餐帐篷', art: 'tent.webp' },
   balloons: { name: '彩虹气球', art: 'balloons.webp' },
   windmill: { name: '海风磨坊', art: 'windmill.webp' },
@@ -47,14 +48,51 @@ export function wardrobeHint(id, placed) {
 
 export const pines = Array.from({ length: 9 }, (_, i) => 'pine' + i)
 export const apples = Array.from({ length: 12 }, (_, i) => 'apple' + i)
-export const buildings = ['house', 'tree0', 'tree1']
-export const decorations = Object.keys(items).filter((id) => id !== 'boat' && !items[id].wear)
+export const decorations = Object.keys(items).filter((id) => !items[id].wear)
+export const buildings = ['house', 'garden', 'plots', 'lighthouse', 'mailbox', 'jetty']
+export const foodItems = ['foodCart', 'foodTree', 'foodBench', 'foodTable0', 'foodTable1']
+export const coastItems = ['umbrella', 'towel', 'tank', 'forest', 'spring', 'observatory', 'aquarium', 'archipelago']
+export const fences = Array.from({ length: 4 }, (_, i) => 'fence' + i)
+const labels = {
+  foodCart: '小餐车',
+  foodTree: '红果树',
+  foodBench: '海景长椅',
+  foodTable0: '露台餐桌 1',
+  foodTable1: '露台餐桌 2',
+  house: '小屋',
+  lighthouse: '灯塔',
+  mailbox: '信箱',
+  plots: '花圃',
+  garden: '小菜园',
+  jetty: '码头',
+  umbrella: '遮阳伞',
+  towel: '沙滩垫',
+  tree0: '大苹果树',
+  tree1: '小苹果树',
+  goalTree: '初遇纪念树',
+  tank: '海上鱼缸',
+  forest: '森林瀑布',
+  spring: '温泉',
+  observatory: '天文台',
+  aquarium: '水下世界',
+  archipelago: '私人群岛',
+}
+
+export const canStow = (id) => !definition(id)?.essential
+
+export function unlocked(island, id) {
+  if (decorations.includes(id)) return island.owned?.includes(id)
+  if (id === 'tank') return !!island.life?.tank?.length
+  if (id === 'goalTree') return island.life?.treeTarget > 0
+  if (id !== 'garden' && definition(id)?.zone === 'islet') return island.life?.areas?.includes(id)
+  return true
+}
+
 export function itemName(id) {
   if (isMemorial(id)) return '纪念树'
   if (items[id]) return items[id].name
-  if (id === 'house') return '小屋'
-  if (id === 'tree0') return '大苹果树'
-  if (id === 'tree1') return '小苹果树'
+  if (labels[id]) return labels[id]
+  if (fences.includes(id)) return '木栅栏 ' + (fences.indexOf(id) + 1)
   if (pines.includes(id)) return '松树 ' + (pines.indexOf(id) + 1)
   return '苹果 ' + (apples.indexOf(id) + 1)
 }

@@ -10,16 +10,26 @@ export function useDecor(
   function startEdit(id) {
     if (!loaded.value) return notify('请先开启 3D 画面')
     close()
-    scene.value.reset()
     scene.value.edit(id)
   }
 
   async function finishEdit(type) {
     if (!editing.value || busy.value) return
-    const { id, x, z, degrees, valid } = editing.value
+    const { id, valid, plan = [] } = editing.value
     if (type === 'LAYOUT' && !valid) return
-    const value = type === 'LAYOUT' ? id + ':' + [x, z, degrees].join(',') : id
-    if (!(await life(type, value))) return
+    const value = type === 'LAYOUT'
+      ? [editing.value, ...plan].map((p) => p.id + ':' + [p.x, p.z, p.degrees].join(',')).join('|')
+      : id
+    const revision = island.value.revision
+    if (!(await life(type, value))) {
+      // 拜访、偷菜和多设备编辑都可能让位置预览过期。不要把旧预览写到刚刷新的岛上。
+      if (island.value?.revision !== revision) {
+        const reason = error.value
+        scene.value?.edit(null)
+        notify(reason || '岛上有变化，请重新选址')
+      }
+      return
+    }
     await nextTick()
     scene.value.edit(null)
     if (type === 'LAYOUT') scene.value.catReact('curious')
@@ -30,7 +40,8 @@ export function useDecor(
       )
     if (type === 'RESET_ITEM' && apples.includes(id))
       return notify(stored(island.value, appleTree(id)) ? '已挂回原树，放回树后可见' : '苹果已挂回原树')
-    notify(type === 'RESET_ITEM' ? '已放回原位' : '摆放已保存，可以在布置里撤销')
+    if (type === 'RESET_ITEM') return notify('已放回原位')
+    notify(plan.length ? '已移动 ' + (plan.length + 1) + ' 件，可在布置里一起撤销' : '摆放已保存，可以在布置里撤销')
   }
 
   function useItem(id) {
@@ -44,7 +55,7 @@ export function useDecor(
       : item.wear
         ? island.value.life.catName + '已' + item.wear + item.name
         : id === 'boat'
-          ? '帆船已靠岸，点船看看出航条件'
+          ? '帆船已靠岸，点船去探索或拜访好友'
           : id === 'throne'
             ? '高背椅已摆好，点它请小猫入座'
             : item.name + '已摆好'

@@ -1,0 +1,56 @@
+{
+  "islands": {
+    "home": {
+      "name": "家园主岛",
+      "x": 0, "z": 0, "rx": 6.384, "rz": 5.088,
+      "gx": 5.58, "gz": 4.08, "offset": -0.372, "y": 0.62,
+      "arrival": [0.8, 2.43],
+      "view": { "yaw": 0, "pitch": 0.59, "height": 1.12, "margin": 1.12 }
+    },
+    "food": {
+      "name": "美食岛",
+      "x": 14.45, "z": 2.28, "rx": 4.6, "rz": 4.12,
+      "gx": 4.05, "gz": 3.56, "offset": -0.2, "y": 0.62,
+      "arrival": [12.17, 2.94],
+      "view": { "yaw": -0.05, "pitch": 0.56, "height": 1.17, "margin": 1.13 },
+      "districts": {
+        "kitchen": [13.42, 0.53, 1.5, 1.1],
+        "pantry": [12.13, 1.13, 0.92, 0.94],
+        "counter": [13.22, 1.64, 1.92, 0.71],
+        "queue": [12.25, 2.54, 1.18, 0.86],
+        "dining": [15.3, 1.64, 2.01, 1.63],
+        "patio": [14.63, 4.39, 3.75, 1.26],
+        "promenade": [14.6, 3.02, 5.8, 0.86],
+        "shore": [17.09, 1.73, 1.12, 1.82],
+        "expansion": [15.89, 0.97, 1.16, 1.83]
+      }
+    }
+  },
+  "bridges": [
+    {
+      "id": "boardwalk", "from": "home", "to": "food",
+      "a": [4.08, 2.04], "b": [10.89, 2.93],
+      "width": 1.18, "base": 0.64, "rise": 0.39
+    }
+  ],
+  "obstacles": [
+    { "x": -0.32, "z": 1.60, "radius": 0.25, "span": 0.75, "angle": 1.46, "path": true },
+    { "x": 0, "z": 2.96, "radius": 0.25, "span": 0.56, "angle": 1.72, "path": true },
+    { "x": 2.29, "z": 2.39, "radius": 0.29, "angle": 0.13, "span": 1.80, "path": true },
+    { "x": 11.78, "z": 2.93, "radius": 0.29, "span": 0.92, "path": true },
+    { "x": 12.4, "z": 2.36, "radius": 0.20, "span": 0.33, "angle": 1.14, "path": true },
+    { "tag": "sign:food", "x": 3.98, "z": 1.30, "radius": 0.14 },
+    { "tag": "sign:home", "x": 11.28, "z": 2.34, "radius": 0.14 },
+    { "x": 15.055, "z": 3.375, "radius": 0.07, "span": 1.215, "angle": -0.00412, "path": true },
+    { "tag": "festoon:food", "x": 13.84, "z": 3.37, "radius": 0.095 },
+    { "tag": "festoon:food", "x": 16.27, "z": 3.38, "radius": 0.095 }
+  ],
+  "reserves": {
+    "farm": { "name": "农业岛", "x": -14, "z": -4, "rx": 5.7, "rz": 4.9 },
+    "trade": { "name": "商业岛", "x": 13, "z": -10.6, "rx": 4.9, "rz": 4.4 },
+    "ocean": { "name": "海洋岛", "x": 13.8, "z": 14.4, "rx": 4.8, "rz": 4.6 },
+    "forest": { "name": "森林岛", "x": 0.1, "z": -14.5, "rx": 5.8, "rz": 4.8 },
+    "resort": { "name": "度假岛", "x": -13.6, "z": 9.2, "rx": 4.9, "rz": 4.6 },
+    "harbor": { "name": "港口", "x": 0, "z": 12.9, "rx": 4.8, "rz": 3.86 }
+  }
+}

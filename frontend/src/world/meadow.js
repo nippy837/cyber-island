@@ -1,11 +1,12 @@
 import * as T from 'three'
 import { group, partGroup, randomSequence, tau } from './shapes.js'
 import { bead, fabric } from './tailoring.js'
+import { islands } from './archipelago.js'
 import { coast } from './sea.js'
 const { sin, cos, abs } = Math
 
 // 随机散布只在建岛时进行。草叶共享索引、着色和风场，每根草由宽根、折面和尖端组成。
-class Field {
+export class Field {
   points = []
   shades = []
   indices = []
@@ -131,7 +132,7 @@ const warm = new T.Color(0xffbb12)
 const stems = new T.Color(0x55962b)
 const y = 0.617
 
-function blossom(field, x, base, z, size, n, tint) {
+export function blossom(field, x, base, z, size, n, tint) {
   const h = base + size * 1.97
   field.blade(x, base, z, 1.6, 0.009, size * 2, 0, stems, 1.04)
   field.blade(x, base, z, 0.1, 0.009, size * 2, 0, stems, 1.04)
@@ -177,7 +178,7 @@ function blossom(field, x, base, z, size, n, tint) {
       0.63
     )
 }
-function tuft(field, rand, x, h, z, base) {
+export function tuft(field, rand, x, h, z, base) {
   const lean = 0.26 * sin(x * 4 - z * 6)
   for (let n = 0; n < 4; n++) {
     const a = (n * tau) / 4 + rand() * 1.3 + lean
@@ -200,17 +201,20 @@ function tuft(field, rand, x, h, z, base) {
 export function plantMeadow(parent) {
   const field = new Field()
   const rand = randomSequence(1138)
-  for (let i = 0; i < 8500; i++) {
+  const { gx, gz, offset } = islands.home
+  const blades = new Field()
+  for (let i = 0; i < 9800; i++) {
     const angle = rand() * tau
     const radius = Math.sqrt(rand()) * 0.932 * coast(angle)
-    const x = 4.65 * cos(angle) * radius
-    const z = 3.4 * sin(angle) * radius - 0.31
+    const x = gx * cos(angle) * radius
+    const z = gz * sin(angle) * radius + offset
     const v = sin(3.81 * x + sin(z * 4)) * sin(z * 5.4 + x * 1.29) + 0.53 * cos(x * 7.6 + z * 2.3)
     const path = z > 0.22 && abs(x + 0.331) < 0.35 + 0.12 * cos(4 * z)
+    if (x > 0 && x < 4.35 && Math.abs(z - (2.62 - 0.13 * x)) < 0.34) continue
     if (path || (x > 0.83 && x < 3.12 && z > 0.866 && z < 1.85)) continue
     if ((z < 0.03 && abs(x) < 1.28) || (v < -0.79 && rand() < 0.62)) continue
     const h = 0.021 + 0.034 * rand() + 0.026 * Math.max(0, v)
-    tuft(field, rand, x, h, z, y)
+    tuft(blades, rand, x, h, z, y)
     if (i % 37 === 1 && v > -0.3)
       for (let j = 0; j < 3; j++) {
         const a = angle + (j * tau) / 3
@@ -225,7 +229,14 @@ export function plantMeadow(parent) {
     [-3.8, 0.61],
     [-1.65, 1.69],
     [0.63, 2.16],
-    [1.79, 2.32],
+    [1.79, 2.89],
+    [1.09, 1.99],
+    [0.7, 3.04],
+    [3.28, 2.66],
+    [3.63, 1.58],
+    [-4.4, 0.91],
+    [-3.15, 2.11],
+    [4.91, 0.37],
     [3.39, 1.56],
     [-3.31, -0.42],
     [1.42, 0.44],
@@ -245,6 +256,12 @@ export function plantMeadow(parent) {
     }
   }
   field.bake(parent)
+  // 花和三叶草保留轮廓。成簇的草叶随机分布，只改变绘制范围，不重建几何。
+  const grass = blades.bake(parent).geometry
+  return (detail) => {
+    const fraction = 0.22 + 0.78 * detail
+    grass.setDrawRange(0, Math.floor((grass.index.count * fraction) / 3) * 3)
+  }
 }
 
 export function plantBorder(parent) {
@@ -269,8 +286,8 @@ export function scatterShells(parent) {
   for (let i = 0; i < 15; i++) {
     const a = 0.71 + rand() * 1.85
     const r = coast(a) * (0.856 + rand() * 0.054)
-    const x = cos(a) * r * 5.32,
-      z = sin(a) * r * 4.24
+    const x = cos(a) * r * islands.home.rx,
+      z = sin(a) * r * islands.home.rz
     if (x > 0.24 && x < 1.21) continue
     const root = group(sand, x, 0.234, z, rand() * tau)
     const size = 0.048 + rand() ** 2 * 0.072

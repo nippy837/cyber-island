@@ -1,28 +1,60 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { Apple, Archive, ChevronRight, RotateCcw, TreeDeciduous, TreePine, Undo2 } from '@lucide/vue'
-import { apples, appleTree, buildings, decorations, itemName, items, pines, stored } from './furnishings.js'
+import {
+  Apple, Archive, Armchair, ChevronRight, Fence, Fish, Mailbox, Mountain, RotateCcw, ShipWheel,
+  Store, Sun, Telescope, TowerControl, TreeDeciduous, TreePine, Trees, Umbrella, Undo2, Utensils,
+  Waves, WavesLadder,
+} from '@lucide/vue'
+import {
+  apples, appleTree, buildings, canStow, coastItems, decorations, fences, foodItems, itemName, items,
+  pines, stored, unlocked,
+} from './furnishings.js'
+import { nearIsland } from './placement.js'
 
 const props = defineProps({ island: Object, now: Number, busy: Boolean, loaded: Boolean, run: Function })
 const emit = defineEmits(['move', 'open'])
 const tab = ref('home')
 const confirming = ref(false)
-const tabs = { home: '家园', pines: '松树', apples: '苹果', saved: '已收起' }
-const homes = computed(() => [...decorations.filter((id) => props.island.owned.includes(id)), ...buildings])
-const saved = computed(() => [...homes.value, ...pines, ...apples].filter((id) => stored(props.island, id)))
-const groups = computed(() => ({ home: homes.value, pines, apples, saved: saved.value }))
+const tabs = { home: '家园', food: '美食岛', coast: '海岸', trees: '树木', saved: '收纳' }
+const art = { house: 'cabin.svg', plots: 'daisy.webp', garden: 'carrot.svg' }
+const icons = {
+  lighthouse: TowerControl, mailbox: Mailbox, jetty: ShipWheel, umbrella: Umbrella,
+  towel: Sun, tank: Fish, forest: Trees, spring: WavesLadder, observatory: Telescope,
+  aquarium: Waves, archipelago: Mountain,
+  foodCart: Store, foodTree: TreeDeciduous, foodBench: Armchair, foodTable0: Utensils, foodTable1: Utensils,
+}
+function placedArea(id) {
+  const pose = props.island.life.layout[id]
+  if (!pose || stored(props.island, id)) return
+  const [x, z] = pose.split(',').map(Number)
+  return nearIsland(x, z)
+}
+const groups = computed(() => {
+  const owned = (id) => unlocked(props.island, id)
+  const home = [...buildings, ...decorations.filter(owned), ...fences]
+  const coast = coastItems.filter(owned)
+  const trees = ['tree0', 'tree1', 'goalTree', ...pines, ...apples].filter(owned)
+  const all = [...home, ...coast, ...trees]
+  const food = [...foodItems, ...all.filter((id) => placedArea(id) === 'food')]
+  const saved = [...all, ...foodItems].filter((id) => stored(props.island, id))
+  home.push(...foodItems.filter((id) => placedArea(id) === 'home'))
+  return { home, food, coast, trees, saved }
+})
 const changed = computed(
   () => props.island.life.hidden.length || Object.keys(props.island.life.layout).length,
 )
 const hints = {
-  home: '长按岛上的物品就能移动。收起后腾出的位置可以放别的物品。',
-  pines: '点「移动」可以在岛上找到对应的松树。取消后会回到原位。',
-  apples: '苹果会跟着原树移动，也可以单独摆在草地上。收起后仍会成熟，可在「种植」里采摘。',
+  home: '长按建筑就能拖动。遇到邻居，先预览让位再保存。',
+  food: '移动摆件时切到美食岛，点空地即可选址。',
+  coast: '建好的海岛也能移动。鱼缸里有鱼时，可以在这里选址。',
+  trees: '苹果跟着树走，也能单独放在草地上。收起后仍会成熟。',
   saved: '点「放回」回到原处，或点「选址」换个地方。',
 }
 function detail(id) {
   const { island } = props
   if (stored(island, id)) return '已收起'
+  if (foodItems.includes(id) && placedArea(id) === 'home') return '家园主岛'
+  if (!foodItems.includes(id) && placedArea(id) === 'food') return '美食岛'
   if (apples.includes(id)) {
     const onGround = !!island.life.layout[id]
     const tree = appleTree(id)
@@ -37,6 +69,10 @@ function detail(id) {
   }
   if (id === 'house') return '第 ' + island.life.house + ' 阶'
   if (id === 'throne') return '点椅子请小猫入座'
+  if (id === 'boat') return items.boat.hint
+  if (id === 'plots') return '花圃 · ' + island.plots.length + ' 格'
+  if (id === 'garden') return '菜地 · ' + island.farm.beds.length + ' 块'
+  if (id === 'jetty') return '沿海岸选址'
   return island.life.layout[id] ? '已移动' : '初始位置'
 }
 async function reset() {
@@ -56,7 +92,7 @@ async function reset() {
     </div>
     <div v-if="confirming" class="life-cell">
       <strong>恢复初始布局？</strong>
-      <small>小屋、树木和苹果会回到岛上。纪念树会收回纪念册，保留装饰购买记录、小屋等级和生长进度。</small>
+      <small>建筑、树木和苹果将归位，纪念树收回纪念册。保留购买记录、扩建和生长进度。</small>
       <div class="tools-row">
         <button class="life-link" @click="confirming = false">取消</button>
         <button class="pill" :disabled="busy" @click="reset">确认恢复</button>
@@ -72,7 +108,9 @@ async function reset() {
     }}</small>
     <div v-if="groups[tab].length" class="life-list">
       <div v-for="id in groups[tab]" :key="id" class="life-row" :class="{ stored: stored(island, id) }">
-        <img v-if="items[id] || id === 'house'" :src="'/art/' + (items[id]?.art || 'cabin.svg')" alt="" />
+        <img v-if="items[id] || art[id]" :src="'/art/' + (items[id]?.art || art[id])" alt="" />
+        <component v-else-if="icons[id]" :is="icons[id]" class="feature" />
+        <Fence v-else-if="fences.includes(id)" class="feature" />
         <TreePine v-else-if="pines.includes(id)" class="pine" />
         <Apple v-else-if="apples.includes(id)" class="fruit" />
         <TreeDeciduous v-else class="tree" />
@@ -82,7 +120,7 @@ async function reset() {
         >
         <button
           v-if="loaded"
-          class="life-link"
+          :class="canStow(id) ? 'life-link' : 'pill'"
           :disabled="busy"
           :aria-label="(stored(island, id) ? '选址' : '移动') + itemName(id)"
           @click="emit('move', id)"
@@ -90,6 +128,7 @@ async function reset() {
           {{ stored(island, id) ? '选址' : '移动' }}
         </button>
         <button
+          v-if="canStow(id)"
           class="pill"
           :disabled="busy"
           :aria-label="(stored(island, id) ? '放回' : '收起') + itemName(id)"
@@ -128,6 +167,13 @@ async function reset() {
 }
 .arrangement .life-tabs {
   margin-top: 5px;
+  --count: 5;
+}
+.arrangement .life-tabs:has(button:nth-child(5)) {
+  --count: 5;
+}
+.arrangement .life-tabs:has(button:nth-child(5)[aria-pressed='true']) {
+  --active: 4;
 }
 .arrangement img,
 .arrangement .life-list svg {
@@ -140,7 +186,8 @@ async function reset() {
   stroke-width: 1.8;
 }
 .pine,
-.tree {
+.tree,
+.feature {
   color: var(--accent-text);
   fill: var(--fill-2);
 }

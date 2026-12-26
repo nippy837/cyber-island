@@ -227,14 +227,21 @@ export function soil(root, width, depth, y, seed) {
 // 一次场景中，相同品种和阶段只构建一次网格。各地块独立摇摆，复用 GPU 几何与材质。
 export function createNursery(build) {
   const cache = new Map()
+  const star = new T.Mesh(
+    new T.OctahedronGeometry(1),
+    new T.MeshLambertMaterial({ color: 0xffeb76, emissive: 0xffbb45 })
+  )
   return function plantAt(parent, point, tag) {
     const [x, y, z] = point
     const plants = new Map()
+    const height = y + (tag.startsWith('flower') ? 0.89 : 0.548)
+    let glint,
+      ready = false
     const phase = x * 7.9 + parent.id * 2.39996
     let visible,
       scale = 1
     return {
-      sync(plot, now, seeds) {
+      sync(plot, now, seeds, markReady = false) {
         const left = (plot?.readyAt ?? 0) - now
         const duration = (plot?.starterSeconds ?? seeds?.[plot?.kind]?.seconds ?? 180) * 1000
         const progress = T.MathUtils.clamp(1 - left / duration, 0, 1)
@@ -260,7 +267,16 @@ export function createNursery(build) {
           next = plants.get(key)
         }
         const target = stage === 0 ? 0.51 + progress * 3.9 : 0.47 + progress * 0.53
-        const changed = next !== visible || (next && Math.abs(scale - target) > 0.001)
+        const show = !!next && markReady && left <= 0
+        const changed = next !== visible || show !== ready || (next && Math.abs(scale - target) > 0.001)
+        ready = show
+        if (show && !glint) {
+          glint = star.clone()
+          glint.scale.set(0.057, 0.096, 0.057)
+          glint.position.set(x + 0.222, height, z + 0.04)
+          glint.userData.part = tag
+          parent.add(glint)
+        }
         if (next !== visible) {
           if (visible) visible.visible = false
           if (next) {
@@ -272,7 +288,12 @@ export function createNursery(build) {
         scale = target
         return changed
       },
-      tick(time, dt, still) {
+      tick(time, dt, still, carrying = false) {
+        if (glint) {
+          glint.visible = ready && !carrying
+          glint.position.y = height + 0.04 * sin(time * 3 + phase)
+          glint.rotation.y = time * 1.4
+        }
         if (!visible) return
         if (visible.scale.x !== scale) {
           const snap = still || Math.abs(visible.scale.x - scale) < 0.0004

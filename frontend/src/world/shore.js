@@ -1,3 +1,7 @@
+import { coast, overlaps, reserved, turf } from '../decor/placement.js'
+import { islands } from './archipelago.js'
+import { pathHeight, steppingStones } from './footpath.js'
+import { placedShapes } from './navigation.js'
 import { box, cylinder, group, oval, ring, tau } from './shapes.js'
 import { cocoa, flame, gold, ink, ivory, oak, pool, rod, sides, teal } from './lifeShapes.js'
 
@@ -76,14 +80,14 @@ function keepsake(p, id) {
 }
 
 export const shore = {
-  bee: [2, 1.66, 1.36, bee],
+  bee: [0.03, 1.04, 0, bee],
   mushroom: [-2.07, 0.624, 1.23, mushroom],
   otter: [4.19, 0.023, 3.69, otter, -0.61],
   ...Object.fromEntries(
     ['springBlossom', 'summerStar', 'autumnLeaf', 'winterFlake'].map((id) => [
       id,
       [1.68, 0.23, 3.53, (p) => keepsake(p, id), -0.29],
-    ]),
+    ])
   ),
 }
 
@@ -93,9 +97,9 @@ export function drift(items, time, still) {
   const bee = items.get('bee')
   if (bee?.visible) {
     bee.position.set(
-      2 + Math.sin(t * 0.93) * 0.92,
-      1.81 + Math.cos(t * 3.3) * 0.122,
-      1.38 + Math.cos(t * 0.93) * 0.35,
+      0.03 + Math.sin(t * 0.93) * 0.92,
+      1.19 + Math.cos(t * 3.3) * 0.122,
+      0.02 + Math.cos(t * 0.93) * 0.35
     )
     bee.rotation.y = Math.atan2(0.35 * Math.sin(t * 0.93), 0.92 * Math.cos(t * 0.93))
     bee.rotation.z = 0.096 * Math.cos(t * 4)
@@ -107,14 +111,47 @@ export function drift(items, time, still) {
   }
 }
 
+// 临时的贝壳、宝箱与动物不写入玩家布局。它们跟着岸线扩建移动，
+// 玩家在原处摆了建筑时只挪这些小物件，不修改旧存档或占用编辑器的空位。
+export function openSites(state) {
+  const { rx, rz } = islands.home
+  const occupied = placedShapes(state)
+  const blocks = []
+  function place(obj, radius, surface) {
+    const [x, z] = (obj.userData.site ??= [obj.position.x, obj.position.z])
+    const a = Math.atan2(z / rz, x / rx)
+    function fit(tx, tz, kind) {
+      const point = { ax: tx, az: tz, bx: tx, bz: tz, radius }
+      if (reserved(point) || occupied.some((o) => overlaps(o, point))) return false
+      if (kind === 'beach' && turf(tx, tz) < 1.05) return false
+      if (kind === 'grass' && (turf(tx, tz, radius) > 0.925 || pathHeight(tx, tz) > 0.623)) return false
+      obj.position.set(tx, kind === 'sea' ? 0.034 : pathHeight(tx, tz) + 0.003, tz)
+      occupied.push(point)
+      if (kind !== 'sea' && radius > 0.2) blocks.push(point)
+      return true
+    }
+    if (surface !== 'grass') {
+      for (let i = 0; i < 96; i++) {
+        const angle = a + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.066
+        const r = coast(angle) * (surface === 'sea' ? 1.056 + radius / rz : 0.889)
+        if (fit(rx * r * Math.cos(angle), rz * r * Math.sin(angle), surface)) return
+      }
+      if (surface === 'sea') return
+    }
+    // 拥挤的沙滩保留可拾取物，在相邻草坪上找空位。
+    for (let i = 0; i < 288; i++) {
+      const r = Math.sqrt(i) * 0.245
+      if (fit(x + Math.cos(i * 2.4) * r, z + Math.sin(i * 2.4) * r, 'grass')) return
+    }
+  }
+  return { blocks, place }
+}
+
 function footprints(p) {
   // 左右脚交替，贴合三块逐渐靠海的踏脚石。
-  for (const [x, y, z] of [
-    [-0.49, 0.698, 1.84],
-    [-0.2, 0.695, 2.26],
-    [-0.14, 0.683, 2.64],
-  ]) {
-    const foot = group(p, x, y, z, 0.42)
+  for (const [i, [cx, z]] of steppingStones.slice(2, 5).entries()) {
+    const x = cx + (i === 1 ? 0.07 : -0.07)
+    const foot = group(p, x, pathHeight(x, z) + 0.003, z, 0.42)
     oval(foot, oak, 0, 0, -0.061, 0.082, 0.014, 0.09)
     oval(foot, oak, 0, 0, 0.088, 0.058, 0.014, 0.061)
   }
@@ -151,15 +188,16 @@ function gift(p) {
 
 // 留在岸上的脚印、信件和礼物仅岛主能看到，访客画面不带此清单。
 export const traces = {
-  VISIT: [0, 0, 0, footprints],
-  LETTER: [-1.042, 1.4, 1.681, envelope, 0.4],
-  FLOWER: [0.24, 0.62, 0.982, bouquet, -0.2],
-  FISH: [0.712, 0.342, 4.87, gift, 0.32],
-  SHELL: [0.176, 0.342, 4.15, gift, -0.23],
+  VISIT: [null, 0, 0, 0, footprints],
+  LETTER: ['mailbox', 0.01, 0.78, 0.3, envelope],
+  FLOWER: ['plots', -1.32, 0, 0.13, bouquet, -0.2],
+  FISH: ['jetty', 0.128, 0.342, 1.338, gift],
+  SHELL: ['jetty', -0.155, 0.342, 0.486, gift, -0.55],
   WATER: [
-    3.397,
-    0.621,
-    0.92,
+    'plots',
+    1.37,
+    0.001,
+    -0.31,
     (p) => {
       cylinder(p, pool, 0, 0.142, 0, 0.132, 0.154, 0.284)
       rod(p, teal, [0, 0.053, 0], [-0.243, 0.22, 0.032], 0.052, 0.032)
@@ -167,6 +205,7 @@ export const traces = {
     },
   ],
   FEED: [
+    null,
     -1.394,
     0.621,
     2.118,

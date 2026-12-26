@@ -74,10 +74,17 @@ export function useVoyage(
   }
   async function give(type, value) {
     if (!visiting.value || busy.value) return false
-    const target = await interact(destination.value.username, type, value)
-    if (!target) return false
+    const trip = destination.value
+    const target = await interact(trip.username, type, value)
+    // 慢网时岛主可能已经返航。保留已结算的钱包，不让迟到的回包重新打开好友岛。
+    if (!target || trip !== destination.value || sailing.value) return false
     destination.value = target
     if (type === 'WATER') scene.value?.waterCrops()
+    if (type === 'STEAL') {
+      const index = value.plot
+      const firstBed = target.plots.length
+      scene.value?.burst(index < firstBed ? 'plot' + index : 'bed:' + (index - firstBed), 'reward')
+    }
     if (['FEED', 'FLOWER', 'FISH', 'SHELL'].includes(type)) scene.value?.catReact('gift')
     if (sound.value) chime()
     return true

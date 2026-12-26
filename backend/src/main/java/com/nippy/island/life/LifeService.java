@@ -30,6 +30,7 @@ public final class LifeService {
         String today = time.toLocalDate().toString();
         String value = input.value() == null ? "" : input.value().strip();
         LifeState life = island.getLife();
+        boolean emptyTank = life.getTank().isEmpty();
 
         //2、指令只在这里解析，领域服务无需依赖外部请求 DTO
         switch (input.type()) {
@@ -82,6 +83,13 @@ public final class LifeService {
             case RESET_LAYOUT -> LayoutService.resetAll(island);
             case UNDO_LAYOUT -> LayoutService.undo(island);
             default -> throw invalid("小岛还没有这种玩法");
+        }
+
+        if (input.type() == LifeDTO.Type.BUILD && !"garden".equals(value)) {
+            LayoutService.placeNew(island, value);
+        }
+        if (emptyTank && !life.getTank().isEmpty()) {
+            LayoutService.placeNew(island, "tank");
         }
     }
 }

@@ -4,7 +4,9 @@ import { oval, place } from './shapes.js'
 import { model } from './lifeShapes.js'
 import { dressKitten } from './wardrobe.js'
 import { createCatMotion, leapPose } from './catMotion.js'
-import { pathHeight } from './footpath.js'
+import { bridgePoint, initialLanding } from './gardenBridge.js'
+import { createNavigation } from './navigation.js'
+import { islands, nearestIsland } from './archipelago.js'
 import { makeButterfly } from './catMotionButterfly.js'
 
 const { clamp, lerp, smoothstep, smootherstep } = T.MathUtils
@@ -12,7 +14,7 @@ const { PI, sin, cos, abs, max, min, hypot, atan2 } = Math
 const wet = (weather) => ['rain', 'storm', 'drizzle'].includes(weather)
 
 // 足迹按脚掌的落点生成，固定容量、原位更新，雪停立即清空。旧脚印随时间被新雪覆盖。
-function footprints(parent) {
+function footprints(parent, pathHeight) {
   const source = model(parent, null, 0, 0, 0, (p) => {
     oval(p, 0x8097ae, 0, 0, -0.014, 0.041, 0.006, 0.032)
     for (const s of [-1, 0, 1]) oval(p, 0x7c91aa, s * 0.036, 0, 0.038 - abs(s) * 0.013, 0.014, 0.006, 0.017)
@@ -85,19 +87,21 @@ function butterfly(parent) {
 }
 
 // 保留可编辑的房屋、船和座椅锚点。走路与日常表演分开，天气、新物件和触摸可以打断闲逛。
-export function createOutdoorCat(scene, cat, spots, path, applyLook) {
+export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
   const actor = createCatMotion(cat)
-  const vessel = cat.parent.children.find((o) => o.userData.part === 'boat')
-  const throne = cat.parent.children.find((o) => o.userData.part === 'throne')
-  const house = cat.parent.getObjectByName('houseAnchor')
+  const vessel = anchors.boat?.getObjectByName('boatHull')
+  const { throne, garden, plots, jetty, umbrella, towel } = anchors
+  const house = anchors.house ?? cat.parent.getObjectByName('houseAnchor')
+  const landing = () => garden?.userData.bridge || initialLanding
   const birds = []
   scene.parent?.traverse((o) => {
     if (o.userData.part === 'gull') birds.push(o)
   })
   const local = new T.Vector3()
-  const stops = { ...spots, boat: [...spots.boat], porch: [...spots.porch], seat: [0, 0, 0] }
+  const stops = { ...structuredClone(spots), seat: [0, 0, 0] }
   const shadow = catShadow(scene)
-  const tracks = footprints(scene)
+  const nav = createNavigation()
+  const tracks = footprints(scene, nav.height)
   const flutter = butterfly(scene)
   const drive = { yaw: 0, speed: 0, load: 0, jump: 0 }
   let current = 'home',
@@ -120,21 +124,113 @@ export function createOutdoorCat(scene, cat, spots, path, applyLook) {
   const returning = { yaw: 0, speed: 0, busy: true }
   const bridge = { yaw: 0.75, speed: 0, busy: true, carrot: 1, pitch: -0.101 }
 
-  // 新指令在当前路段结束后转向，避免行进中途跳回节点。
-  function go(target, rest = '') {
-    const next = route[0]
-    route = next ? [next, ...path(next, target)] : path(current, target)
+  let destination = null,
+    order,
+    produce,
+    carry = 0,
+    carryTime = 0,
+    refuge
+  let initialized = false
+  const special = (id) => id === 'seat' || id === 'boat'
+  const here = () => (harvestAge >= 0 ? previousPosition : cat.position)
+  function spot(id) {
+    if (id === 'boat' && vessel) vessel.localToWorld(local.set(-0.413, 0.457, 0.164)).toArray(stops.boat)
+    if (id === 'seat' && throne) throne.localToWorld(local.set(0, 0.512, 0.155)).toArray(stops.seat)
+    if (id === 'porch' && house) house.localToWorld(local.set(-0.061, 0.126, 1.328)).toArray(stops.porch)
+    if (id === 'pier' && jetty) jetty.localToWorld(local.set(0.015, 0.34, 1.48)).toArray(stops.pier)
+    if (id === 'flowers' && plots) plots.localToWorld(local.set(-0.51, 0, 0.76)).toArray(stops.flowers)
+    if (id === 'umbrella' && umbrella)
+      umbrella.localToWorld(local.set(0.116, 0.035, 0.34)).toArray(stops.umbrella)
+    if (id === 'towel' && towel) towel.localToWorld(local.set(0, 0.048, 0)).toArray(stops.towel)
+    return stops[id]
+  }
+
+  function ground({ x, z }) {
+    return [x, nav.height(x, z), z]
+  }
+
+  function motion() {
+    const { x, y, z } = cat.position
+    const region = nav.area(x, z) ?? nearestIsland(x, z)
+    return { x, y, z, yaw: cat.rotation.y, moving: harvestAge < 0 && route.length > 0, region, destination }
+  }
+
+  // 中途折返就从脚下重新规划。椅子、船只的最后一跳是专门的短动作，不能当成普通通道。
+  function go(target, rest = '', requested = null) {
+    if (!initialized) return false
+    const id = typeof target === 'string' ? target : 'point'
+    const [x, , z] = id === 'point' ? [target.x, 0, target.z] : spot(id)
+    let goal
+    if (id === 'seat') {
+      const p = throne.localToWorld(local.set(0, 0, 0.875))
+      goal = nav.closest(p.x, p.z, 0.62)
+    } else goal = nav.closest(x, z, id === 'boat' ? 1.72 : 1.8)
+    if (!goal || (special(id) && !nav.clear(goal.x, goal.z, x, z, id === 'seat' ? 'throne' : 'boat')))
+      return false
+    const hopping = !!route.length && (special(current) || special(route[0]))
+    const last = hopping ? route[0] : current
+    const leaving = special(last)
+    const start = leaving ? refuge : hopping ? { x: stops[last][0], z: stops[last][2] } : here()
+    if (!start) return false
+    const points = nav.route(start, goal)
+    if (!points) return false
+    const next = []
+    if (hopping) {
+      // 保存尚在空中的一段，落地以后再转向。
+      if (leaving) {
+        stops.launch = stops[current]
+        current = 'launch'
+        next.push(last)
+      } else {
+        stops.landing = stops[last]
+        next.push('landing')
+      }
+    } else if (!leaving && (route.length || (current !== 'porch' && current !== 'towel'))) {
+      current = 'start'
+      stops.start = ground(start)
+      progress = 0
+    }
+    if (leaving) points.unshift(start)
+    points.forEach((point, i) => {
+      const key = !special(id) && i === points.length - 1 ? id : 'step' + i
+      if (key === 'point' || key.startsWith('step')) stops[key] = ground(point)
+      else if (point.x !== x || point.z !== z) {
+        stops.nearby = ground(point)
+        next.push('nearby')
+        return
+      }
+      next.push(key)
+    })
+    if (special(id)) {
+      refuge = goal
+      next.push(id)
+    }
+    route = next
+    seated = id === 'seat'
     intent = rest
-    arrival = 0
+    destination = requested
+    order = target
+    arrival = carryTime = 0
     bird = null
     pause = 7 + Math.random() * 7
+    return true
+  }
+
+  function walkTo(x, z) {
+    const region = nav.area(x, z)
+    if (!islands[region]) return false
+    endHarvest()
+    return go({ x, z }, '', region)
+  }
+  function travel(id) {
+    if (!Object.hasOwn(islands, id)) return false
+    return walkTo(...islands[id].arrival)
   }
   function summon() {
     if (!seatReady || !throne?.visible) return null
-    seated = !seated
-    go(seated ? 'seat' : 'home')
-    return seated
+    return go(seated ? 'home' : 'seat') ? seated : null
   }
+
   // 与菜园共用桥板尺寸。主岛的行路进度暂停，入场只在栈桥上走三步，不穿过树林和房子。
   function endHarvest() {
     if (harvestAge < 0) return
@@ -161,26 +257,20 @@ export function createOutdoorCat(scene, cat, spots, path, applyLook) {
     if (away) {
       const u = clamp((t - 0.46) / 1.548, 0, 1)
       const line = smootherstep(u, 0, 1)
-      // 靠岛的最后两块桥板与灯塔石基相接，猫从第四块斜着走到菜畦前。
-      const distance = 0.369 - 0.386 * line
-      const side = 0.091 - 0.185 * line
-      const board = max(0, distance / 0.155)
-      const y = 0.359 + 0.025 * (Math.floor(board) + smoothstep(board % 1, 0.282, 0.718))
-      // garden 的原点是 (-4.72,0,-3.12)，先绕岛转 -.18，再绕栈桥转 .93。
-      const x = -4.72 + 0.93 * cos(0.18) - 0.59 * sin(0.18) + sin(0.75) * distance + cos(0.75) * side
-      const z = -3.12 + 0.59 * cos(0.18) + 0.93 * sin(0.18) + cos(0.75) * distance - sin(0.75) * side
+      const frame = landing()
+      const { x, y, z } = bridgePoint(frame, local, 0.369 - 0.386 * line, 0.091 - 0.185 * line)
       bridge.jump = bridge.load = bridge.stretch = 0
       leapPose(bridge, t, 0.107, 0.383, 0.16)
       leapPose(bridge, t, 2.535, 0.47, 0.218)
       bridge.air = bridge.stretch
       bridge.carryTime = t
-      bridge.yaw = still ? -1.686 : lerp(-1.881, -1.529, smootherstep(t, 1.443, 2.119))
-      bridge.gaze = -1.529
+      bridge.yaw = frame.face - (still ? 0.157 : 0.352 * (1 - smootherstep(t, 1.443, 2.119)))
+      bridge.gaze = frame.face
       bridge.speed = still ? 0 : ((30 * 0.467) / 1.548) * u * u * (1 - u) * (1 - u)
       const p = actor.tick(dt, still, bridge)
       cat.position.set(x, y + p.jump, z)
       shadow.position.set(x, y + 0.003, z)
-      shadow.rotation.y = p.yaw
+      shadow.rotation.set(0, p.yaw, 0)
       shadow.setPosture(p.rest)
       shadow.scale.set(scale, 1, scale)
       shadow.material.opacity = 0.776 * (1 - smoothstep(p.jump, 0, 0.41))
@@ -204,7 +294,7 @@ export function createOutdoorCat(scene, cat, spots, path, applyLook) {
         previousYaw = cat.rotation.y
       }
       harvestAge = harvestAge >= 0.135 && harvestAge < 4.254 ? 0.507 : 0
-      actor.reset(-1.881)
+      actor.reset(landing().face - 0.352)
       flutter(0, 0, 0, 0, 0)
       return
     }
@@ -229,8 +319,28 @@ export function createOutdoorCat(scene, cat, spots, path, applyLook) {
     actor.react(id)
   }
 
+  // 下雨时在当前岛上找屋檐。天气预览不能把留在美食岛的猫悄悄送回家。
+  function shelter() {
+    const { x, z } = here()
+    if (nearestIsland(x, z) === 'food') {
+      const cart = anchors.foodCart
+      if (!cart) return
+      const pos = cart.localToWorld(local.set(-0.13, 0, 0.923))
+      return go({ x: pos.x, z: pos.z }, 'shelter')
+    }
+    if (house?.visible !== false) return go('porch', 'shelter')
+    if (umbrella?.visible && nearestIsland(umbrella.position.x, umbrella.position.z) === 'home')
+      return go('umbrella', 'shelter')
+  }
+
   function choose() {
-    if (wet(weather)) return go(house?.visible === false ? 'umbrella' : 'porch', 'shelter')
+    pause = 3
+    if (wet(weather)) return shelter()
+    if (nav.area(cat.position.x, cat.position.z) === 'food') {
+      const { arrival, districts } = islands.food
+      const [x, z] = [arrival, districts.promenade, districts.queue, districts.dining][loop++ % 4]
+      return go({ x, z }, dark ? 'nap' : 'watch')
+    }
     if (seated) return
     const sunny = !dark && weather === 'clear'
     loop++
@@ -239,7 +349,7 @@ export function createOutdoorCat(scene, cat, spots, path, applyLook) {
       let nearest = -Infinity,
         target = 'gate'
       for (const id of ['home', 'gate', 'dune', 'flowers']) {
-        const [x, , z] = stops[id]
+        const [x, , z] = spot(id)
         const distance = sin(viewYaw) * x + cos(viewYaw) * z
         if (distance > nearest) {
           nearest = distance
@@ -260,7 +370,10 @@ export function createOutdoorCat(scene, cat, spots, path, applyLook) {
     if (hour >= 16 && hour < 20) choices.push('pier', 'pier', 'pier')
     if (dark) choices.push('porch', 'home', 'umbrella')
     if (boat && (personality === 'playful' || Math.random() < 0.48)) choices.push('boat', 'boat')
-    const onward = choices.filter((id) => id !== current && !(id === 'porch' && house?.visible === false))
+    const onward = choices.filter(
+      (id) =>
+        id !== current && !(id === 'porch' && house?.visible === false) && anchors[id]?.visible !== false
+    )
     const target = onward[Math.floor(Math.random() * onward.length)]
     let activity = ''
     if (target === 'flowers' && sunny && season !== 'winter') activity = 'chase'
@@ -270,31 +383,60 @@ export function createOutdoorCat(scene, cat, spots, path, applyLook) {
     go(target, activity)
     if (personality === 'playful') pause *= 0.75
   }
-  function sync(state, now, night, sky, own) {
+  function settle(id, position) {
+    const [x, , z] = spot(id)
+    const anchor = position ?? { x, z }
+    const safe = nav.landing(anchor.x, anchor.z)
+    current = !position && safe.x === x && safe.z === z ? id : 'start'
+    if (current === 'start') stops.start = ground(safe)
+    here().fromArray(stops[current])
+    destination = null
+    seated = false
+    intent = ''
+    route = []
+    pause = 8
+    progress = pace = arrival = carry = 0
+  }
+
+  function sync(state, now, night, sky, own, incidental) {
     const life = state.life || {}
-    const who = own ? 'owner' : (state.username ?? state.owner ?? state.name ?? 'visitor')
-    const hasBoat = state.placed.includes('boat')
+    const who =
+      (own ? 'owner' : state.trial ? 'trial' : (state.username ?? state.owner ?? state.name ?? 'visitor')) +
+      '/' +
+      (state.expedition || '')
+    const changed = nav.sync(state, incidental)
+    initialized = true
+    produce = !!state.farm?.produce
+    boat = state.placed.includes('boat')
     seatReady = own && state.placed.includes('throne')
-    const missing = (id, visible) => !visible && (route.includes(id) || current === id)
     applyLook(cat, life.catLook)
     dressKitten(cat, state.placed)
-    if (
-      identity !== who ||
-      missing('boat', hasBoat) ||
-      missing('seat', seatReady) ||
-      missing('porch', house?.visible !== false)
-    ) {
+    if (identity !== who) {
       endHarvest()
       identity = who
-      seated = false
-      current = 'home'
-      intent = ''
-      route = []
       weather = undefined
-      pause = 8
-      progress = pace = loop = arrival = 0
+      loop = 0
+      settle('home')
       actor.reset(viewYaw)
       tracks(cat, 0, false)
+    } else if (changed) {
+      const resume = route.length > 0 || special(current)
+      const rest = intent,
+        target = destination
+      const speed = pace,
+        holding = carry,
+        age = carryTime
+      settle('home', here())
+      if (
+        resume &&
+        !(order === 'boat' && !boat) &&
+        !(order === 'seat' && !seatReady) &&
+        go(order, rest, target)
+      ) {
+        pace = speed
+        carry = holding
+        carryTime = age
+      }
     }
     const next = sky.weather
     if (
@@ -304,16 +446,13 @@ export function createOutdoorCat(scene, cat, spots, path, applyLook) {
       Math.abs(now - life.greetAt) < 60000
     ) {
       greetAt = life.greetAt
-      current = house?.visible === false ? 'home' : 'porch'
-      route = []
-      progress = pace = 0
-      seated = false
+      settle(house?.visible === false ? 'home' : 'porch')
       if (wet(next)) actor.react('welcome')
       else react('welcome')
     }
-    if (!seated && weather !== next && wet(next)) {
-      go(house?.visible === false ? 'umbrella' : 'porch', 'shelter')
-    } else if (weather !== next && wet(weather)) {
+    if (!seated && !destination && weather !== next && wet(next)) {
+      shelter()
+    } else if (!destination && weather !== next && wet(weather)) {
       intent = ''
       pause = 1.42
     }
@@ -321,7 +460,6 @@ export function createOutdoorCat(scene, cat, spots, path, applyLook) {
     weather = next
     dark = night
     season = sky.season
-    boat = hasBoat
     personality = life.personality
     bond = life.bond || 0
     hour = (Math.floor(now / 3600000) + 8) % 24
@@ -334,7 +472,7 @@ export function createOutdoorCat(scene, cat, spots, path, applyLook) {
       tracks(cat, time, !still && weather === 'snow', false, 0)
       return
     }
-    if (still) {
+    if (still && !destination) {
       if (route.length) current = route.at(-1)
       route = []
       intent = ''
@@ -344,46 +482,39 @@ export function createOutdoorCat(scene, cat, spots, path, applyLook) {
     const next = route[0]
     const bySeat = current === 'seat' || next === 'seat'
     const aboard = current === 'boat' || next === 'boat'
-    if (vessel && aboard)
-      local
-        .set(-0.413, 0.457, 0.164)
-        .applyQuaternion(vessel.quaternion)
-        .add(vessel.position)
-        .toArray(stops.boat)
-    if (throne && bySeat)
-      local.set(0, 0.512, 0.155).applyQuaternion(throne.quaternion).add(throne.position).toArray(stops.seat)
-    if (house && (current === 'porch' || next === 'porch'))
-      local
-        .set(-0.061, 0.126, 1.301)
-        .applyQuaternion(house.quaternion)
-        .add(house.position)
-        .toArray(stops.porch)
+    if (aboard) spot('boat')
+    if (bySeat) spot('seat')
     const from = stops[current],
       to = stops[next] || from
     const dx = to[0] - from[0],
       dz = to[2] - from[2]
     const distance = max(0.01, hypot(dx, dz))
-    const moving = !!next && !still
+    const moving = !!next
     const crossing = moving && (bySeat || aboard)
     const damp = 1 - Math.exp(-dt * 9.71)
     const rain = wet(weather)
-    const targetSpeed = bySeat
-      ? max(1.72, distance / 1.71)
-      : aboard
-        ? 2.51
-        : rain
-          ? 2.03
-          : intent === 'welcome' || intent === 'approach'
-            ? 1.26
-            : personality === 'playful'
-              ? 1.29
-              : 0.79
+    const targetSpeed = destination
+      ? 1.63
+      : bySeat
+        ? max(1.72, distance / 1.71)
+        : aboard
+          ? 2.51
+          : rain
+            ? 2.03
+            : intent === 'welcome' || intent === 'approach'
+              ? 1.26
+              : personality === 'playful'
+                ? 1.29
+                : 0.79
     if (moving) {
       const slow =
         route.length === 1 && !crossing
           ? lerp(0.35, 1, smoothstep((1 - progress) * distance, 0.005, 0.265))
           : 1
-      const stopped = !crossing && (actor.stroking || actor.active === 'gift' || actor.active === 'curious')
+      const stopped =
+        !still &&
+        !crossing &&
+        (actor.stroking || actor.active === 'gift' || (!destination && actor.active === 'curious'))
       pace = lerp(pace, stopped ? 0 : targetSpeed * slow, damp)
       progress = min(1, progress + (pace * dt) / distance)
       arrival = 0
@@ -398,34 +529,42 @@ export function createOutdoorCat(scene, cat, spots, path, applyLook) {
     let ground = lerp(from[1], to[1], bySeat ? clamp(jumpProgress, 0, 1) : progress)
     let x = from[0] + dx * progress,
       z = from[2] + dz * progress
-    const flowerPath =
-      (current === 'flowers' && next === 'dune') || (current === 'dune' && next === 'flowers')
-    const towelPath = (current === 'sand' && next === 'towel') || (current === 'towel' && next === 'sand')
-    if (flowerPath || towelPath) z += (flowerPath ? 0.196 : 0.467) * sin(PI * progress)
     if (!bySeat && !aboard) {
-      if (moving && (current === 'porch' || next === 'porch')) {
-        const edge = current === 'porch' ? progress : 1 - progress
-        ground = lerp(stops.porch[1], 0.62, smoothstep(edge, 0.015, 0.195))
-      } else if (current !== 'porch') ground = min(ground, 0.62)
-      ground = pathHeight(x, z, ground)
+      ground = nav.height(x, z)
+      for (const key of ['porch', 'towel']) {
+        if (current !== key && next !== key) continue
+        const [px, py, pz] = stops[key]
+        ground = lerp(ground, max(ground, py), 1 - smoothstep(hypot(px - x, pz - z), 0.055, 0.28))
+      }
     }
 
     drive.jump = drive.load = drive.stretch = drive.air = 0
     if (crossing) {
       const flight = (hop * distance) / targetSpeed
       leapPose(drive, jumpProgress * flight, 0, flight, aboard ? 0.687 : 0.45)
-    } else if (moving && abs(to[1] - from[1]) > 0.255 && distance < 1.73) {
-      leapPose(drive, progress, 0.193, 0.651, 0.211)
     }
     const onSeat = current === 'seat' && !next
     drive.yaw = onSeat ? throne.rotation.y : moving ? groundTurn : viewYaw
     drive.gaze = undefined
     drive.pitch = -0.117
+    // 过桥时短暂望向玩家，脚仍沿木板前进，镜头平移不会改变实际航向。
+    if (moving && destination && nav.area(x, z) === 'boardwalk') {
+      const delta = atan2(sin(viewYaw - groundTurn), cos(viewYaw - groundTurn))
+      const glance = smoothstep(progress, 0.16, 0.4) * (1 - smoothstep(progress, 0.62, 0.86))
+      drive.gaze = groundTurn + clamp(delta, -0.43, 0.43) * glance
+      drive.pitch -= 0.118 * glance
+    }
     drive.reach = drive.curious = 0
     drive.speed = moving ? pace : 0
+    const delivering = destination === 'food' && produce
+    carry = lerp(carry, Number(delivering), damp)
+    drive.carrot = carry
+    carryTime += dt
+    drive.carryTime = carryTime
     drive.rest = ''
     drive.busy = moving
-    if (actor.stroking || actor.active === 'gift' || actor.active === 'curious') drive.yaw = viewYaw
+    if (actor.stroking || actor.active === 'gift' || (!destination && actor.active === 'curious'))
+      drive.yaw = viewYaw
     if (!moving && !still && !actor.stroking) {
       if (intent === 'nap' || intent === 'sleep') drive.rest = intent
       if (intent === 'shelter') {
@@ -469,8 +608,12 @@ export function createOutdoorCat(scene, cat, spots, path, applyLook) {
     if (bug) {
       const f = watchTime
       const dx = 0.182 * sin((f - 0.273) * 1.68) * amount
-      x += dx
-      z += 0.136 * sin(f * 1.542) * amount
+      const dz = 0.136 * sin(f * 1.542) * amount
+      if (nav.walkable(x + dx, z + dz)) {
+        x += dx
+        z += dz
+        ground = nav.height(x, z)
+      }
       drive.speed = 0.33 * abs(cos(f * 1.68))
       drive.gaze = atan2(bug.x - x, bug.z - z)
       drive.yaw = drive.gaze * 0.399 + viewYaw * 0.32
@@ -480,10 +623,20 @@ export function createOutdoorCat(scene, cat, spots, path, applyLook) {
       leapPose(drive, f % 3.16, 1.122, 0.431, 0.164)
     }
     drive.air = drive.stretch
-    const p = actor.tick(dt, still, drive)
+    const finish = route.length === 1 && progress >= 1
+    if (still && finish) {
+      drive.yaw = viewYaw
+      drive.carrot = carry = 0
+    }
+    const p = actor.tick(dt, still && (!destination || finish), drive)
     cat.position.set(x, ground + p.jump, z)
     shadow.position.set(x, ground + 0.002, z)
-    shadow.rotation.y = p.yaw
+    if (crossing || bySeat || aboard) shadow.rotation.set(0, p.yaw, 0)
+    else {
+      const pitch = atan2(nav.height(x, z - 0.083) - nav.height(x, z + 0.083), 0.166)
+      const roll = atan2(nav.height(x + 0.083, z) - nav.height(x - 0.083, z), 0.166)
+      shadow.rotation.set(clamp(pitch, -0.43, 0.43), p.yaw, clamp(roll, -0.43, 0.43), 'ZXY')
+    }
     shadow.setPosture(p.rest)
     shadow.material.opacity = 0.741 * (1 - smoothstep(p.jump, 0, 0.84))
     tracks(
@@ -496,8 +649,11 @@ export function createOutdoorCat(scene, cat, spots, path, applyLook) {
     if (progress >= 1) {
       current = route.shift()
       progress = 0
-      if (!route.length) pace = 0
+      if (!route.length) {
+        destination = null
+        pace = 0
+      }
     }
   }
-  return { sync, tick, react, summon }
+  return { sync, tick, react, summon, travel, walkTo, motion }
 }

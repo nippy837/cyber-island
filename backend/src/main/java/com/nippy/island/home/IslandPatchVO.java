@@ -1,6 +1,7 @@
 package com.nippy.island.home;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.nippy.island.farming.FarmingService;
 import com.nippy.island.home.model.FarmState;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.home.model.Plot;
@@ -51,6 +52,8 @@ public class IslandPatchVO {
     private IslandVO.Life life;
 
     private FarmState farm;
+
+    private Map<Integer, Integer> stolen;
 
     // 花圃变化
     private List<Plot> plots;
@@ -114,6 +117,10 @@ public class IslandPatchVO {
                     // 其余操作不改变签到或种植状态
                 }
             }
+        }
+        if (plots != null) {
+            // 收完最后一株要显式返回空映射，让页面清掉旧标记。
+            stolen = FarmingService.stolen(island);
         }
     }
 }

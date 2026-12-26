@@ -41,7 +41,7 @@ export function cameraInput(
   function editOffset(origin) {
     const pose = editor.current()
     if (!pose) return
-    const p = project(pose.x, 0.62, pose.z)
+    const p = project(pose.x, pose.y, pose.z)
     return { x: p.x - origin.x, y: p.y - origin.y }
   }
 
@@ -56,12 +56,12 @@ export function cameraInput(
         ? 'edit'
         : e.button === 2 || e.altKey
           ? 'rotate'
-          : e.button === 1 || e.shiftKey || view().close
+          : e.button === 1 || e.shiftKey || view().map || view().close
             ? 'pan'
             : 'rotate'
     drag = { start, mode, moved: false, tap: e.button === 0, t: e.timeStamp, vx: 0, vy: 0 }
     if (mode === 'edit') {
-      if (editor.current().id === hit(start)?.part) drag.offset = editOffset(start)
+      if (editor.current().id === editor.target(hit(start)?.part)) drag.offset = editOffset(start)
     } else if (drag.tap) {
       // 普通触摸不需要在按下时遍历整个场景。真正开始长按时才拾取物件。
       hold = setTimeout(() => {

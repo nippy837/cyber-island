@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { group, oval, place, randomSequence, ring, tau } from './shapes.js'
 import { ivory, ink, model, sides } from './lifeShapes.js'
+import { islands } from './archipelago.js'
 import { coast } from './sea.js'
 
 function rainbow(root, double) {
@@ -166,7 +167,7 @@ function blue(root) {
   const positions = Array.from({ length: 340 }, () => {
     const angle = rng() * tau
     const d = coast(angle) + 0.008 + rng() ** 2 * 0.391
-    return [Math.cos(angle) * d * 5.32, Math.sin(angle) * d * 4.24, rng() * tau]
+    return [Math.cos(angle) * d * islands.home.rx, Math.sin(angle) * d * islands.home.rz, rng() * tau]
   })
   // 窄带贴住真实岸线，避免整块透明平面挡住海里的点击。
   const shore = new T.PlaneGeometry(1, 1, 128)
@@ -174,7 +175,7 @@ function blue(root) {
   for (let i = 0; i < position.count; i++) {
     const a = uv.getX(i) * tau
     const d = coast(a) - 0.025 + uv.getY(i) * 0.295
-    position.setXYZ(i, Math.cos(a) * d * 5.32, 0.023, Math.sin(a) * d * 4.24)
+    position.setXYZ(i, Math.cos(a) * d * islands.home.rx, 0.023, Math.sin(a) * d * islands.home.rz)
   }
   const clock = { value: 0 }
   const glow = new T.ShaderMaterial({

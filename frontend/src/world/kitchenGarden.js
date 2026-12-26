@@ -1,3 +1,4 @@
+import { createBridge } from './gardenBridge.js'
 import { plantBorder } from './meadow.js'
 import { leaves, soil, createNursery } from './botany.js'
 import { bead, fabric, trim } from './tailoring.js'
@@ -12,13 +13,6 @@ const { PI, cos, sin, pow } = Math
 const colors = [0x3e9e4b, 0x8ace3f, 0x72b331]
 function garden(p) {
   islet(p, 1.43, 1.17, 0x94d061, false)
-  // 短栈桥顺着浅滩接回岛上。围栏和水壶只占边角，菜地始终可点。
-  const walk = group(p, 0.93, 0.32, 0.59, 0.93)
-  for (let i = 0; i < 6; i++) {
-    box(walk, i % 2 ? 0xd89253 : 0xf3b170, 0, i * 0.025, i * 0.155, 0.48, 0.077, 0.147, 0.012)
-    for (const s of sides)
-      cylinder(walk, cocoa, s * 0.19, 0.041 + i * 0.025, i * 0.155, 0.012, 0.012, 0.009, 6)
-  }
   for (const y of [0.44, 0.545]) box(p, 0xf6dbab, 0, y, -0.733, 1.52, 0.066, 0.04)
   for (let i = -3; i <= 3; i++) {
     box(p, ivory, i * 0.237, 0.479, -0.693, 0.095, 0.325, 0.059, 0.012)
@@ -285,8 +279,8 @@ function pumpkin(p, stage) {
   ])
 }
 
-export function createKitchenGarden(parent) {
-  const root = group(parent, -4.72, 0, -3.12, -0.18)
+export function createKitchenGarden(root) {
+  const bridge = createBridge(root)
   model(root, 'area:garden', 0, 0, 0, garden).userData.climate = 'garden'
   plantBorder(root)
   const species = { carrot, tomato, pumpkin }
@@ -297,15 +291,7 @@ export function createKitchenGarden(parent) {
     const planter = model(bed, null, 0, 0, 0, raisedBed)
     planter.userData.climate = 'planter'
     const plant = plantAt(bed, [0, 0.158, 0], bed.name)
-    const glint = model(bed, null, 0.222, 0.68, 0.04, (p) => {
-      for (const s of sides) {
-        cylinder(p, 0xffe963, 0, 0.048 * s, 0, s < 0 ? 0.057 : 0, s < 0 ? 0 : 0.057, 0.096, 4)
-      }
-    })
-    glint.material.emissive.set(0xffbb45)
-    glint.castShadow = false
-    glint.raycast = () => {}
-    return { bed, glint, plant }
+    return { bed, plant }
   })
   let lastCount, lastTick, previous
   return {
@@ -320,8 +306,9 @@ export function createKitchenGarden(parent) {
       lastCount = count
       lastTick = tick
       root.visible = count > 0
+      bridge()
       slots.forEach((slot, i) => {
-        const { bed, glint } = slot
+        const { bed } = slot
         bed.visible = i < count
         if (!bed.visible) return
         const single = count === 1 || (count === 3 && i === 2)
@@ -329,23 +316,18 @@ export function createKitchenGarden(parent) {
         bed.position.z = count <= 2 ? 0.04 : i < 2 ? 0.353 : -0.296
         bed.scale.setScalar(count === 1 ? 1.58 : count === 2 ? 1.06 : 1)
         const plot = beds[i]
-        const left = (plot?.readyAt ?? 0) - now
-        if (slot.plant.sync(plot, now, seeds)) changed = true
-        const ripe = !!plot && left <= 0
-        if (glint.visible !== ripe) changed = true
-        glint.visible = ripe
+        // 岛主仍能收获余下的一半。访客仅对尚未被偷过的作物显示提示。
+        const mark = !state.username || !state.stolen?.[state.plots.length + i]
+        if (slot.plant.sync(plot, now, seeds, mark)) changed = true
       })
       return changed
     },
-    tick(time, dt, still) {
+    tick(time, dt, still, carrying) {
       if (!root.visible) return
-      slots.forEach(({ bed, glint, plant }, i) => {
-        if (!bed.visible) return
-        plant.tick(time, dt, still)
-        if (!glint.visible) return
-        glint.position.y = 0.706 + 0.04 * Math.sin(time * 3 + i)
-        glint.rotation.y = time * 1.4
-      })
+      bridge()
+      for (const { bed, plant } of slots) {
+        if (bed.visible) plant.tick(time, dt, still, carrying)
+      }
     },
   }
 }

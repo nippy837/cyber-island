@@ -7,6 +7,7 @@ import com.nippy.island.home.model.LifeState;
 import com.nippy.island.home.model.Plot;
 
 import java.util.List;
+import java.util.Map;
 
 public record VisitVO(
         // 出航时本人的个人存档
@@ -34,10 +35,11 @@ public record VisitVO(
             int level,
             // 去除日记与个人背包的公开生活场景
             LifeState.Scene life,
-            @JsonInclude(JsonInclude.Include.NON_NULL) List<Plot> beds
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<Plot> beds,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<Integer, Integer> stolen
     ) {
         public Destination withDetails(List<Plot> visible, CatLook look) {
-            return new Destination(username, name, day, plots, placed, appleReadyAt, serverTime, level, life.withLook(look), visible);
+            return new Destination(username, name, day, plots, placed, appleReadyAt, serverTime, level, life.withLook(look), visible, null);
         }
     }
 }

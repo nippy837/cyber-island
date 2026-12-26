@@ -43,6 +43,8 @@ public record IslandVO(
         // 三个花圃，未播种的位置为 null
         List<Plot> plots,
         FarmState farm,
+        // 每块地本茬已被领取的金币
+        Map<Integer, Integer> stolen,
         // 已购买的装饰编号
         List<String> owned,
         // 已摆放的装饰编号

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { islands, nearestIsland } from './archipelago.js'
 import { batch, group, oval, place, tau } from './shapes.js'
 
 // 指尖碰到的是真实水面。特效没有拾取面，也不改变钓鱼、天气或图鉴状态。
@@ -75,10 +76,13 @@ export function createWaterTouch(scene, invalidate) {
     splash.position.copy(point)
     splash.scale.setScalar(scale)
     // 朝远离岸边的方向跃出，一段时间只出一条小鱼。
-    if (now < nextLeap || Math.hypot(point.x / 5.32, point.z / 4.24) <= 1.15) return
+    const shore = islands[nearestIsland(point.x, point.z)]
+    const x = point.x - shore.x,
+      z = point.z - shore.z
+    if (now < nextLeap || Math.hypot(x / shore.rx, z / shore.rz) <= 1.15) return
     nextLeap = now + 2.2
     const m = view.camera.matrixWorld.elements
-    const side = point.x * m[0] + point.z * m[2] > 0 ? 1 : -1
+    const side = x * m[0] + z * m[2] > 0 ? 1 : -1
     const dx = m[0] * side,
       dz = m[2] * side
     // 再次点海面时，已跃出水面的小鱼仍沿自己的轨迹落水。

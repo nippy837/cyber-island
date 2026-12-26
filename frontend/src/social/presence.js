@@ -61,12 +61,13 @@ export function usePresence({
       if (lastScene !== scene) destination.value = data.destination
       lastScene = scene
     }
+    // 在好友岛也会收到本岛的浇水和偷菜。保持自己下一次操作所用的版本有效。
+    const personal = island.value
+    const weather = personal?.life.weatherUntil
     if (
-      !trip &&
-      island.value &&
-      (data.revision !== island.value.revision ||
-        Date.now() - lastRead >= 60000 ||
-        (island.value.life.weatherUntil > 0 && island.value.life.weatherUntil <= now.value))
+      personal &&
+      (data.revision !== personal.revision ||
+        (!trip && (Date.now() - lastRead >= 60000 || (weather > 0 && weather <= now.value))))
     ) {
       lastRead = Date.now()
       await request()

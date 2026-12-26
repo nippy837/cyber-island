@@ -4,12 +4,13 @@ import { group } from './shapes.js'
 import { createCompanion } from './companion.js'
 import { createKitchenGarden } from './kitchenGarden.js'
 import { createHomestead } from './homestead.js'
+import { openSites } from './shore.js'
 import { createHabitat } from './habitat.js'
 import { createWonders } from './wonders.js'
 import { createExpeditions } from './expeditions.js'
 
 // 存档驱动建设、纪念树和可收集物。逐帧更新只负责运动，不产生离线收益。
-export function createLifeScene(scene, kitten, invalidate) {
+export function createLifeScene(scene, kitten, invalidate, anchors) {
   // 天气、海鸟等仍各自更新，在水下统一隐藏，返航时直接恢复当前时刻的状态。
   const surface = group(scene, 0, 0, 0)
   const tags = ['sea', 'cloud', 'gull', 'rock', 'buoy', 'fish', 'butterfly', 'firefly', 'letter']
@@ -24,16 +25,19 @@ export function createLifeScene(scene, kitten, invalidate) {
   }
   const root = group(scene, 0, 0, 0)
   root.visible = false
-  const cat = createCompanion(root, kitten)
-  const home = createHomestead(scene, root)
+  const home = createHomestead(root, anchors)
   const beach = createBeachPlay(scene)
-  const garden = createKitchenGarden(root)
-  const habitat = createHabitat(root)
+  const garden = createKitchenGarden(anchors.garden)
+  const habitat = createHabitat(root, anchors)
+  const cat = createCompanion(root, kitten, anchors)
   const wonders = createWonders(scene)
   const expedition = createExpeditions(scene)
-  let previous, previousWonder, previousPreview, skipper
+  let previous, previousWonder, previousPreview, skipper, sites
   return {
     summon: cat.summon,
+    motion: cat.motion,
+    travel: cat.travel,
+    walkTo: cat.walkTo,
     greetSkipper: () => skipper?.greet(),
     dispose: () => skipper?.dispose(),
     catReact: (id, direction) => cat.react(id, direction),
@@ -55,22 +59,23 @@ export function createLifeScene(scene, kitten, invalidate) {
         skipper?.sync(state)
         expedition.sync(state.expedition, state.encounterFish)
         wonders.sync(wonder)
-        home.sync(life, now)
-        habitat.sync(life, preview, own ? state.traces : undefined)
+        sites = openSites(state)
+        home.sync(life, now, sites)
+        habitat.sync(life, preview, own ? state.traces : undefined, sites)
         previous = state
         previousWonder = wonder
         previousPreview = preview
       }
-      cat.sync(state, now, dark, conditions, own)
       const grew = garden.sync(state, now, seeds)
+      cat.sync(state, now, dark, conditions, own, sites.blocks)
       return habitat.bite(life, now) || changed || grew
     },
-    tick(time, dt, still, yaw) {
+    tick(time, dt, still, yaw, carrying, paused = false) {
       if (root.visible) {
-        cat.tick(time, dt, still, yaw)
+        garden.tick(time, dt, still, carrying)
+        if (!paused) cat.tick(time, dt, still, yaw)
         home.tick(time)
         beach.tick(dt, still)
-        garden.tick(time, dt, still)
         habitat.tick(time, still)
       } else {
         expedition.tick(time)

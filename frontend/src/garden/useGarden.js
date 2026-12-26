@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue'
-import { fieldAt, remaining, visibleBeds } from './seeds.js'
+import { remaining, visibleBeds } from './seeds.js'
 import { chime } from '../shell/sound.js'
 
 export function useGarden(
@@ -9,10 +9,12 @@ export function useGarden(
   const plots = computed(() => {
     const state = island.value
     if (!state) return []
-    return [...state.plots, ...visibleBeds(state)].map((plot) => {
+    return [...state.plots, ...visibleBeds(state)].map((plot, index) => {
       if (!plot) return null
       const left = Math.max(0, Math.ceil((plot.readyAt - now.value) / 1000))
-      return { ...plot, ...state.seeds[plot.kind], left }
+      const seed = state.seeds[plot.kind]
+      const stolen = state.stolen?.[index] ?? 0
+      return { ...plot, ...seed, left, stolen, reward: Math.max(0, seed.reward - stolen) }
     })
   })
   const first = computed(() => island.value?.plots.length ?? 3)
@@ -40,7 +42,9 @@ export function useGarden(
     if (type === 'PLANT') return notify(name + '已种下')
     const coins = island.value.coins - before.coins
     const xp = island.value.xp - before.xp
-    notify(name + '  +' + coins + ' 金币 · +' + xp + ' 经验')
+    const share = type === 'HARVEST' && before.stolen?.[index]
+    const note = share ? ' · 好友偷走了 ' + share + ' 金币' : ''
+    notify(name + '  +' + coins + ' 金币 · +' + xp + ' 经验' + note)
   }
 
   function pickApple(index, point) {
@@ -67,8 +71,8 @@ export function useGarden(
   function garden(index, point) {
     if (!current.value || busy.value) return
     if (destination.value) {
-      const crop = fieldAt(current.value, index)
-      return say(crop ? island.value.seeds[crop.kind].name + '，留给岛主收吧。' : '等岛主来播种。', point)
+      if (destination.value.username) return open('host', index)
+      return
     }
     const plot = plots.value[index]
     if (plot?.left && point) return say(plot.name + ' · ' + remaining(plot.left), point)

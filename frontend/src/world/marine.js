@@ -166,8 +166,7 @@ function gallery(tower) {
   pennant(tower)
 }
 
-export function lighthouse(root) {
-  const tower = partGroup(root, 'lighthouse', -3.03, 0.62, -1.25, 0.36)
+export function lighthouse(tower) {
   cylinder(tower, 0x9d9281, 0, 0.119, 0, 0.764, 0.934, 0.298, 24)
   for (let i = 0; i < 18; i++) {
     const stone = group(tower, 0, 0, 0, (i * tau) / 18)
@@ -325,8 +324,7 @@ function piling(pier, x, z) {
     hoop(post, color, 0, y, 0, 0.092, 0.021, 12).rotation.x = Math.PI / 2
 }
 
-export function jetty(root) {
-  const pier = partGroup(root, 'jetty', 0.17, 0, 3.64, 0.32)
+export function jetty(pier) {
   const rand = randomSequence(73)
   for (let i = 0; i < 12; i++) plank(pier, i, rand)
   for (const side of sides) {

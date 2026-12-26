@@ -226,37 +226,6 @@ const spots = {
   towel: [-2.33, 0.286, 3.09],
   umbrella: [-3.44, 0.255, 2.48],
 }
-const paths = [
-  ['porch', 'home'],
-  ['home', 'seat'],
-  ['home', 'gate'],
-  ['gate', 'dune'],
-  ['dune', 'sand'],
-  ['sand', 'pier'],
-  ['sand', 'towel'],
-  ['towel', 'umbrella'],
-  ['dune', 'flowers'],
-  ['flowers', 'watch'],
-  ['watch', 'boat'],
-]
-
-function path(start, end) {
-  const queue = [[start]]
-  const visited = new Set([start])
-  while (queue.length) {
-    const route = queue.shift()
-    const current = route.at(-1)
-    if (current === end) return route.slice(1)
-    for (const [a, b] of paths) {
-      const next = current === a ? b : current === b ? a : null
-      if (!next || visited.has(next)) continue
-      visited.add(next)
-      queue.push([...route, next])
-    }
-  }
-  return []
-}
-
-export function createCompanion(scene, cat) {
-  return createOutdoorCat(scene, cat, spots, path, applyCatLook)
+export function createCompanion(scene, cat, anchors) {
+  return createOutdoorCat(scene, cat, spots, applyCatLook, anchors)
 }

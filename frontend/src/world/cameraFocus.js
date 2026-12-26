@@ -1,9 +1,10 @@
 import * as T from 'three'
+import { bridgePoint } from './gardenBridge.js'
 import { plotX } from './island.js'
 
 // 小屋与果树都能移动，取景和收获粒子使用场景中的实际位置。
-export function createFocus(scene, fixtures, kitten) {
-  const anchors = new Map(fixtures.map(({ id, obj }) => [id, obj]))
+export function createFocus(scene, anchors, kitten) {
+  const { plots, garden } = anchors
   const point = new T.Vector3()
   const bounds = new T.Box3()
   const size = new T.Vector3()
@@ -13,23 +14,56 @@ export function createFocus(scene, fixtures, kitten) {
   function outdoor(id, aspect = 1) {
     if (id.startsWith('bed:')) {
       const bed = scene.getObjectByName(id)
-      if (bed?.visible)
-        return { point: bed.localToWorld(point.set(0, 0.32, 0)), size: 2.7, yaw: -0.37, pitch: 0.75 }
+      if (bed?.visible && garden.visible)
+        return {
+          point: bed.localToWorld(point.set(0, 0.32, 0)),
+          size: 2.7,
+          yaw: garden.rotation.y - 0.19,
+          pitch: 0.75,
+        }
     }
-    if (id === 'harvest')
-      return { point: point.set(-3.805, 0.802, -2.255), size: 1.68, yaw: -1.529, pitch: 0.296 }
-    if (id === 'garden') return { point: point.set(-4.72, 0.65, -3.12), size: 3.45, yaw: -0.37, pitch: 0.87 }
+    if (id === 'harvest') {
+      const bridge = garden.userData.bridge
+      if (!bridge || !garden.visible) return
+      bridgePoint(bridge, point, 0.158)
+      point.y += 0.418
+      return { point, size: 1.68, yaw: bridge.face, pitch: 0.296 }
+    }
+    if (id === 'garden' && garden.visible)
+      return {
+        point: garden.localToWorld(point.set(0, 0.65, 0)),
+        size: 3.45,
+        yaw: garden.rotation.y - 0.19,
+        pitch: 0.87,
+      }
+    if (id === 'walk' || id === 'walkBack')
+      return {
+        point: kitten.localToWorld(point.set(0, 0.42, 0)),
+        size: 3.43,
+        yaw: id === 'walk' ? 0.81 : -0.73,
+        pitch: 0.39,
+      }
     if (id === 'cat')
       return { point: kitten.localToWorld(point.set(0, 0.38, 0.02)), size: 1.68, yaw: -0.09, pitch: 0.32 }
     if (id === 'plots' || /^plot[0-2]$/.test(id))
       return {
-        point: point.set(plotX[Number(id.at(-1))] ?? plotX[1], 1.02, 1.36),
+        point: plots.localToWorld(point.set(plotX[Number(id.at(-1))] ?? 0, 0.4, 0)),
         size: 3.5,
-        yaw: 0,
+        yaw: plots.rotation.y,
         pitch: 0.8,
       }
-    const anchor = anchors.get(id)
+    const anchor = anchors[id]
     if (!anchor?.visible) return
+    if (id.startsWith('food')) {
+      const tree = id === 'foodTree'
+      const cart = id === 'foodCart'
+      return {
+        point: anchor.localToWorld(point.set(0, tree ? 1.18 : cart ? 1.01 : 0.39, 0)),
+        size: tree ? 4.1 : cart ? 3.4 : 2.35,
+        yaw: anchor.rotation.y + 0.29,
+        pitch: tree ? 0.38 : 0.52,
+      }
+    }
     const house = id === 'house'
     // 横屏在屋脊上方给天气栏留白，长竖屏则用更多宽度展示立面。
     const height = house ? anchor.userData.chimney.y * 0.53 : 1.05
@@ -40,6 +74,63 @@ export function createFocus(scene, fixtures, kitten) {
       yaw: anchor.rotation.y + (house ? 0.32 : 0.16),
       pitch: 0.41,
     }
+  }
+
+  // 用户布置后，拉近的地块前可能有树冠、阳伞或另一栋楼。只在主动取景时试几条视线。
+  // 使用模型的包围盒，不对数十万个三角形做逐帧拾取。
+  const sightline = new T.Ray()
+  const box = new T.Box3()
+  function avoidObstacles(key, shot) {
+    const harvest = key === 'harvest'
+    const plot = key === 'plots' || /^plot[0-2]$/.test(key)
+    const subject = plot ? plots : garden
+    if (!plot && !harvest && key !== 'garden' && !key.startsWith('bed:')) return
+    const blockers = []
+    for (const obj of Object.values(anchors)) {
+      if (!obj.visible || obj === subject || obj.parent !== subject.parent) continue
+      obj.updateWorldMatrix(true, true)
+      obj.traverseVisible((part) => {
+        if (!part.isMesh || part.material.transparent || part.isInstancedMesh) return
+        const geometry = part.geometry
+        if (!geometry.boundingBox) geometry.computeBoundingBox()
+        box.copy(geometry.boundingBox).applyMatrix4(part.matrixWorld)
+        if (box.max.y > shot.point.y - 0.22 && !box.containsPoint(shot.point)) blockers.push(box.clone())
+      })
+    }
+    const points =
+      key === 'plots'
+        ? plotX.map((x) => plots.localToWorld(new T.Vector3(x * 1.19, 0.39, 0)))
+        : harvest
+          ? [shot.point, shot.point.clone().setY(shot.point.y - 0.22)]
+          : [shot.point]
+    let best = Infinity,
+      yaw = shot.yaw,
+      pitch = shot.pitch
+    for (const raise of [0, 0.22, 0.4]) {
+      for (const offset of [0, 0.46, -0.46, Math.PI, 1.57, -1.57]) {
+        const angle = shot.yaw + offset
+        const tilt = Math.min(1.26, shot.pitch + raise)
+        sightline.direction.set(
+          Math.sin(angle) * Math.cos(tilt),
+          Math.sin(tilt),
+          Math.cos(angle) * Math.cos(tilt)
+        )
+        let cost = Math.abs(offset) + raise * 7
+        if (cost >= best) continue
+        for (const p of points) {
+          sightline.origin.copy(p)
+          if (blockers.some((bounds) => sightline.intersectsBox(bounds))) cost += 8
+        }
+        if (cost >= best) continue
+        best = cost
+        yaw = angle
+        pitch = tilt
+        if (!best) return
+      }
+    }
+    shot.yaw = yaw
+    shot.pitch = pitch
+    if (harvest) garden.userData.bridge.face = yaw
   }
 
   function indoor(id, room, view) {
@@ -91,7 +182,13 @@ export function createFocus(scene, fixtures, kitten) {
       const key = id.replace(/^room:/, '')
       const shot = room ? indoor(key, room, view) : outdoor(key, view.aspect)
       if (!shot) return false
-      tracking = key === 'cat' ? (room ? room.scene.getObjectByName('room:cat') : kitten) : null
+      if (!room) avoidObstacles(key, shot)
+      tracking =
+        key === 'cat' || key === 'walk' || key === 'walkBack'
+          ? room
+            ? room.scene.getObjectByName('room:cat')
+            : kitten
+          : null
       if (tracking) tracking.worldToLocal(center.copy(shot.point))
       view.focus(shot.point, shot.size, shot.yaw, shot.pitch)
       return true

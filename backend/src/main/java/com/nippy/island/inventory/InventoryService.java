@@ -1,5 +1,6 @@
 package com.nippy.island.inventory;
 
+import com.nippy.island.decoration.LayoutService;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.home.model.LifeState;
 import lombok.RequiredArgsConstructor;
@@ -40,13 +41,17 @@ public class InventoryService {
 
     // 访客只查询摆放中的物件和当前布局，不读持有数量和撤销历史
     public void loadScene(IslandEntity island) {
+        loadDisplayed(island);
+        loadLayout(island, true, true);
+    }
+
+    private void loadDisplayed(IslandEntity island) {
         List<String> placed = inventoryMapper.items(island.getIslandId(), true).stream()
                 .map(InventoryEntity::getItemCode).toList();
         island.setPlaced(placed);
-        loadLayout(island, true);
     }
 
-    public void loadLayout(IslandEntity island, boolean publicOnly) {
+    public void loadLayout(IslandEntity island, boolean publicOnly, boolean inventoryLoaded) {
         LayoutEntity layout = layoutMapper.find(island.getIslandId(), publicOnly);
         if (layout == null) {
             return;
@@ -57,6 +62,9 @@ public class InventoryService {
         life.setHidden(layout.getHidden());
         life.setPreviousLayout(layout.getPreviousLayout());
         life.setPreviousHidden(layout.getPreviousHidden());
+        // 普通收获只读生活进度。有自定义坐标时才补齐场上商品，以免更新后和首次登岛看到的位置不同。
+        if (!inventoryLoaded && !life.getLayout().isEmpty()) loadDisplayed(island);
+        LayoutService.align(island);
     }
 
     public void saveLayout(IslandEntity island) {

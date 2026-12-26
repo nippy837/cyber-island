@@ -20,18 +20,27 @@ defineEmits(['open'])
       <p>点屋顶或底栏的「小屋」。点「换装」调整毛色、耳朵和尾巴。点「屋内」升级，三阶上二楼，五阶开放三楼花房。</p>
     </details>
     <details>
-      <summary>怎样看清小细节？</summary>
-      <p>双指缩放，放大后拖动平移。双指转向或鼠标右键拖动。点右侧取景框可以跟着小猫走，点准星回到全景。</p>
+      <summary>怎么过桥、看细节？</summary>
+      <p>点木桥带小猫去对岸，点草地让它散步。右侧地图可定位两岛、跟着小猫。拖动平移，双指缩放或转向，鼠标右键拖动也能转向。</p>
     </details>
     <details>
       <summary>怎么把鱼带回家？</summary>
       <p>点「{{ own ? '生活 → 出海' : '出海' }}」去潮汐湾。喂食或陪伴，心满后邀请回家。鱼缸在小屋里，点开能近看、投喂、换位置。</p>
       <button class="primary" @click="$emit('open', 'explore')">去出海</button>
     </details>
-    <details v-if="own">
-      <summary>怎样布置和拜访？</summary>
-      <p>长按房屋、树木或摆件来移动。在「生活」里打开背包，或找好友出航。点头像看等级和解锁条件。</p>
-    </details>
+    <template v-if="own">
+      <details>
+        <summary>怎样移动建筑？</summary>
+        <p>长按建筑、树木或商店摆件，移动或旋转后保存。帆船和海上扩建也能挪。新买的摆件可从商店或背包选址。</p>
+        <button class="primary" @click="$emit('open', 'edit')">布置小岛</button>
+      </details>
+      <details>
+        <summary>怎样去好友岛偷菜？</summary>
+        <p>解锁拜访后，点帆船选「拜访好友」。登岛后点成熟的花或菜，或点底栏的「偷菜」。</p>
+        <p>每株只让一位好友偷一次。你拿一半金币，零头、作物和经验都留给岛主。双方都能在日记里看到记录。</p>
+        <button class="primary" @click="$emit('open', 'friends')">我的好友</button>
+      </details>
+    </template>
     <details v-else open>
       <summary>试玩进度如何保存？</summary>
       <p>注册会保留当前试玩。登录已有账号会回到原岛。试玩一小时不操作或服务重启后会结束。</p>
@@ -40,7 +49,7 @@ defineEmits(['open'])
   </div>
   <p v-else>
     {{
-      destination.expedition ? '选一条路，喂食或陪伴小鱼。心满后邀请同行。点「返航」带回收获，或先保存航程。' : '用「互动」浇水或送礼。收成留给岛主。'
+      destination.expedition ? '选一条路，喂食或陪伴小鱼。心满后邀请同行。点「返航」带回收获，或先保存航程。' : '点成熟的花或菜，偷走一半金币。每株只能偷一次，零头、作物和经验留给岛主。点底栏的「偷菜」或「互动」还能浇水、送礼或写信。'
     }}
   </p>
 </template>

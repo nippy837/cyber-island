@@ -2,12 +2,14 @@
 import { computed } from 'vue'
 import { ArrowRight, RotateCcw, Sailboat, X } from '@lucide/vue'
 import VoyageDeck from '../life/VoyageDeck.vue'
+import { visibleBeds } from '../garden/seeds.js'
 const props = defineProps({
   own: Boolean,
   indoor: Boolean,
   island: Object,
   incoming: Number,
   ready: Number,
+  now: Number,
   task: Object,
   destination: Object,
   visiting: Boolean,
@@ -30,6 +32,10 @@ const emit = defineEmits([
   'land',
   'pause',
 ])
+const canSteal = computed(() => {
+  const host = props.destination
+  return props.visiting && [...host.plots, ...visibleBeds(host)].some((p, i) => p && !host.stolen?.[i] && p.readyAt <= props.now)
+})
 const dock = computed(() => {
   if (props.indoor)
     return [
@@ -126,7 +132,9 @@ const dock = computed(() => {
         <strong>{{ destination.username }}</strong>
         <small>{{ destination.name }} · 第 {{ destination.day }} 天</small>
       </div>
-      <button v-if="visiting" class="pill host" @click="emit('open', 'host')">互动</button>
+      <button v-if="visiting" class="pill host" @click="emit('open', 'host')">
+        {{ canSteal ? '偷菜' : '互动' }}
+      </button>
       <button class="pill" @click="emit('home')" aria-label="返航回家">
         <Sailboat :size="18" />返航<span class="long-label">回家</span>
       </button>
