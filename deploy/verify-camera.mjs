@@ -4,6 +4,9 @@ import assert from 'node:assert/strict'
 import { createQuality } from '../frontend/src/world/quality.js'
 import { createCamera } from '../frontend/src/world/camera.js'
 import { cameraInput } from '../frontend/src/world/cameraInput.js'
+import { bridges, districts, islands } from '../frontend/src/world/archipelago.js'
+import { coast, sand } from '../frontend/src/decor/placement.js'
+import { passage } from '../frontend/src/world/sail.js'
 import { createWaterTouch } from '../frontend/src/world/cameraWater.js'
 
 const close = (a, b, tolerance = 1e-5) => assert.ok(Math.abs(a - b) < tolerance, `${a} ≠ ${b}`)
@@ -40,7 +43,7 @@ for (const indoor of [false, true]) {
     close(rig.magnification, 10.5)
     // 两指几乎重合、极限缩放和越界拖动，都能立即回到初始构图。
     rig.gesture(end, end, 10000)
-    close(rig.magnification, indoor ? 14 : 20)
+    close(rig.magnification, indoor ? 24 : 48)
     rig.gesture(end, { x: -500000, y: 900000 })
     rig.rotate(7, 2)
     rig.tick(0, true)
@@ -53,6 +56,72 @@ for (const indoor of [false, true]) {
     close(project(anchor).x, start.x)
     close(project(anchor).y, start.y)
     for (const key in initial) close(rig.snapshot()[key], initial[key])
+  }
+}
+
+// 取真实岸线的投影，覆盖横竖切换、相机飞行中止和区域定位。旋转重取景不能丢掉任一岛。
+for (const [w, h] of [
+  [320, 568],
+  [390, 844],
+  [844, 390],
+  [1160, 780],
+  [1920, 1080],
+]) {
+  const rig = createCamera()
+  rig.resize(h, w)
+  rig.focusArea('world', false, true)
+  rig.resize(w, h)
+  const point = rig.camera.position.clone()
+  for (const area of districts) {
+    for (let i = 0; i < 100; i++) {
+      const a = (Math.PI * i) / 50
+      point
+        .set(area.x + Math.cos(a) * coast(a) * area.rx, 0, area.z + Math.sin(a) * coast(a) * area.rz)
+        .project(rig.camera)
+      assert(Math.max(Math.abs(point.x), Math.abs(point.y)) < 0.992, area.id + ' 海岸线被裁切')
+    }
+  }
+  for (const link of bridges) {
+    rig.focusArea(link.id, false, true)
+    for (const [x, z] of [link.a, link.b]) {
+      point.set(x, link.base, z).project(rig.camera)
+      assert(Math.max(Math.abs(point.x), Math.abs(point.y)) < 0.95)
+    }
+  }
+  rig.focusArea('home', false, true)
+  rig.focusArea('food')
+  rig.tick(1 / 30, false)
+  const x = rig.center.x
+  rig.zoom(1.3)
+  rig.tick(0, true)
+  close(rig.center.x, x)
+  rig.focusArea('food', false, true)
+  close(rig.center.x, islands.food.x)
+  rig.frame(false, 1, true)
+  assert(!rig.map)
+  rig.focusArea('food', false, true)
+  close(rig.center.x, 0)
+  rig.frame(false, 1, false)
+  assert(rig.map && !rig.changed())
+}
+
+// 两岸泊位、桥两侧和海峡中间都要能向外海起航。
+for (const [x, z] of [
+  [2.64, 5.52],
+  [7.4, 0],
+  [7.34, 4.1],
+  [14.45, 7.33],
+  [20.05, 2.28],
+]) {
+  const angle = -0.48
+  const heading = passage({ boat: { position: { x, z }, rotation: { y: angle } } }) + angle
+  for (let d = 0; d < 10; d += 0.1) {
+    const a = x + d * Math.cos(heading)
+    const b = z - d * Math.sin(heading)
+    assert(
+      districts.every((area) => sand(a, b, area) > 1),
+      '帆船航线穿过陆地'
+    )
   }
 }
 

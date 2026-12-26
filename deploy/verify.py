@@ -1,48 +1,13 @@
 """在隔离实例创建四个临时账号，核验真实请求、试玩转入、奖励和相册隔离。"""
 import json
-import re
 import secrets
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from http.cookiejar import CookieJar
-from urllib import error, request
+
+from isolated import client
 
 if not __debug__ or sys.argv[1:] != ['--isolated']:
     sys.exit('请先连接独立测试库和本机 8080 端口的测试实例，再运行 python3 deploy/verify.py --isolated')
-
-BASE = 'http://127.0.0.1:8080/api/island'
-
-
-class LocalOnly(request.HTTPRedirectHandler):
-    def redirect_request(self, *args):
-        raise RuntimeError('验证请求不允许重定向')
-
-
-def client():
-    browser = request.build_opener(request.ProxyHandler({}), LocalOnly(), request.HTTPCookieProcessor(CookieJar()))
-    context = 'guest'
-
-    def api(path='', data=None, allowed=(200,)):
-        nonlocal context
-        headers = {'X-Island-Context': context, 'Content-Type': 'application/json', 'X-Request-Id': 'client-id'}
-        body = None if data is None else json.dumps(data).encode()
-        try:
-            response = browser.open(request.Request(BASE + path, body, headers), timeout=12)
-        except error.HTTPError as exc:
-            response = exc
-        with response:
-            assert re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}',
-                                response.headers.get('X-Request-Id', '')), '缺少服务端请求追踪号'
-            result = json.load(response)
-            assert response.status in allowed, (path, response.status, result.get('message'))
-            if response.status != 200:
-                return None
-            if path in ('/register', '/login', '/logout'):
-                context = response.headers['X-Island-Context']
-            assert context and context == response.headers['X-Island-Context']
-            return result
-
-    return api
 
 
 def register(api):

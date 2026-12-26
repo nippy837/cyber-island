@@ -4,8 +4,21 @@
 const { chromium, webkit } = require('playwright')
 const assert = require('node:assert/strict')
 const args = process.argv.slice(2)
-const allowed = ['--isolated', '--webkit', '--phone', '--fine', '--soft', '--cpu4']
+const allowed = [
+  '--isolated',
+  '--webkit',
+  '--phone',
+  '--fine',
+  '--soft',
+  '--cpu4',
+  '--world',
+  '--repeat',
+  '--baseline',
+]
 assert(args.includes('--isolated') && args.every((k) => allowed.includes(k)), '只可在本地测试实例运行')
+const world = args.includes('--world')
+const repeat = args.includes('--repeat')
+const baseline = args.includes('--baseline')
 const phone = args.includes('--phone')
 const useWebKit = args.includes('--webkit')
 const cpu = args.includes('--cpu4') ? 4 : 1
@@ -18,6 +31,40 @@ function instrument(mode) {
   const C = WebGL2RenderingContext.prototype
   const offscreen = new WeakMap()
   const frames = new Map()
+  const resources = new Map()
+  let calls = 0,
+    triangles = 0
+  // 按实际 WebGL 调用计数，包括离屏 pass 和实例展开。不读取像素或同步 GPU。
+  for (const method of ['drawElements', 'drawElementsInstanced', 'drawArrays', 'drawArraysInstanced']) {
+    const draw = C[method]
+    const indexed = method.startsWith('drawElements')
+    const instanced = method.endsWith('Instanced')
+    C[method] = function (mode, first, count) {
+      calls++
+      if (mode === this.TRIANGLES)
+        triangles += ((indexed ? first : count) / 3) * (instanced ? arguments[arguments.length - 1] : 1)
+      return draw.apply(this, arguments)
+    }
+  }
+  for (const type of ['Texture', 'Buffer', 'Framebuffer', 'Renderbuffer', 'Program', 'VertexArray']) {
+    const live = new WeakSet()
+    resources.set(type, 0)
+    const make = C['create' + type],
+      free = C['delete' + type]
+    C['create' + type] = function () {
+      const obj = make.apply(this, arguments)
+      if (obj) {
+        live.add(obj)
+        resources.set(type, resources.get(type) + 1)
+      }
+      return obj
+    }
+    C['delete' + type] = function (obj) {
+      if (live.delete(obj)) resources.set(type, resources.get(type) - 1)
+      return free.apply(this, arguments)
+    }
+  }
+  window.liveObjects = () => Object.fromEntries(resources)
   let gpu = '',
     start = 0
   const originalBind = C.bindFramebuffer
@@ -39,6 +86,7 @@ function instrument(mode) {
   }
   window.beginSceneSample = () => {
     for (const samples of frames.values()) samples.length = 0
+    calls = triangles = 0
     start = performance.now()
   }
   window.finishSceneSample = () => {
@@ -62,7 +110,16 @@ function instrument(mode) {
         over35: gaps.filter((v) => v > 35).length,
       })
     }
-    return { gpu, dpr: devicePixelRatio, ms: Math.round(ms), canvases }
+    const n = canvases.reduce((sum, c) => sum + c.count, 0)
+    return {
+      gpu,
+      dpr: devicePixelRatio,
+      ms: Math.round(ms),
+      canvases,
+      live: window.liveObjects(),
+      drawsPerFrame: n ? +(calls / n).toFixed(1) : null,
+      trianglesPerFrame: n ? Math.round(triangles / n) : null,
+    }
   }
 }
 
@@ -89,12 +146,12 @@ async function measure(browser) {
     stages: {},
   }
   try {
+    const dev = useWebKit ? null : await page.context().newCDPSession(page)
     if (cpu !== 1) {
-      const dev = await page.context().newCDPSession(page)
       await dev.send('Emulation.setCPUThrottlingRate', { rate: cpu })
     }
     await page.addInitScript(instrument, mode)
-    await page.goto('http://127.0.0.1:8080/')
+    await page.goto(baseline ? 'http://127.0.0.1:18089/' : 'http://127.0.0.1:8080/')
     await page.locator('main > canvas.loaded').waitFor({ timeout: 25000 })
     const go = (name, root = page) => root.getByRole('button', { name, exact: true }).click()
     const focus = async (label) => {
@@ -108,10 +165,57 @@ async function measure(browser) {
       const { gpu, dpr, ...stage } = await page.evaluate(() => window.finishSceneSample())
       result.gpu = gpu
       result.dpr = dpr
+      if (dev) {
+        const { usedSize, totalSize } = await dev.send('Runtime.getHeapUsage')
+        stage.heapMiB = +(usedSize / 1048576).toFixed(1)
+        stage.reservedMiB = +(totalSize / 1048576).toFixed(1)
+      }
       result.stages[key] = stage
       const main = stage.canvases.find((c) => c.canvas === (key.startsWith('studio') ? 'wardrobe' : 'scene'))
       assert(main && (key === 'studioIdle' || main.count > 2), '缺少画布或渲染已停止 ' + key)
       console.error(key, main.resolution.join('×'), main.fps, 'fps', main.p95, 'ms p95')
+    }
+    if (world || baseline || repeat) {
+      await go('拉近看看')
+      await page.getByRole('button', { name: '关闭', exact: true }).last().click()
+      const weather = page.locator('button.weather')
+      await weather.click()
+      await go('午后', page.locator('dialog[open]'))
+      if (!repeat) await sample('home', 5600)
+      if (baseline) {
+        assert.deepEqual(errors, [])
+        console.log(JSON.stringify(result, null, 2))
+        return
+      }
+      for (const [key, title] of [
+        ['world', '群岛全景'],
+        ['food', '美食岛'],
+        ['bridge', '木桥'],
+        ['cat', '跟着小猫'],
+      ]) {
+        await focus(title)
+        if (!repeat) await sample(key, 5500, 1450)
+        else await page.waitForTimeout(1060)
+      }
+      if (repeat) {
+        const checkpoint = async (round) => {
+          await focus('群岛全景')
+          await page.waitForTimeout(8300)
+          if (dev) await dev.send('HeapProfiler.collectGarbage')
+          await sample('round' + round, 1800, 200)
+        }
+        await checkpoint(0)
+        for (let i = 1; i <= 12; i++) {
+          for (const place of ['美食岛', '木桥', '家园主岛', '跟着小猫']) {
+            await focus(place)
+            await page.waitForTimeout(800)
+          }
+          if (i % 6 === 0) await checkpoint(i)
+        }
+      }
+      assert.deepEqual(errors, [])
+      console.log(JSON.stringify(result, null, 2))
+      return
     }
     await sample('island')
     await focus('跟着小猫')
