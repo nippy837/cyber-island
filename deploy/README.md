@@ -18,6 +18,23 @@
 | cyber_island_visit、cyber_island_album、cyber_island_goal_archive | SELECT、INSERT |
 | cyber_island_log | INSERT |
 
+### 菜园与小屋
+
+1. **先加列**　已分表的旧实例在发布前执行 [garden.sql](../backend/garden.sql)。先查 `information_schema.columns`，只执行缺失列对应的语句。MySQL 8 使用 `ALGORITHM=INSTANT`，分别增加可空的 `cyber_island.farm` 和 `cyber_island_album.beds`。DDL 会独立提交，遇到超时先核对状态。新库的建表脚本已含这两列。
+2. **验证旧存档**　原花圃仍是三块。首次加载时根据房屋最高等级和原菜园扩建记录推导地块数量，第一次写入才填充新字段。旧照片可以照常回放。无需重置余额或更改应用授权。
+3. **发布并记录时间**　按下方步骤发布。记录首次上线新价格的容器启动时间，转换为 Unix 毫秒并固定保存。回滚时保留两个新字段，旧包能继续读写原有数据。回滚期间暂停换价补偿，核对新增升级记录后再决定如何处理。
+4. **核算差价**　使用独立的 PyMySQL 维护连接，关闭自动提交。仅核对切换前的二、三级小屋旧价支出。分钱包之前没有明细的岛，依据对应的自动建造日记核算。二级退 145 金币和 1 木材，三级再退 120 金币和 1 木材。四、五级价格和原菜园价格未变。
+
+```python
+from deploy.refund_cottage import reconcile
+
+totals = reconcile(connection, first_start_ms)  # 只试算，返回 islands、coins、wood 三项
+```
+
+核对三项汇总后，将核准的字典作为 `expected` 调用 `reconcile(connection, first_start_ms, apply=True, expected=approved)`。汇总发生变化会整批回滚。余额、木材、版本、收支明细和日记在一个事务内更新。凭「小屋升级差价返还」流水去重，执行后用原时间再试算，三项均应为 0。不要把首次切换时间换成以后某次重启的时间。
+
+### 更早版本的兼容处理
+
 **账号注册时间**　新库使用 [account.sql](../backend/account.sql)。若已有账号表的 `created_at` 是 `TIMESTAMP`，先备份存档标识摘要和原始时间戳，再用独立连接执行一次 [account_time.sql](../backend/account_time.sql)。脚本在北京时间会话中将历史值转成 `DATETIME`，无需再加 8 小时。新账号由数据库按北京时间生成注册时间，应用无需重启。
 
 直接查 `created_at` 即可看到北京时间。用 `NOW()`、`CURDATE()` 统计注册量或用 `UNIX_TIMESTAMP(created_at)` 核对时间时，先将查询会话设为 `+08:00`。每个账号在迁移前后的时间戳应完全一致。若需回退，在同一时区将该列改回 `TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP`。小岛创建日和账号注册时间含义不同，游客转入账号时保留原岛的创建日。
@@ -46,7 +63,7 @@
 
 ## 更新现有实例
 
-登录会话和临时停靠信息保存在当前实例内，重新发布后用户需要重新登录。正式服采用单实例，同岛多人依赖同一进程，不能直接扩为多副本。生产保持默认 Secure Cookie，反向代理应覆盖客户端地址和协议信息。只在本地 HTTP 开发环境设置 `COOKIE_SECURE=false`。
+登录会话、未注册的试玩和临时停靠信息保存在当前实例内。发布后用户需要重新登录。试玩一小时无请求或应用重启即失效，注册转存完成的岛不受影响。正式服采用单实例，同岛多人依赖同一进程，不能直接扩为多副本。生产保持默认 Secure Cookie，反向代理应覆盖客户端地址和协议信息。只在本地 HTTP 开发环境设置 `COOKIE_SECURE=false`。
 
 在项目根目录运行，替换 SSH 目标。先确认在线版本符合预期，再传入当前包的 SHA-256，防止覆盖他人的发布。启动时有数秒短暂中断。
 
@@ -67,11 +84,13 @@ EXPECTED_CURRENT_SHA256='已核对的64位校验值' ./deploy/publish.sh ubuntu@
 
 ## 发布前验收
 
-先执行 `./build.sh`。时间模拟直接从 Jar 加载 Java 21 领域代码，不连接数据库。另两项检查会注册临时账号并写入数据，只能在连接独立测试库的本机实例上运行。实例监听 127.0.0.1:8080，使用 HTTP 时设置 COOKIE_SECURE=false。界面检查需要本地 Chrome 和可由 Node 加载的 Playwright。
+先执行 `./build.sh`。时间模拟从 Jar 加载 Java 21 领域代码。镜头测试只依赖前端已安装的 Three.js。这两项不连接数据库。带 --isolated 的检查会注册临时账号并写入数据，只能在连接独立测试库的本机实例上运行。实例监听 127.0.0.1:8080，使用 HTTP 时设置 COOKIE_SECURE=false。界面检查需要本地 Chrome 和可由 Node 加载的 Playwright。
 
 ```bash
 ./deploy/verify-time.sh
+node deploy/verify-camera.mjs
 python3 -B deploy/verify.py --isolated
+node deploy/verify-outfit.cjs --isolated
 node deploy/verify-ui.cjs --isolated
 ```
 
@@ -119,7 +138,7 @@ curl -fsS http://127.0.0.1:18083/ -o /dev/null
 
 发布后检查 HTTPS 和证书。以下账号和存档操作在隔离实例中验证。
 
-1. 未登录时仅显示游客预览。登录旧账号，确认余额不变、底栏「好友」能打开并显示当前账号昵称。
+1. 未登录先试玩，种菜、摘苹果、进屋摸猫、收获、升级、煮汤。刷新保留进度，注册新账号后检查地块、余额、等级和衣橱。另开会话登录旧账号，核对原进度、升级差价和「生活 → 好友」。
 2. 注册新岛，签到后并发采摘同一颗苹果。采摘只结算一次，应有 32 金币、11 经验。拾取海鸥礼物后应有 14 经验。刷新确认余额、经验和背包内容，检查「生活 → 纪念树」中的树龄。
 3. 用两个测试账号按昵称互加，检查未同意时不能登岛。用已达 3 级且摆好帆船的账号从好友列表拜访，确认不能采摘，能返航。移除好友后，两边的列表均应更新，再次出航应被拒绝。
 4. 4 级时检查小人锁定，5 级保存搭配，核对同岛头像和穿戴。上传大于 8 KB 的音频，调整音量，换号后应无法读取原账号的文件，切回原账号可以恢复并删除。
