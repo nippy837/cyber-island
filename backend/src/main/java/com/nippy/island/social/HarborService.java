@@ -1,5 +1,7 @@
 package com.nippy.island.social;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.nippy.island.account.AccountService;
 import com.nippy.island.account.IslandOwner;
 import com.nippy.island.album.AlbumService;
@@ -12,6 +14,7 @@ import com.nippy.island.home.IslandMapper;
 import com.nippy.island.home.IslandService;
 import com.nippy.island.home.IslandStore;
 import com.nippy.island.home.IslandVO;
+import com.nippy.island.home.model.CatLook;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.home.model.LifeState;
 import com.nippy.island.home.model.TravelAvatar;
@@ -20,6 +23,7 @@ import com.nippy.island.inventory.InventoryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.ZoneId;
@@ -218,20 +222,23 @@ public class HarborService {
     }
 
     // 穿戴来自本人已生效的背包状态。心跳不能指定物品、等级或外观。
+    public record VisibleAvatar(@JsonUnwrapped TravelAvatar base,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) CatLook catLook) {
+    }
+
     private record Appearance(
             // 存档版本，版本未变时复用已经校验过的出航条件和穿戴
             long revision,
             // 本次展示的出行形象
-            TravelAvatar avatar,
+            VisibleAvatar avatar,
             // 当前穿戴的小猫服饰
             List<String> outfit
     ) {
-        static Appearance of(long revision, TravelAvatar avatar, int level, List<String> placed) {
+        static Appearance of(long revision, TravelAvatar avatar, CatLook look, int level, List<String> placed) {
             TravelAvatar visible = avatar.visible(level);
-            List<String> outfit = "cat".equals(visible.type())
-                    ? ShopService.outfit(placed) : List.of();
-
-            return new Appearance(revision, visible, outfit);
+            boolean cat = "cat".equals(visible.type());
+            return new Appearance(revision, new VisibleAvatar(visible, cat ? look : null),
+                    cat ? ShopService.outfit(placed) : List.of());
         }
     }
 
@@ -255,7 +262,7 @@ public class HarborService {
             // 是否正在挥手
             boolean waving,
             // 本次展示的出行形象
-            TravelAvatar avatar,
+            VisibleAvatar avatar,
             // 小猫穿戴的服饰
             List<String> outfit
     ) {
@@ -280,7 +287,7 @@ public class HarborService {
     public void dock(IslandOwner owner, VisitVO visit) {
         IslandVO home = visit.home();
         Appearance appearance = Appearance.of(home.revision(), home.life().progress().getAvatar(),
-                home.level(), home.placed());
+                home.life().catLook(), home.level(), home.placed());
         berths.put(owner.username(), new Berth(visit.destination().username(), owner.context(), appearance,
                 System.currentTimeMillis(), 0L));
     }
@@ -291,6 +298,8 @@ public class HarborService {
                 && now - berth.seen() <= ONLINE_MILLIS, "船已返航，请重新登岛");
     }
 
+    // 造型、背包和已摆放的物品分表读取。同一次心跳不能混用换装前后的版本。
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Harbor sync(IslandOwner owner, Pulse pulse) {
         long now = System.currentTimeMillis();
         String name = owner.username();
@@ -302,7 +311,6 @@ public class HarborService {
         String host = pulse.host() == null || pulse.host().isBlank() ? name : pulse.host();
         Berth previous = berths.get(name);
         berths.values().removeIf(entry -> now - entry.seen() > ONLINE_MILLIS);
-        VisitVO.Destination destination = null;
         boolean visiting = !name.equals(host);
 
         //1、拜访资格和好友关系每次校验，版本未变时无需重复加载自己的生活进度和背包
@@ -310,10 +318,11 @@ public class HarborService {
             checkDocked(owner, host, previous, now);
         }
         Appearance appearance = appearance(owner, previous, visiting);
-        if (visiting) {
-            IslandEntity target = friendService.destination(name, host);
-            destination = SceneView.of(host, target, ZonedDateTime.now(ZONE));
-        }
+        IslandEntity target = visiting ? friendService.destination(name, host) : null;
+        VisitVO.Destination destination = visiting ? SceneView.of(host, target, ZonedDateTime.now(ZONE)) : null;
+        // 岛主刚换装时，下一次心跳可能还没到。码头与岛上小猫使用同一次查询，避免同屏显示新旧两身。
+        Appearance hostAppearance = visiting ? Appearance.of(target.getRevision(), target.getLife().getAvatar(),
+                target.getCatLook(), target.level(), target.getPlaced()) : appearance;
 
         //2、仅返回同一座岛的角色，不暴露会话标识和其他岛的动向
         long waveUntil = previous != null && previous.host().equals(host) ? previous.waveUntil() : 0L;
@@ -321,8 +330,10 @@ public class HarborService {
                 pulse.wave() ? now + WAVE_MILLIS : waveUntil));
         List<Person> people = berths.entrySet().stream()
                 .filter(entry -> entry.getValue().host().equals(host))
-                .map(entry -> new Person(entry.getKey(), entry.getValue().waveUntil() > now,
-                        entry.getValue().appearance().avatar(), entry.getValue().appearance().outfit()))
+                .map(entry -> {
+                    Appearance shown = entry.getKey().equals(host) ? hostAppearance : entry.getValue().appearance();
+                    return new Person(entry.getKey(), entry.getValue().waveUntil() > now, shown.avatar(), shown.outfit());
+                })
                 .sorted(Comparator.comparing(Person::username))
                 .toList();
         return new Harbor(people, appearance.revision(), destination);
@@ -341,6 +352,7 @@ public class HarborService {
             checkSailing(home);
         }
 
-        return Appearance.of(home.getRevision(), home.getLife().getAvatar(), home.level(), home.getPlaced());
+        return Appearance.of(home.getRevision(), home.getLife().getAvatar(), home.getCatLook(),
+                home.level(), home.getPlaced());
     }
 }

@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS cyber_island_album (
     taken_at BIGINT UNSIGNED NOT NULL COMMENT '拍摄时间戳，毫秒',
     scene JSON NOT NULL COMMENT '只读的单帧画面，不含历史、余额和私人正文',
     beds JSON DEFAULT NULL COMMENT '拍照时的菜地',
+    cat_look JSON DEFAULT NULL COMMENT '拍照时的猫咪外观',
     PRIMARY KEY (id),
     UNIQUE KEY uk_day_slot (island_id, taken_on, slot),
     KEY idx_album_time (island_id, taken_at, id)

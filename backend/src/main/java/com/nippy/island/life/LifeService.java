@@ -3,8 +3,11 @@ package com.nippy.island.life;
 import com.nippy.island.construction.ConstructionService;
 import com.nippy.island.decoration.LayoutService;
 import com.nippy.island.exploration.ExplorationService;
+import com.nippy.island.exploration.VoyageService;
 import com.nippy.island.farming.FarmingService;
+import com.nippy.island.fishing.AquariumService;
 import com.nippy.island.fishing.FishingService;
+import com.nippy.island.home.model.CatLook;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.home.model.LifeState;
 import com.nippy.island.home.model.TravelAvatar;
@@ -31,6 +34,10 @@ public final class LifeService {
         //2、指令只在这里解析，领域服务无需依赖外部请求 DTO
         switch (input.type()) {
             case AVATAR -> TravelAvatar.choose(island, input.avatar());
+            case CAT_LOOK -> island.setCatLook(CatLook.checked(input.catLook()));
+            case CAT_PIN -> island.getCatStyles().save(island, input.catLook());
+            case CAT_APPLY -> island.getCatStyles().apply(island, value);
+            case CAT_UNPIN -> island.getCatStyles().remove(value);
             case NAME_CAT -> PetService.rename(life, value, now);
             case PET -> PetService.pet(life, today, now);
             case FEED -> PetService.feed(island, now);
@@ -54,6 +61,12 @@ public final class LifeService {
             case RELEASE -> FishingService.release(life, value, now);
             case TANK -> FishingService.display(life, value);
             case UNTANK -> FishingService.withdraw(life, value);
+
+            case FISH_FEED -> AquariumService.feed(island, value, today, now);
+            case TANK_PLACE -> AquariumService.move(island, value);
+            case VOYAGE -> VoyageService.start(island, value, today, now);
+            case CHOOSE -> VoyageService.choose(island, value);
+            case LAND -> VoyageService.land(island, now);
 
             case UPGRADE -> ConstructionService.upgrade(island, now);
             case HOUSE -> ConstructionService.chooseHouse(life, value);

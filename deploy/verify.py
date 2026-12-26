@@ -1,4 +1,4 @@
-"""在隔离实例创建三个临时账号，核验真实请求、试玩转入、奖励和相册隔离。"""
+"""在隔离实例创建四个临时账号，核验真实请求、试玩转入、奖励和相册隔离。"""
 import json
 import re
 import secrets
@@ -184,6 +184,8 @@ act('BUY', 'christmasSet')
 act('BUY', 'christmasSet')
 gifts = {'candyApple', 'candyCane', 'gingerbread', 'hollyBow', 'snowCape'}
 assert set(state['owned']) == gifts and len(state['owned']) == 5 and state['coins'] == 32
+assert set(a()['placed']) == {'candyApple', 'hollyBow', 'snowCape'}
+act('TOGGLE', 'candyCane')
 assert set(a()['placed']) == {'candyCane', 'hollyBow', 'snowCape'}
 act('TOGGLE', 'gingerbread')
 act('TOGGLE', 'candyApple')
@@ -263,3 +265,147 @@ assert not restored['trial'] and restored['farm'] == trial['farm']
 assert not outsider('/logout', {})['trial']
 assert outsider('/login', creds)['coins'] == 2
 print('通过：试玩隔离、旧窗口拦截、并发只扣一次、转入菜地服装与日记、登录不合并')
+
+
+# 造型、衣橱及相册都通过真实 API 验证。只用本次创建的试玩与注册账号。
+kitty = client()
+home = kitty()
+base = home['life']['catLook']
+look = dict(base, body='mochi', fur='fluffy', length=98, fluff=92, roundness=84,
+            coat='lilac', pattern='calico', face='wide', ears='fold', eyes='jade',
+            eyeShape='bead', tail='curl', blush='soft', neck='rose')
+assert home['life']['catStyles'] == [] and home['life']['voyage']['placement'] == 'window'
+trial_mode = True
+
+
+def play(kind, value='', invalid=False, **extras):
+    endpoint = 'trial' if trial_mode else 'action' if kind in ('BUY', 'TOGGLE') else 'life'
+    body = dict(type=kind, value=value, revision=home['revision'], **extras)
+    saved = kitty('/' + endpoint, body, (400,) if invalid else (200,))
+    if invalid:
+        assert home['revision'] == kitty()['revision']
+    else:
+        home.update(saved)
+
+
+def trip():
+    return home['life']['voyage'].get('run')
+
+
+def choose(card):
+    assert card in trip()['choices']
+    play('CHOOSE', card)
+
+
+def resources():
+    life = home['life']
+    return (home['coins'], home['xp'], life['wood'], life['shells'], life['fish'], life['tank'])
+
+
+for field, bad in (('fluff', -1), ('length', 101), ('body', 'other'), ('ears', ''), ('eyes', None)):
+    play('CAT_LOOK', invalid=True, catLook={**look, field: bad})
+play('CAT_LOOK', catLook={k: look[k] for k in ('coat', 'ears', 'eyes', 'pattern', 'tail')})
+assert home['life']['catLook']['body'] == base['body']
+play('BUY', 'christmasSet')
+play('CAT_PIN', catLook=look, outfit=['crown'])
+favorite = home['life']['catStyles'][0]
+assert set(favorite['outfit']) == {'candyApple', 'hollyBow', 'snowCape'}
+play('CAT_PIN', invalid=True, catLook=look)
+play('TOGGLE', 'gingerbread')
+play('CAT_APPLY', favorite['id'])
+assert set(home['placed']) == set(favorite['outfit']) and home['life']['catLook'] == look
+play('TANK_PLACE', 'dock', invalid=True)
+play('FISH_FEED', 'clown', invalid=True)
+play('VOYAGE', 'reef', invalid=True)
+play('VOYAGE', 'tide')
+play('CHOOSE', 'invite', invalid=True)
+assert trip()['phase'] == 'gear' and len(set(trip()['choices'])) == 2
+choose(trip()['choices'][0])
+choose('shoal')
+play('CHOOSE', 'invite', invalid=True)
+choose('wait')
+choose('feed')
+assert trip()['trust'] == trip()['need']
+fish = trip()['fish']
+choose('invite')
+assert trip()['cargo'] == [fish]
+assert kitty()['life']['voyage']['run'] == trip()
+play('LAND')
+assert home['life']['tank'] == [fish] and home['xp'] == 2
+play('FISH_FEED', fish)
+assert home['life']['voyage']['bonds'][fish] == 15 and home['feedback'].count('+') == 2
+play('TANK_PLACE', 'shelf')
+play('VOYAGE', 'tide')
+assert trip()['phase'] == 'gear' and not trip()['practice']
+before = home['life']
+account = dict(username='kit_' + secrets.token_hex(6), password=secrets.token_urlsafe(17))
+home = kitty('/register', dict(**account, revision=home['revision'], keepTrial=True))
+trial_mode = False
+for key in ('catLook', 'catStyles', 'voyage', 'tank'):
+    assert before[key] == home['life'][key], key
+play('FISH_FEED', fish, invalid=True)
+play('VOYAGE', 'tide', invalid=True)
+play('TANK_PLACE', 'window')
+shot = kitty('/album', {})
+assert shot['scene']['life']['catLook'] == look
+assert not {'voyage', 'catStyles'} & shot['scene']['life'].keys()
+assert set(shot['scene']['placed']) == set(favorite['outfit'])
+play('CAT_LOOK', catLook=base)
+play('TOGGLE', 'gingerbread')
+stored = next(row for row in kitty('/album')['entries'] if row['id'] == shot['id'])
+assert stored['scene']['life']['catLook'] == look
+assert stored['scene']['placed'] == shot['scene']['placed']
+for n in range(home['rules']['styleLimit'] - 1):
+    play('CAT_PIN', catLook=dict(look, length=n))
+play('CAT_PIN', invalid=True, catLook=base)
+play('CAT_APPLY', favorite['id'])
+play('CAT_UNPIN', favorite['id'])
+play('CAT_APPLY', favorite['id'], invalid=True)
+assert home['life']['catLook'] == look
+assert len(home['life']['catStyles']) == 5
+person = next(person for person in kitty('/harbor', dict(host='', wave=True))['people']
+              if person['username'] == account['username'])
+assert person['avatar']['catLook'] == look and set(person['outfit']) == set(favorite['outfit'])
+assert 'catStyles' not in json.dumps(person)
+print('通过：造型组合、旧外观兼容、收藏与服装槽、海港可见性、拍照时的造型、试玩转入和养鱼进度')
+
+# 不依赖抽到哪张牌，验证本趟每个可达阶段、主动返航、并发返航与畅游经济边界。
+choose(trip()['choices'][0])
+choose('deep')
+while trip()['trust'] < trip()['need']:
+    choose('feed')
+choose('invite')
+for _ in range(15):
+    phase = trip()['phase']
+    if phase == 'dock':
+        break
+    if phase == 'fish':
+        choose('pass')
+    elif phase == 'wreck':
+        choose('safe')
+    else:
+        choose(trip()['choices'][-1])
+run = trip()
+assert run['step'] == home['rules']['voyageStops'] and run['relic'] and run['phase'] == 'dock'
+xp = home['xp']
+payload = dict(type='LAND', revision=home['revision'])
+with ThreadPoolExecutor(max_workers=2) as pool:
+    attempts = list(pool.map(lambda _: kitty('/life', payload, (200, 400, 409)), range(2)))
+assert sum(a is not None for a in attempts) == 1
+home = kitty()
+assert not trip() and home['xp'] - xp == run['step'] * 2
+assert home['life']['tank'] == [fish, *run['cargo']]
+play('LAND', invalid=True)
+balance = resources()
+play('VOYAGE', 'tide')
+assert trip()['practice']
+choose(trip()['choices'][0])
+choose('shoal')
+choose('pass')
+play('LAND')
+assert balance == resources()
+play('VOYAGE', 'wild', invalid=True)
+again = client()('/login', account)
+assert again['life']['catStyles'] == home['life']['catStyles']
+assert again['life']['voyage'] == home['life']['voyage']
+print('通过：鱼群信任、每日喂食、开局装备、途中补给、四站探险、返航只结算一次、畅游不重复发奖')

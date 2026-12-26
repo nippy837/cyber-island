@@ -107,13 +107,13 @@ public class IslandService {
         long day = ChronoUnit.DAYS.between(island.getCreatedOn(), today) + 1;
 
         return new IslandVO(island.getName(), island.getCoins(), island.getXp(), island.level(),
-                island.getGullItem(), island.getGullReadyAt(), island.getCollection(), IslandVO.Life.of(island.getLife()),
+                island.getGullItem(), island.getGullReadyAt(), island.getCollection(), IslandVO.Life.of(island),
                 day, island.getRevision(), today.equals(island.getClaimedOn()), island.getHarvests(), island.getPlots(), island.getFarm(),
                 island.getOwned(), island.getPlaced(), island.getAppleReadyAt(), today.toString(),
                 FarmingService.SEEDS, ExplorationService.ROUTES,
                 IslandRules.CURRENT,
                 island.getIslandId() == null ? List.of() : visitMapper.recent(island.getIslandId(), today),
-                trial, now.toInstant().toEpochMilli());
+                trial, island.getFeedback(), now.toInstant().toEpochMilli());
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -163,7 +163,8 @@ public class IslandService {
 
         // 入缸、扩建和摘花会立即改变栖息地，不等下次进岛才更新
         if (type == IslandActionDTO.Type.HARVEST || life != null && (life.type() == LifeDTO.Type.TANK
-                || life.type() == LifeDTO.Type.UNTANK || life.type() == LifeDTO.Type.BUILD)) {
+                || life.type() == LifeDTO.Type.UNTANK || life.type() == LifeDTO.Type.LAND
+                || life.type() == LifeDTO.Type.BUILD)) {
             island.getLife().setEnvironment(IslandNature.visible(island, SeaWeather.at(timestamp), timestamp));
         }
 
@@ -227,6 +228,8 @@ public class IslandService {
                 case UPGRADE -> "升级房屋";
                 case BUILD -> "建设小岛";
                 case EXPLORE -> "远航探险";
+                case LAND -> "航程收获";
+                case FISH_FEED -> "鱼缸回礼";
                 case SOUVENIR -> "远航纪念品";
                 default -> "岛上生活";
             };

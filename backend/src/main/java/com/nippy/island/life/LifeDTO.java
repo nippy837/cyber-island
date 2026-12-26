@@ -1,5 +1,6 @@
 package com.nippy.island.life;
 
+import com.nippy.island.home.model.CatLook;
 import com.nippy.island.home.model.TravelAvatar;
 
 public record LifeDTO(
@@ -9,13 +10,17 @@ public record LifeDTO(
         String value,
         // 设置出行形象时提交的搭配，不接受穿戴清单
         TravelAvatar avatar,
+        // 修改和收藏接收外观选择，切换只认岛主自己的收藏编号
+        CatLook catLook,
         // 操作前看到的小岛版本
         Long revision
 ) {
 
     public enum Type {
         // 切换小猫和自选小人
-        AVATAR,
+        AVATAR, CAT_LOOK,
+        // 收藏、换上和删除整套小猫造型
+        CAT_PIN, CAT_APPLY, CAT_UNPIN,
         // 给猫咪取名
         NAME_CAT,
         // 抚摸猫咪
@@ -42,6 +47,10 @@ public record LifeDTO(
         TANK,
         // 从鱼缸放回鱼篓
         UNTANK,
+        // 投喂与摆放
+        FISH_FEED, TANK_PLACE,
+        // 开始一趟航程、选择一张牌、带着当前收获返航
+        VOYAGE, CHOOSE, LAND,
         // 升级小屋
         UPGRADE,
         // 切换已解锁的外观

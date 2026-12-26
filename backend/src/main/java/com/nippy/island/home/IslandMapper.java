@@ -34,7 +34,8 @@ public interface IslandMapper extends BaseMapper<IslandEntity> {
     // 首次在线或版本变化时读取出行形象与出航条件
     default IslandEntity findSailingStatus(String islandId) {
         LambdaQueryWrapper<IslandEntity> query = Wrappers.lambdaQuery();
-        query.select(IslandEntity::getIslandId, IslandEntity::getRevision, IslandEntity::getXp, IslandEntity::getLife);
+        query.select(IslandEntity::getIslandId, IslandEntity::getRevision, IslandEntity::getXp,
+                IslandEntity::getLife, IslandEntity::getCatLook);
         query.eq(IslandEntity::getIslandId, islandId);
 
         return selectOne(query);
@@ -63,9 +64,9 @@ public interface IslandMapper extends BaseMapper<IslandEntity> {
     // 通过好友校验后只查场景所需字段
     default IslandEntity findDestination(String islandId) {
         LambdaQueryWrapper<IslandEntity> query = Wrappers.lambdaQuery();
-        query.select(IslandEntity::getIslandId, IslandEntity::getName, IslandEntity::getCreatedOn,
+        query.select(IslandEntity::getIslandId, IslandEntity::getName, IslandEntity::getCreatedOn, IslandEntity::getRevision,
                 IslandEntity::getPlots, IslandEntity::getFarm, IslandEntity::getAppleReadyAt, IslandEntity::getXp,
-                IslandEntity::getLife);
+                IslandEntity::getLife, IslandEntity::getCatLook);
         query.eq(IslandEntity::getIslandId, islandId);
 
         return selectOne(query);

@@ -2,8 +2,10 @@ package com.nippy.island.home;
 
 import com.nippy.island.construction.ConstructionService;
 import com.nippy.island.decoration.ShopService;
+import com.nippy.island.exploration.VoyageService;
 import com.nippy.island.farming.FarmingService;
 import com.nippy.island.fishing.FishingService;
+import com.nippy.island.home.model.CatStyles;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.home.model.TravelAvatar;
 import com.nippy.island.nature.GullService;
@@ -44,7 +46,10 @@ public record IslandRules(
         // 初始鱼缸容量
         int tankCapacity,
         // 水下世界鱼缸容量
-        int aquariumCapacity
+        int aquariumCapacity,
+        int voyageStops,
+        int bayTrips,
+        int styleLimit
 ) {
     static final IslandRules CURRENT = new IslandRules(
             ShopService.PRICES, FishingService.FISH, ConstructionService.HOUSES, ConstructionService.AREAS,
@@ -52,7 +57,8 @@ public record IslandRules(
             new Reward(FarmingService.APPLE_COINS, FarmingService.APPLE_XP),
             FarmingService.APPLE_SECONDS, FarmingService.STARTER_SECONDS, GullService.GULL_XP, FishingService.CATCH_XP, IslandEntity.XP_PER_LEVEL,
             FishingService.FISHING_LEVEL, HarborService.SAILING_LEVEL, TravelAvatar.HUMAN_LEVEL,
-            FishingService.TANK_CAPACITY, FishingService.AQUARIUM_CAPACITY
+            FishingService.TANK_CAPACITY, FishingService.AQUARIUM_CAPACITY,
+            VoyageService.STOPS, VoyageService.BAY_TRIPS, CatStyles.LIMIT
     );
 
     public record Reward(

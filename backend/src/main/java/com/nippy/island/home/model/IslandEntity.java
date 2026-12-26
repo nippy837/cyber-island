@@ -59,6 +59,18 @@ public class IslandEntity {
     @TableField(typeHandler = JacksonTypeHandler.class)
     private FarmState farm = new FarmState();
 
+    // 独立于生活进度，旧版存档和未个性化的岛沿用初始外观。
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private CatLook catLook = CatLook.ORIGINAL;
+
+    // 航行与鱼缸养成，仅对岛主可见。
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private VoyageState voyage = new VoyageState();
+
+    // 只在本人存档和试玩进度中保存搭配，不向好友公开收藏。
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private CatStyles catStyles = new CatStyles();
+
     // 累计鲜花收获次数
     private int harvests;
 

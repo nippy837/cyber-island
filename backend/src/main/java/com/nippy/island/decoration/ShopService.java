@@ -30,7 +30,7 @@ public final class ShopService {
     );
 
     private static final List<String> GIFTS = List.of("hollyBow", "snowCape", "candyApple", "candyCane", "gingerbread");
-    private static final List<String> FESTIVE = List.of("hollyBow", "snowCape", "candyCane");
+    private static final List<String> FESTIVE = List.of("hollyBow", "snowCape", "candyApple");
 
     private ShopService() {
     }

@@ -3,9 +3,13 @@ package com.nippy.island.home;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.nippy.island.exploration.ExplorationService;
 import com.nippy.island.farming.FarmingService;
+import com.nippy.island.home.model.CatLook;
+import com.nippy.island.home.model.CatStyles;
 import com.nippy.island.home.model.FarmState;
+import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.home.model.LifeState;
 import com.nippy.island.home.model.Plot;
+import com.nippy.island.home.model.VoyageState;
 import com.nippy.island.social.VisitTrace;
 
 import java.util.List;
@@ -57,6 +61,7 @@ public record IslandVO(
         List<VisitTrace> traces,
         // 已开始的游客试玩，可随注册一起保存
         boolean trial,
+        String feedback,
         // 服务端当前时间，Unix 毫秒时间戳
         long serverTime
 ) {
@@ -69,10 +74,15 @@ public record IslandVO(
             // 当前收起的物品
             List<String> hidden,
             // 是否可撤销
-            boolean canUndo
+            boolean canUndo,
+            CatLook catLook,
+            List<CatStyles.Style> catStyles,
+            VoyageState voyage
     ) {
-        public static Life of(LifeState state) {
-            return new Life(state, state.getLayout(), state.getHidden(), state.getPreviousLayout() != null);
+        public static Life of(IslandEntity island) {
+            LifeState state = island.getLife();
+            return new Life(state, state.getLayout(), state.getHidden(), state.getPreviousLayout() != null,
+                    island.getCatLook(), island.getCatStyles().getFavorites(), island.getVoyage());
         }
     }
 }

@@ -2,6 +2,7 @@ package com.nippy.island.social;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.nippy.island.home.IslandVO;
+import com.nippy.island.home.model.CatLook;
 import com.nippy.island.home.model.LifeState;
 import com.nippy.island.home.model.Plot;
 
@@ -35,8 +36,8 @@ public record VisitVO(
             LifeState.Scene life,
             @JsonInclude(JsonInclude.Include.NON_NULL) List<Plot> beds
     ) {
-        public Destination withBeds(List<Plot> visible) {
-            return new Destination(username, name, day, plots, placed, appleReadyAt, serverTime, level, life, visible);
+        public Destination withDetails(List<Plot> visible, CatLook look) {
+            return new Destination(username, name, day, plots, placed, appleReadyAt, serverTime, level, life.withLook(look), visible);
         }
     }
 }

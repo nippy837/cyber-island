@@ -95,7 +95,7 @@ public class IslandPatchVO {
             placed = island.getPlaced();
         }
         if (change.includeLife()) {
-            life = IslandVO.Life.of(island.getLife());
+            life = IslandVO.Life.of(island);
         }
         // 生活操作中的升级、烹饪与浇水也可能改变地块。
         if (change.action() == null) {

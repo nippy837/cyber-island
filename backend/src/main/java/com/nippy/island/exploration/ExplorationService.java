@@ -41,7 +41,7 @@ public final class ExplorationService {
     private ExplorationService() {
     }
 
-    public static void explore(IslandEntity island, String id, String today, long now) {
+    public static Route checkAccess(IslandEntity island, String id) {
         //1、按目的地核验船、等级和区域建设
         Route route = ROUTES.get(id);
         require(route != null, "这条航线暂未开放");
@@ -50,6 +50,12 @@ public final class ExplorationService {
 
         LifeState life = island.getLife();
         require(!"archipelago".equals(id) || life.getAreas().contains(id), "请先建设自己的私人群岛");
+        return route;
+    }
+
+    public static void explore(IslandEntity island, String id, String today, long now) {
+        Route route = checkAccess(island, id);
+        LifeState life = island.getLife();
         require(!today.equals(life.getExploredOn().get(id)), "今天已去过这里，明天再启航吧");
 
         //2、首次探索奖励钻石，每次到访都会找到不同物资
@@ -76,10 +82,12 @@ public final class ExplorationService {
     }
 
     public static void souvenir(IslandEntity island, String id, String today, long now) {
-        //1、仅接受当天已出航的海域，未找到时可再次登岛
+        // 未结束的航程可以跨日续玩，纪念物仍然只能收藏一次。
         LifeState life = island.getLife();
         Route route = ROUTES.get(id);
-        require(route != null && today.equals(life.getExploredOn().get(id)), "请先乘船抵达这片海域");
+        var trip = island.getVoyage().getRun();
+        boolean aboard = trip != null && id.equals(trip.getRoute());
+        require(route != null && (aboard || today.equals(life.getExploredOn().get(id))), "请先乘船抵达这片海域");
         require(island.getPlaced().contains("boat"), "请先把帆船停在码头");
         require(!life.getSouvenirs().contains(id), "这件纪念物已经收藏过啦");
 

@@ -27,7 +27,7 @@ public final class SceneView {
         LifeState.Scene scene = new LifeState.Scene(life.getCatName(), life.getPersonality(), life.getBond(),
                 life.getHouse(), life.getAreas(), life.getTank(), IslandNature.visible(target, period, timestamp),
                 period.wonder(timestamp), treeDays, treeTarget,
-                LayoutService.visibleLayout(life, target.getPlaced()), life.getHidden(), life.getTrophies());
+                LayoutService.visibleLayout(life, target.getPlaced()), life.getHidden(), life.getTrophies(), target.getCatLook());
 
         return new VisitVO.Destination(username, target.getName(), day, target.getPlots(), target.getPlaced(),
                 target.getAppleReadyAt(), timestamp, target.level(), scene, target.getFarm().getBeds());

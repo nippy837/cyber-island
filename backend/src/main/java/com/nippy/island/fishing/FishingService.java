@@ -129,9 +129,12 @@ public final class FishingService {
         life.addEntry(now, "你把一条" + species.name() + "放回了大海。");
     }
 
+    public static int capacity(LifeState life) {
+        return life.getAreas().contains("aquarium") ? AQUARIUM_CAPACITY : TANK_CAPACITY;
+    }
+
     public static void display(LifeState life, String id) {
-        int capacity = life.getAreas().contains("aquarium") ? AQUARIUM_CAPACITY : TANK_CAPACITY;
-        require(life.getTank().size() < capacity, "鱼缸满了，先取回一条吧");
+        require(life.getTank().size() < capacity(life), "鱼缸满了，先取回一条吧");
 
         take(life, id);
         life.getTank().add(id);

@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
+import com.nippy.island.home.model.CatLook;
 import com.nippy.island.home.model.Plot;
 import com.nippy.island.social.VisitVO;
 import lombok.Getter;
@@ -40,4 +41,7 @@ public class PhotoEntity {
 
     @TableField(typeHandler = JacksonTypeHandler.class)
     private List<Plot> beds;
+
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private CatLook catLook;
 }

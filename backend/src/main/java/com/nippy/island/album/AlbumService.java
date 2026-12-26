@@ -2,6 +2,7 @@ package com.nippy.island.album;
 
 import com.nippy.island.common.Timeline;
 import com.nippy.island.home.IslandStore;
+import com.nippy.island.home.model.CatLook;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.inventory.InventoryService;
 import com.nippy.island.social.SceneView;
@@ -14,6 +15,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.ZoneId;
+import org.springframework.transaction.support.TransactionTemplate;
+
 import java.time.ZonedDateTime;
 import java.util.Arrays;
 
@@ -29,6 +32,7 @@ public class AlbumService {
     static final int DAILY_LIMIT = 12;
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
 
+    private final TransactionTemplate transactions;
     private final PhotoMapper photoMapper;
     private final IslandStore store;
     private final InventoryService inventoryService;
@@ -71,7 +75,8 @@ public class AlbumService {
         try {
             ZonedDateTime now = ZonedDateTime.now(ZONE);
             if (photoMapper.countToday(islandId, now.toLocalDate(), false) == 0) {
-                save(islandId, now, 0);
+                // 外观、装备和布局必须取自同一个事务快照。
+                transactions.executeWithoutResult(status -> save(islandId, now, 0));
             }
         } catch (DuplicateKeyException ignored) {
             // 另一台设备已记录今日第一张
@@ -119,7 +124,9 @@ public class AlbumService {
         row.setTakenAt(now.toInstant().toEpochMilli());
         row.setSlot(slot);
         VisitVO.Destination visible = SceneView.of(null, island, now);
-        row.setScene(visible.withBeds(null));
+        // 旧版的 scene 仍能反序列化。新字段单独存储，回放不查询当前岛上的猫。
+        row.setScene(visible.withDetails(null, null));
+        row.setCatLook(visible.life().catLook());
         row.setBeds(visible.beds());
         photoMapper.insert(row);
 
@@ -136,6 +143,7 @@ public class AlbumService {
                 .map(item -> item.label).findFirst().orElse("");
         boolean manual = row.getSlot() >= 1 && row.getSlot() <= DAILY_LIMIT;
 
-        return new Photo(row.getId().toString(), row.getTakenAt(), manual, title, row.getScene().withBeds(row.getBeds()));
+        CatLook look = row.getCatLook() == null ? CatLook.ORIGINAL : row.getCatLook();
+        return new Photo(row.getId().toString(), row.getTakenAt(), manual, title, row.getScene().withDetails(row.getBeds(), look));
     }
 }

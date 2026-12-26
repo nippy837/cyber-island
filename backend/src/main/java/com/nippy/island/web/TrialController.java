@@ -6,6 +6,7 @@ import com.nippy.island.decoration.ShopService;
 import com.nippy.island.farming.FarmingService;
 import com.nippy.island.home.IslandService;
 import com.nippy.island.home.IslandVO;
+import com.nippy.island.home.model.CatLook;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.life.LifeDTO;
 import com.nippy.island.life.LifeService;
@@ -35,9 +36,13 @@ public class TrialController {
     private final LoginLimiter limiter;
     private final ObjectMapper mapper;
 
-    enum Action { PLANT, HARVEST, PICK_APPLE, BUY, TOGGLE, PET, UPGRADE, SOUP, GUIDE }
+    enum Action {
+        PLANT, HARVEST, PICK_APPLE, BUY, TOGGLE, PET, UPGRADE, SOUP, GUIDE,
+        CAT_LOOK, CAT_PIN, CAT_APPLY, CAT_UNPIN,
+        VOYAGE, CHOOSE, LAND, FISH_FEED, TANK_PLACE, TANK, UNTANK
+    }
 
-    record Command(Action type, String value, Integer plot, Long revision) {
+    record Command(Action type, String value, Integer plot, CatLook catLook, Long revision) {
     }
 
     static IslandEntity current(HttpSession session) {
@@ -86,6 +91,7 @@ public class TrialController {
                 island = copy(mapper, previous);
             }
             RequestLogFilter.action(command.type(), command.revision());
+            island.setFeedback(null);
             apply(island, command, now);
             island.setRevision(island.getRevision() + 1);
             session.setAttribute(KEY, island);
@@ -105,10 +111,12 @@ public class TrialController {
                 ShopService.buy(island, value);
             }
             case TOGGLE -> ShopService.toggle(island, value);
-            case UPGRADE, PET, SOUP, GUIDE -> {
+            case UPGRADE, PET, SOUP, GUIDE, CAT_LOOK, CAT_PIN, CAT_APPLY, CAT_UNPIN,
+                 VOYAGE, CHOOSE, LAND, FISH_FEED, TANK_PLACE, TANK, UNTANK -> {
+                require(command.type() != Action.VOYAGE || "tide".equals(value), "试玩可以去潮汐湾");
                 require(command.type() != Action.UPGRADE || island.getLife().getHouseLevel() < 2, "注册后可以继续扩建");
                 LifeService.apply(island, new LifeDTO(LifeDTO.Type.valueOf(command.type().name()),
-                        value, null, command.revision()), now);
+                        value, null, command.catLook(), command.revision()), now);
             }
         }
     }

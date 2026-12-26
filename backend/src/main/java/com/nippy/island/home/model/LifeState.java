@@ -2,6 +2,7 @@ package com.nippy.island.home.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.nippy.island.diary.DiaryEntry;
 import lombok.Getter;
 import lombok.Setter;
@@ -190,7 +191,12 @@ public class LifeState {
             // 收起的内置物品
             List<String> hidden,
             // 岛上可见的纪念物
-            List<String> trophies
+            List<String> trophies,
+            @JsonInclude(JsonInclude.Include.NON_NULL) CatLook catLook
     ) {
+        public Scene withLook(CatLook look) {
+            return new Scene(catName, personality, bond, house, areas, tank, environment, wonder,
+                    treeDays, treeTarget, layout, hidden, trophies, look);
+        }
     }
 }
