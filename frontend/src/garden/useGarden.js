@@ -4,7 +4,7 @@ import { chime } from '../shell/sound.js'
 
 export function useGarden(
   { island, busy, now, offline, error, request },
-  { current, destination, sound, dialog, open, notify, say, close, effect, legacy }
+  { current, destination, sound, dialog, open, notify, say, close, effect, legacy },
 ) {
   const plots = computed(() => {
     const state = island.value
@@ -44,7 +44,12 @@ export function useGarden(
     const xp = island.value.xp - before.xp
     const share = type === 'HARVEST' && before.stolen?.[index]
     const note = share ? ' · 好友偷走了 ' + share + ' 金币' : ''
-    notify(name + '  +' + coins + ' 金币 · +' + xp + ' 经验' + note)
+    const carrot = type === 'HARVEST' && before.farm?.beds?.[index - first.value]?.kind === 'carrot'
+    const amount = part.startsWith('bed:') || type === 'PICK_APPLE' ? ' +1' : ''
+    notify(
+      name + amount + '  +' + coins + ' 金币 · +' + xp + ' 经验' + note,
+      carrot && !before.farm.guide ? 'cookTrip' : '',
+    )
   }
 
   function pickApple(index, point) {

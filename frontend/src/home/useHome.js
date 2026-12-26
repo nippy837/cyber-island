@@ -4,7 +4,7 @@ import { remaining } from '../garden/seeds.js'
 
 // 指引从真实存档推导下一步。玩家随意换顺序、离开页面或中途换装都不必从头做。
 export function nextTask(island, plots, indoor, now) {
-  if (!island?.farm.guide) return
+  if (!island?.farm.guide || island.farm.kitchen?.job) return
   const { life, farm, rules, coins, appleReadyAt } = island
   const start = island.plots.length
   const rows = plots.slice(start)

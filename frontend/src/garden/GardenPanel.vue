@@ -139,8 +139,8 @@ function switchTo(id) {
           </button>
         </div>
       </div>
-      <button v-if="tab === 'garden' && pantry" class="bowl" @click="emit('focus', 'kitchen')">
-        厨房有 {{ pantry }} 份菜 <ChevronRight :size="17" />
+      <button v-if="tab === 'garden' && pantry" class="bowl" @click="emit('focus',island.farm.guide?'kitchen':'pantry')">
+        {{island.farm.guide?'厨房':'食材仓库'}}有 {{ pantry }} 份菜 <ChevronRight :size="17" />
       </button>
       <small v-else-if="firstCrop && fields.length > 1" class="foot"
         >第一份菜只需 {{ island.rules.starterSeconds }} 秒</small

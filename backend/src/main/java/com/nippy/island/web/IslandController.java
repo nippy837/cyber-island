@@ -5,7 +5,6 @@ import com.nippy.island.home.IslandActionDTO;
 import com.nippy.island.home.IslandPatchVO;
 import com.nippy.island.home.IslandService;
 import com.nippy.island.home.IslandVO;
-import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.life.LifeDTO;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -16,15 +15,13 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
-
 @RestController
 @RequestMapping("/api/island")
 @RequiredArgsConstructor
 public class IslandController {
 
     private final IslandService islandService;
+    private final TrialController trials;
 
     // 已登录时始终读取服务端会话绑定的小岛
     @GetMapping
@@ -32,9 +29,9 @@ public class IslandController {
         IslandOwner owner = SessionSupport.currentOwner(request);
 
         if (owner == null) {
-            IslandEntity trial = TrialController.current(request.getSession(false));
+            IslandVO trial = trials.snapshot(request.getSession(false));
             if (trial != null) {
-                return SessionSupport.view(null, islandService.trialView(trial, ZonedDateTime.now(ZoneId.of("Asia/Shanghai"))));
+                return SessionSupport.view(null, trial);
             }
             return SessionSupport.view(null, islandService.preview(SessionSupport.guestId(request)));
         }

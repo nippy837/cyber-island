@@ -33,7 +33,7 @@ function blade(parent, color, length, width) {
         span * (0.31 * Math.cos(a) - 0.27 * Math.abs(Math.sin(a))) + length * v * v * 0.107,
       ]
     },
-    (c, u, v) => c.setScalar(0.317 + 0.58 * v + 0.153 * Math.abs(Math.sin(u * tau)))
+    (c, u, v) => c.setScalar(0.317 + 0.58 * v + 0.153 * Math.abs(Math.sin(u * tau))),
   )
 }
 
@@ -58,7 +58,7 @@ function blossom(parent, color, x, y, z, size) {
           0.157 * r * Math.cos(a) + 0.276 * v ** 2,
         ]
       },
-      (c, u, v) => c.setScalar(0.42 + 0.66 * v + 0.14 * Math.sin(tau * u))
+      (c, u, v) => c.setScalar(0.42 + 0.66 * v + 0.14 * Math.sin(tau * u)),
     )
   }
   bead(bud, 0xffb835, 0, 0, 0.139, 0.289, 0.289, 0.173)
@@ -192,7 +192,7 @@ export function poseWardrobe(rig, stride, raise, sleeping = 0, options = {}) {
   const grip = paws[1].paw
   const other = paws[3].paw
   // 双手从披风开襟里伸出，避免袖口切进手掌。
-  const occupied = Math.max(wash, sip, sleeping, hug)
+  const occupied = Math.max(wash, sip, sleeping, hug, rig.dining || 0)
   if (snowCape.visible) {
     for (const palm of [grip, other]) {
       const hand = palm.position
@@ -216,7 +216,19 @@ export function poseWardrobe(rig, stride, raise, sleeping = 0, options = {}) {
     item.rotation.y = 0.068
     item.scale.setScalar((rig.held === 'candyApple' ? 0.587 : 0.607) * hold)
   }
-  carrot.visible = hug > 0.08
+  if (rig.basket) {
+    rig.basket.visible = hug > 0.08 && !!rig.carryBasket
+    if (rig.basket.visible) {
+      const amount = smoothstep(hug, 0.08, 0.74)
+      const y = 0.166 + stride * 0.008
+      grip.position.lerp(goal.set(-0.116, y, 0.207), amount)
+      other.position.lerp(goal.set(0.116, y, 0.207), amount)
+      rig.basket.scale.setScalar(amount)
+      rig.basket.rotation.z = lag * 0.055
+      rig.basket.position.set(0, y, 0.218)
+    }
+  }
+  carrot.visible = hug > 0.08 && !rig.carryBasket
   if (carrot.visible) {
     const amount = smoothstep(hug, 0.08, 0.74)
     grip.position.lerp(goal.set(0.024, 0.214, 0.224), amount)
@@ -224,6 +236,10 @@ export function poseWardrobe(rig, stride, raise, sleeping = 0, options = {}) {
     carrot.position.set(0.085, 0.246 + 0.006 * stride, 0.185)
     carrot.scale.setScalar(amount)
     carrot.rotation.z = -0.47 + 0.043 * lag
+  }
+  if (rig.dining) {
+    grip.position.lerp(goal.set(-0.115, 0.259, 0.282), rig.dining)
+    other.position.lerp(goal.set(0.115, 0.259, 0.282), rig.dining)
   }
   for (let i = 0; i < 2; i++) {
     const side = sides[i]

@@ -68,9 +68,12 @@ const dock = computed(() => {
       </button>
       <button v-else-if="toast && toastLink" class="glass notice catch" @click="emit('open', toastLink)">
         <span>{{ toast }}</span
-        ><b>看鱼缸 <ArrowRight :size="15" /></b>
+        ><b>{{ ({cookTrip:'去做汤',cart:'去餐车',recipe:'享用'})[toastLink] || '看鱼缸' }} <ArrowRight :size="15" /></b>
       </button>
       <div v-else-if="toast" :key="toast" class="glass notice" role="status">{{ toast }}</div>
+      <button v-else-if="!destination && island?.farm?.kitchen?.job" class="glass notice" @click="emit('open','cart')">
+        小猫正在做汤 <ArrowRight :size="16"/>
+      </button>
       <div v-else-if="task" class="glass notice quest" key="task" role="group" aria-label="新手任务">
         <button class="quest-act" :disabled="busy" @click="emit('advance')">
           <span class="step" :style="{ '--step': (task.n / 6) * 100 + '%' }">{{ task.n }}/6</span>

@@ -1,4 +1,5 @@
 <script setup>
+import { onTable } from '../kitchen/pantry.js'
 import ArchipelagoMap from './ArchipelagoMap.vue'
 import { computed } from 'vue'
 import { ChevronRight, Telescope, Music, Flower2, Fish } from '@lucide/vue'
@@ -8,6 +9,7 @@ const subjects = computed(() =>
   props.indoor
     ? [
         ['cat', '小猫', 'cat.svg'],
+        ...(onTable(props.island)?[['table','窗边餐桌','soup.svg']]:[]),
         ['watch', '陪小猫看鱼', Fish],
         ['aquarium', '鱼缸', Fish],
         ['tree', '圣诞树', 'candyCane.svg'],
@@ -20,6 +22,7 @@ const subjects = computed(() =>
       ].filter(([, , , level]) => !level || props.island.life.houseLevel >= level)
     : [
         ['cat', '跟着小猫', 'cat.svg'],
+        ['foodCart',props.visiting?'餐车':'餐车厨房','soup.svg'],
         ['garden', '菜园', 'carrot.svg'],
         ['house', '小屋', 'cabin.svg'],
         ['plots', '花圃', 'sunflower.webp'],

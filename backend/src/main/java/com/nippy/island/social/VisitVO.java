@@ -36,10 +36,13 @@ public record VisitVO(
             // 去除日记与个人背包的公开生活场景
             LifeState.Scene life,
             @JsonInclude(JsonInclude.Include.NON_NULL) List<Plot> beds,
-            @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<Integer, Integer> stolen
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<Integer, Integer> stolen,
+            // 好友和相册只需要可见状态，不接触食材、任务编号、制作进度或库存。
+            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean cooking,
+            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean table
     ) {
         public Destination withDetails(List<Plot> visible, CatLook look) {
-            return new Destination(username, name, day, plots, placed, appleReadyAt, serverTime, level, life.withLook(look), visible, null);
+            return new Destination(username, name, day, plots, placed, appleReadyAt, serverTime, level, life.withLook(look), visible, null, cooking, table);
         }
     }
 }

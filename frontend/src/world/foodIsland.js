@@ -6,7 +6,7 @@ import { fruitTree, addFruit } from './orchard.js'
 import { leaf } from './miniature.js'
 import { createBoardwalk } from './bridge.js'
 import { foodGround } from './foodGround.js'
-import { streetCart, stallLights, kettle } from './foodCart.js'
+import { streetCart, stallLights, kettle, cartMotion } from './foodCart.js'
 import { seasideBench, teaTable, tablecloth, festoon } from './foodPatio.js'
 import { warmLights } from './foodLights.js'
 
@@ -125,6 +125,7 @@ export function createFoodIsland(home) {
   }
   const cart = fixture('foodCart', streetCart, 1.29, 0.75, 'fence', 0.14)
   cart.scale.set(1.115, 1.114, 1.074)
+  const motion = cartMotion(cart)
   const cooking = steam(cart)
   const light = warmLights(cart, stallLights)
   fixture('foodTree', orchard, 1.25, 1.25, 'tree').scale.y = 1.107
@@ -147,6 +148,7 @@ export function createFoodIsland(home) {
       // 桌布反照沿用原有格纹。两张圆桌只需调节一份材质。
       linen.material.emissiveIntensity = 0.15 * night
       light(clock, night)
+      motion(clock, still ? 0 : wind, night)
       cooking(clock, still ? 0 : wind)
     },
   }

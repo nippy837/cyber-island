@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { hasCarrot, isWorking, pantryOf } from '../kitchen/pantry.js'
+import { deliveryBasket, doorstep } from './kitchen/delivery.js'
 import { catShadow } from './catShadow.js'
 import { oval, place } from './shapes.js'
 import { model } from './lifeShapes.js'
@@ -75,7 +77,7 @@ function butterfly(parent) {
     body.position.set(
       x + 0.558 * sin(t * 1.68),
       y + 0.837 + 0.102 * cos(t * 3.22),
-      z + 0.333 + 0.173 * cos(t * 1.7)
+      z + 0.333 + 0.173 * cos(t * 1.7),
     )
     body.scale.setScalar(amount)
     body.rotation.z = 0.27 * sin(t * 2.62)
@@ -130,7 +132,9 @@ export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
     carry = 0,
     carryTime = 0,
     refuge
-  let initialized = false
+  let initialized = false,
+    working = false,
+    returningMeal = false
   const special = (id) => id === 'seat' || id === 'boat'
   const here = () => (harvestAge >= 0 ? previousPosition : cat.position)
   function spot(id) {
@@ -157,7 +161,7 @@ export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
 
   // 中途折返就从脚下重新规划。椅子、船只的最后一跳是专门的短动作，不能当成普通通道。
   function go(target, rest = '', requested = null) {
-    if (!initialized) return false
+    if (!initialized || working) return false
     const id = typeof target === 'string' ? target : 'point'
     const [x, , z] = id === 'point' ? [target.x, 0, target.z] : spot(id)
     let goal
@@ -205,6 +209,7 @@ export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
       refuge = goal
       next.push(id)
     }
+    returningMeal = rest === 'delivery'
     route = next
     seated = id === 'seat'
     intent = rest
@@ -225,6 +230,21 @@ export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
   function travel(id) {
     if (!Object.hasOwn(islands, id)) return false
     return walkTo(...islands[id].arrival)
+  }
+  function kitchenTrip(id, instant = false) {
+    if (!initialized || working) return false
+    endHarvest()
+    const toCart = id === 'food'
+    const gate = doorstep(nav, toCart ? anchors.foodCart : house, toCart)
+    const [x, z] = islands[id].arrival
+    const end = gate ?? nav.landing(x, z)
+    if (instant) {
+      settle('home', end)
+      return true
+    }
+    if (!toCart && !cat.userData.rig.basket) deliveryBasket(cat.userData.rig)
+    const why = toCart ? 'cooking' : 'delivery'
+    return go(end, why, id) || go({ x, z }, why, id)
   }
   function summon() {
     if (!seatReady || !throne?.visible) return null
@@ -372,7 +392,7 @@ export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
     if (boat && (personality === 'playful' || Math.random() < 0.48)) choices.push('boat', 'boat')
     const onward = choices.filter(
       (id) =>
-        id !== current && !(id === 'porch' && house?.visible === false) && anchors[id]?.visible !== false
+        id !== current && !(id === 'porch' && house?.visible === false) && anchors[id]?.visible !== false,
     )
     const target = onward[Math.floor(Math.random() * onward.length)]
     let activity = ''
@@ -391,6 +411,7 @@ export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
     if (current === 'start') stops.start = ground(safe)
     here().fromArray(stops[current])
     destination = null
+    returningMeal = false
     seated = false
     intent = ''
     route = []
@@ -406,7 +427,10 @@ export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
       (state.expedition || '')
     const changed = nav.sync(state, incidental)
     initialized = true
-    produce = !!state.farm?.produce
+    produce = hasCarrot(state) || (!Object.keys(pantryOf(state)).length && !!state.farm?.produce)
+    const offDuty = working && !isWorking(state)
+    working = isWorking(state)
+    cat.visible = shadow.visible = !working
     boat = state.placed.includes('boat')
     seatReady = own && state.placed.includes('throne')
     applyLook(cat, life.catLook)
@@ -438,6 +462,7 @@ export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
         carryTime = age
       }
     }
+    if (offDuty && state.rules && !state.expedition) kitchenTrip('food', true)
     const next = sky.weather
     if (
       (own || state.trial) &&
@@ -467,6 +492,7 @@ export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
 
   // 材质、网格与帧循环内的临时向量都复用，不为每一步创建补间或事件计时器。
   function tick(time, dt, still, yaw = 0) {
+    if (working) return
     viewYaw = yaw
     if (harvestAge >= 0 && harvest(dt, still)) {
       tracks(cat, time, !still && weather === 'snow', false, 0)
@@ -556,7 +582,8 @@ export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
     }
     drive.reach = drive.curious = 0
     drive.speed = moving ? pace : 0
-    const delivering = destination === 'food' && produce
+    const delivering = (destination === 'food' && produce) || (destination === 'home' && returningMeal)
+    cat.userData.rig.carryBasket = returningMeal
     carry = lerp(carry, Number(delivering), damp)
     drive.carrot = carry
     carryTime += dt
@@ -593,7 +620,7 @@ export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
           ? -clamp(
               atan2(bird.position.y - ground - 0.47, hypot(bird.position.x - x, bird.position.z - z)),
               0.12,
-              0.78
+              0.78,
             )
           : -0.465
         drive.yaw = drive.gaze - 0.173 * sin(time)
@@ -644,7 +671,7 @@ export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
       time,
       !still && weather === 'snow',
       moving && !crossing && p.jump < 0.006 && ground > 0.598,
-      p.step
+      p.step,
     )
     if (progress >= 1) {
       current = route.shift()
@@ -655,5 +682,5 @@ export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
       }
     }
   }
-  return { sync, tick, react, summon, travel, walkTo, motion }
+  return { sync, tick, react, summon, travel, walkTo, motion, kitchenTrip }
 }

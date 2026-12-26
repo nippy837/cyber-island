@@ -7,9 +7,9 @@ const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle))
 
 // 以相框在世界中的尺寸（倍率的倒数）插值。中心和尺寸使用同一个弹簧，
 // 滚轮连续缩放时，光标下那一点在每一帧都留在原位置。
-export function createCamera(indoor = false) {
+export function createCamera(indoor = false, studio = null) {
   const camera = new OrthographicCamera(-10, 10, 6, -6, 0.1, 150)
-  const home = indoor
+  const home = studio ? { ...studio.pose, scale: 1 } : indoor
     ? { x: 0, y: 1.37, z: 0, yaw: 0.52, pitch: 0.53, scale: 1 }
     : { x: 0, y: 0.94, z: 0, yaw: 0, pitch: 0.59, scale: 1 }
   const view = { ...home }
@@ -79,7 +79,7 @@ export function createCamera(indoor = false) {
     const high = archipelago() ? worldMax : localMax
     pose.pitch = clamp(pose.pitch, minPitch, 1.28)
     pose.scale = clamp(pose.scale, minScale, maxScale)
-    if (indoor) pose.yaw = clamp(pose.yaw, 0.04, 1.4)
+    if (indoor && !studio) pose.yaw = clamp(pose.yaw, 0.04, 1.4)
     axes(pose)
     let near = -Infinity,
       far = Infinity
@@ -119,7 +119,7 @@ export function createCamera(indoor = false) {
   function resize(w, h) {
     width = Math.max(1, w)
     height = Math.max(1, h)
-    span = indoor
+    span = studio ? studio.span(width, height) : indoor
       ? Math.max(9.15, (8.25 * width) / height)
       : remote
         ? Math.max(13.05, ((height < 780 ? 11.45 : 11.1) * width) / height)
@@ -244,7 +244,7 @@ export function createCamera(indoor = false) {
       .addScaledVector(up, (top * height - from.y) * unit * goal.scale)
     const scale = clamp(goal.scale / ratio, minScale, maxScale)
     let yaw = goal.yaw + turn
-    if (indoor) yaw = clamp(yaw, 0.04, 1.4)
+    if (indoor && !studio) yaw = clamp(yaw, 0.04, 1.4)
     axes({ yaw, pitch: goal.pitch })
     target
       .addScaledVector(right, (0.5 * width - to.x) * unit * scale)
@@ -297,7 +297,7 @@ export function createCamera(indoor = false) {
       return span * view.scale
     },
     get map() {
-      return archipelago()
+      return !!studio || archipelago()
     },
     get yaw() {
       return view.yaw

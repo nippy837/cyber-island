@@ -8,6 +8,7 @@ import com.nippy.island.home.IslandService;
 import com.nippy.island.home.IslandVO;
 import com.nippy.island.home.model.CatLook;
 import com.nippy.island.home.model.IslandEntity;
+import com.nippy.island.kitchen.KitchenService;
 import com.nippy.island.life.LifeDTO;
 import com.nippy.island.life.LifeService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -37,7 +38,7 @@ public class TrialController {
     private final ObjectMapper mapper;
 
     enum Action {
-        PLANT, HARVEST, PICK_APPLE, BUY, TOGGLE, PET, UPGRADE, SOUP, GUIDE,
+        PLANT, HARVEST, PICK_APPLE, BUY, TOGGLE, PET, UPGRADE, SOUP, GUIDE, COOK, SERVE, STORE, EAT,
         CAT_LOOK, CAT_PIN, CAT_APPLY, CAT_UNPIN,
         VOYAGE, CHOOSE, LAND, FISH_FEED, TANK_PLACE, TANK, UNTANK
     }
@@ -47,6 +48,24 @@ public class TrialController {
 
     static IslandEntity current(HttpSession session) {
         return (IslandEntity) SessionSupport.attribute(session, KEY);
+    }
+
+    // 试玩与账号岛使用相同的结算规则。只在到期时复制一次，避免并发读取改写旧快照。
+    IslandVO snapshot(HttpSession session) {
+        if (session == null) return null;
+        synchronized (session) {
+            IslandEntity trial = current(session);
+            if (trial == null) return null;
+            ZonedDateTime now = ZonedDateTime.now(ZoneId.of("Asia/Shanghai"));
+            var job = trial.getFarm().getKitchen().getJob();
+            if (job != null && now.toInstant().toEpochMilli() >= job.readyAt()) {
+                trial = copy(mapper, trial);
+                KitchenService.finish(trial, now.toInstant().toEpochMilli());
+                trial.setRevision(trial.getRevision() + 1);
+                session.setAttribute(KEY, trial);
+            }
+            return islands.trialView(trial, now);
+        }
     }
 
     static void checkRevision(IslandEntity source, Long revision) {
@@ -92,6 +111,7 @@ public class TrialController {
             }
             RequestLogFilter.action(command.type(), command.revision());
             island.setFeedback(null);
+            KitchenService.finish(island, now.toInstant().toEpochMilli());
             apply(island, command, now);
             island.setRevision(island.getRevision() + 1);
             session.setAttribute(KEY, island);
@@ -111,7 +131,7 @@ public class TrialController {
                 ShopService.buy(island, value);
             }
             case TOGGLE -> ShopService.toggle(island, value);
-            case UPGRADE, PET, SOUP, GUIDE, CAT_LOOK, CAT_PIN, CAT_APPLY, CAT_UNPIN,
+            case UPGRADE, PET, SOUP, GUIDE, COOK, SERVE, STORE, EAT, CAT_LOOK, CAT_PIN, CAT_APPLY, CAT_UNPIN,
                  VOYAGE, CHOOSE, LAND, FISH_FEED, TANK_PLACE, TANK, UNTANK -> {
                 require(command.type() != Action.VOYAGE || "tide".equals(value), "试玩可以去潮汐湾");
                 require(command.type() != Action.UPGRADE || island.getLife().getHouseLevel() < 2, "注册后可以继续扩建");

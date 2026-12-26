@@ -38,7 +38,7 @@ function landings(anchors, count) {
         reserved(lane) ||
         districts.some(
           (area) =>
-            area.id !== 'home' && [1.24, 1.7, 2.21].some((d) => shoreline(dx * d, dz * d, area, -0.72) < 1)
+            area.id !== 'home' && [1.24, 1.7, 2.21].some((d) => shoreline(dx * d, dz * d, area, -0.72) < 1),
         )
       )
         continue
@@ -96,7 +96,7 @@ export function createHarbor(parent, anchors) {
     return actor
   }
   function sync(people, host, time) {
-    const active = people.some((p) => p.username !== host) ? people.slice(0, 6) : []
+    const active = people.some((p) => p.username !== host) ? people.filter((p) => !p.cooking).slice(0, 6) : []
     for (const slot of slots) {
       if (!active.some((p) => p.username === slot.name) || slot.host !== host) {
         slot.root.visible = false
@@ -150,14 +150,14 @@ export function createHarbor(parent, anchors) {
         boat.rotation.set(
           0,
           Math.atan2(landing.dz, -landing.dx) + 0.43 * side * sail,
-          0.044 * Math.sin(clock * 2.2)
+          0.044 * Math.sin(clock * 2.2),
         )
         const jump = Math.sin(Math.min(1, walk * 2.3) * Math.PI)
         const step = Math.sin(t * 16) * Math.sin(walk * Math.PI)
         figure.position.set(
           T.MathUtils.lerp(boat.position.x, landing.x, walk),
           T.MathUtils.lerp(0.25, landing.y, walk) + 0.49 * jump + 0.042 * Math.abs(step),
-          T.MathUtils.lerp(boat.position.z, landing.z, walk)
+          T.MathUtils.lerp(boat.position.z, landing.z, walk),
         )
         figure.rotation.y = (1 - walk) * Math.PI + side * -0.22 + 0.08 * Math.sin(clock)
         slot.pose(step, slot.wave, clock)

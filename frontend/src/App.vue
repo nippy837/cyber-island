@@ -29,6 +29,10 @@ import { useEncounters } from './world/useEncounters.js'
 import { flyCoin } from './shell/flyCoin.js'
 import { chime } from './shell/sound.js'
 import { useTrip } from './life/useTrip.js'
+import { useKitchen } from './kitchen/useKitchen.js'
+import { isWorking } from './kitchen/pantry.js'
+import KitchenDock from './kitchen/KitchenDock.vue'
+import PantryPanel from './kitchen/PantryPanel.vue'
 import { useHome } from './home/useHome.js'
 import HousePanel from './home/HousePanel.vue'
 import CloseUp from './home/CloseUp.vue'
@@ -195,6 +199,26 @@ const home = useHome(store, {
   runLife,
 })
 const { indoor, task, heart, showSave, floor } = home
+const kitchen = useKitchen(store, {
+  scene,
+  home,
+  close,
+  open,
+  clearFeedback,
+  notify,
+  destination,
+  runLife,
+  calm,
+  legacy,
+  editing,
+  mode,
+})
+const { inCart, transit, eating } = kitchen
+function look(id) {
+  if (!destination.value && (id === 'foodCart' || (['watch', 'cat'].includes(id) && isWorking(island.value))))
+    return kitchen.enter()
+  home.observe(id)
+}
 const { startEdit, finishEdit, useItem, pickLoot, gullAway } = useDecor(store, {
   scene,
   editing,
@@ -245,7 +269,9 @@ const {
 const trip = useTrip(store, { scene, destination, crossSea, sailHome, sound, notify, say })
 // 室内、本人小岛和访客岛有各自的操作范围。点击自然景物优先给画面反馈。
 function handleScene(part, point) {
-  if (mode.value || !current.value) return
+  if (mode.value || !current.value || transit.value) return
+  if (part === 'cart' || part.startsWith('cart:')) return kitchen.interact(part, point)
+  if (indoor.value && part === 'room:table') return open('recipe')
   if (indoor.value) {
     if (part.startsWith('room:')) return home.interact(part.slice(5))
     return
@@ -330,6 +356,10 @@ async function runLife(type, value = '') {
     ![
       'PET',
       'SOUP',
+      'COOK',
+      'SERVE',
+      'STORE',
+      'EAT',
       'UPGRADE',
       'CAT_LOOK',
       'CAT_PIN',
@@ -380,7 +410,7 @@ async function runLife(type, value = '') {
     const gems = after.collection.diamond - before.collection.diamond
     const xp = after.xp - before.xp
     trip.depart(
-      xp ? '经验 +' + xp + ' · 木材 +' + wood + ' · 贝壳 +' + shells + (gems ? ' · 钻石 +' + gems : '') : ''
+      xp ? '经验 +' + xp + ' · 木材 +' + wood + ' · 贝壳 +' + shells + (gems ? ' · 钻石 +' + gems : '') : '',
     )
   }
   if (type === 'TANK_PLACE' && indoor.value) {
@@ -438,6 +468,8 @@ function open(id, plot = null) {
   if (offline.value) return request()
   if (legacy.value && !['account', 'settings', 'guide', 'weather', 'rest', 'lens'].includes(id))
     id = 'account'
+  if (id === 'cart' || (id === 'pet' && isWorking(island.value))) return kitchen.enter()
+  if (id === 'cookTrip') return kitchen.walk('food')
   if (id === 'aquarium') {
     clearFeedback()
     if (indoor.value) home.observe('aquarium', true)
@@ -467,7 +499,20 @@ function open(id, plot = null) {
     !(id === 'music' && username.value) &&
     !(
       !destination.value &&
-      ['grow', 'room', 'upgrade', 'kitchen', 'lens', 'wardrobe', 'port', 'explore', 'aquarium'].includes(id)
+      [
+        'pantry',
+        'recipe',
+        'shots',
+        'grow',
+        'room',
+        'upgrade',
+        'kitchen',
+        'lens',
+        'wardrobe',
+        'port',
+        'explore',
+        'aquarium',
+      ].includes(id)
     ) &&
     !['account', 'guide', 'settings', 'weather'].includes(id)
   )
@@ -481,6 +526,7 @@ function open(id, plot = null) {
 }
 
 function changeIsland(message) {
+  kitchen.exit()
   exitFocus()
   home.reset()
   cancelPassage()
@@ -502,10 +548,10 @@ watch(
     const gift = next.some(
       (item) =>
         ['FISH', 'FLOWER', 'SHELL', 'FEED'].includes(item.type) &&
-        !old.some((row) => row.type === item.type && row.visitor === item.visitor && row.date === item.date)
+        !old.some((row) => row.type === item.type && row.visitor === item.visitor && row.date === item.date),
     )
     if (gift) scene.value?.catReact('gift')
-  }
+  },
 )
 
 watch(identityChange, () => {
@@ -543,20 +589,23 @@ async function action(type, value, message, stay = false, extras) {
       arranging: !!editing,
       focused: !!mode,
       indoor,
+      cooking: inCart,
     }"
     :inert="!!sailing"
     @pointerdown.capture="pointerControls = true"
     @keydown.capture="pointerControls = false"
     @keydown="home.keyRoom"
+    @keydown.esc="inCart && !dialog?.open && kitchen.exit()"
   >
     <canvas
       v-show="!fallback"
-      :inert="!!mode"
+      :inert="!!mode || !!transit"
       ref="canvas"
       :class="{ loaded, 'pointer-controls': pointerControls }"
       tabindex="0"
       :aria-label="
-        (indoor ? '小屋内景' : '小岛全景') + '，方向键旋转，Shift 加方向键平移，加减键缩放，Home 键复位'
+        (inCart ? '餐车厨房' : indoor ? '小屋内景' : '小岛全景') +
+        '，方向键旋转，Shift 加方向键平移，加减键缩放，Home 键复位'
       "
       @keydown="keyCamera"
     />
@@ -597,6 +646,7 @@ async function action(type, value, message, stay = false, extras) {
       <Heart fill="currentColor" :size="33" />
     </div>
     <IslandHeader
+      v-show="!inCart && !transit"
       :indoor="indoor"
       :floor="floor"
       @floor="home.moveTo"
@@ -623,23 +673,32 @@ async function action(type, value, message, stay = false, extras) {
       </div>
     </Transition>
 
-    <div ref="marker" class="pin" v-show="loaded && !destination && !indoor && !moved && flowerReady >= 0">
+    <div
+      ref="marker"
+      class="pin"
+      v-show="loaded && !destination && !indoor && !inCart && !transit && !moved && flowerReady >= 0"
+    >
       <button @click="harvest(flowerReady)" aria-label="收获鲜花" :disabled="busy">
         <span class="ripe"><Flower2 :size="19" />收获</span>
       </button>
     </div>
 
-    <div ref="fishPin" hidden class="pin fish-pin" v-show="own && !indoor && !moved && island?.life.biteAt">
+    <div
+      ref="fishPin"
+      hidden
+      class="pin fish-pin"
+      v-show="own && !indoor && !inCart && !transit && !moved && island?.life.biteAt"
+    >
       <button :disabled="busy || !fishReady" @click="fishAtPier">
         <span><Fish :size="18" />{{ fishReady ? '收竿' : '等鱼' }}</span>
       </button>
     </div>
-    <div ref="boatPin" hidden class="pin boat-pin" v-show="own && !indoor && !moved">
+    <div ref="boatPin" hidden class="pin boat-pin" v-show="own && !indoor && !inCart && !transit && !moved">
       <button @click="open('port')" aria-label="乘船出发" :disabled="busy">
         <span><Sailboat :size="18" />出航</span>
       </button>
     </div>
-    <div ref="lootPin" hidden class="pin loot-pin" v-show="own && !indoor && !moved">
+    <div ref="lootPin" hidden class="pin loot-pin" v-show="own && !indoor && !inCart && !transit && !moved">
       <button @click="pickLoot()" :disabled="busy" aria-label="拾取海鸥掉落物">
         <Sparkles :size="19" fill="#ffd342" />
       </button>
@@ -648,7 +707,7 @@ async function action(type, value, message, stay = false, extras) {
     <aside v-if="loaded" aria-label="视角">
       <Transition name="notify">
         <button
-          v-if="company && !indoor"
+          v-if="company && !indoor && !inCart && !transit"
           class="glass round"
           @click="greet"
           aria-label="挥挥手"
@@ -667,13 +726,13 @@ async function action(type, value, message, stay = false, extras) {
           <Crosshair />
         </button> </Transition
       ><button
-        v-if="!destination || visiting"
+        v-if="!transit && (!destination || visiting)"
         class="glass round lens-button"
-        :title="indoor ? '拉近看看' : '群岛地图 · 拉近看看'"
+        :title="inCart || indoor ? '拉近看看' : '群岛地图 · 拉近看看'"
         aria-label="拉近看看"
-        @click="open('lens')"
+        @click="open(inCart ? 'shots' : 'lens')"
       >
-        <ScanSearch v-if="indoor" /><MapIcon v-else />
+        <ScanSearch v-if="inCart || indoor" /><MapIcon v-else />
       </button>
       <button class="glass round" title="拍张照片" aria-label="拍张照片" @click="snapshot">
         <Camera />
@@ -699,7 +758,23 @@ async function action(type, value, message, stay = false, extras) {
         @save="finishEdit"
       />
     </Transition>
+    <KitchenDock
+      v-if="(inCart || transit) && island"
+      :island="island"
+      :now="now"
+      :offline="offline"
+      :busy="busy"
+      :notice="toast"
+      :eating="eating"
+      :transit="transit"
+      @act="kitchen.act"
+      @open="open"
+      @exit="kitchen.exit"
+      @finish="kitchen.finish"
+      @refresh="request()"
+    />
     <IslandDock
+      v-else
       :indoor="indoor"
       :task="task"
       :show-save="showSave"
@@ -787,13 +862,27 @@ async function action(type, value, message, stay = false, extras) {
               :run="runLife"
               @open="open"
             />
+            <PantryPanel
+              v-else-if="['pantry', 'recipe', 'shots'].includes(panel)"
+              :key="panel"
+              :page="panel"
+              :island="island"
+              :now="now"
+              :cart="inCart"
+              :busy="busy"
+              :eating="eating"
+              :loaded="loaded"
+              @act="kitchen.act"
+              @open="open"
+              @focus="kitchen.focus"
+            />
             <CloseUp
               v-else-if="panel === 'lens'"
               :island="current"
               :indoor="indoor"
               :motion="scene?.motion"
               :visiting="visiting"
-              @look="home.observe"
+              @look="look"
               @walk="crossBridge"
             />
             <HousePanel
@@ -943,6 +1032,9 @@ async function action(type, value, message, stay = false, extras) {
               <button v-if="panel === 'shop'" class="friends-link" @click="open('bag')">
                 <img src="/art/bag.svg" width="36" height="36" alt="" /> 我的背包
                 <ChevronLeft style="rotate: 180deg" :size="18" />
+              </button>
+              <button v-if="panel === 'bag'" class="friends-link" @click="open('pantry')">
+                <img src="/art/soup.svg" width="36" height="36" alt="" /> 食材仓库
               </button>
               <InventoryPanel
                 :island="island"

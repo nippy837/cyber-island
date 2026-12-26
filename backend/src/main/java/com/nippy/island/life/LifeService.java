@@ -11,6 +11,7 @@ import com.nippy.island.home.model.CatLook;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.home.model.LifeState;
 import com.nippy.island.home.model.TravelAvatar;
+import com.nippy.island.kitchen.KitchenService;
 import com.nippy.island.nature.IslandNature;
 import com.nippy.island.pet.PetService;
 
@@ -32,6 +33,13 @@ public final class LifeService {
         LifeState life = island.getLife();
         boolean emptyTank = life.getTank().isEmpty();
 
+        if (island.getFarm().getKitchen().getJob() != null) {
+            switch (input.type()) {
+                case SOUP, SERVE, EAT, FEED -> throw invalid("小猫正在掌勺，稍后再来吧");
+                default -> {}
+            }
+        }
+
         //2、指令只在这里解析，领域服务无需依赖外部请求 DTO
         switch (input.type()) {
             case AVATAR -> TravelAvatar.choose(island, input.avatar());
@@ -42,10 +50,11 @@ public final class LifeService {
             case NAME_CAT -> PetService.rename(life, value, now);
             case PET -> PetService.pet(life, today, now);
             case FEED -> PetService.feed(island, now);
-            case SOUP -> {
-                PetService.soup(island);
-                island.getFarm().setGuide(false);
-            }
+            case SOUP -> KitchenService.vegetableSoup(island);
+            case COOK -> KitchenService.cook(island.getFarm(), value, now);
+            case SERVE -> KitchenService.serve(island.getFarm().getKitchen(), value);
+            case STORE -> KitchenService.store(island.getFarm().getKitchen(), value);
+            case EAT -> KitchenService.eat(island, value);
             case IRRIGATE -> FarmingService.irrigate(island, now, today);
             case GUIDE -> {
                 if (!"start".equals(value) && !"skip".equals(value)) throw invalid("请选择指引状态");

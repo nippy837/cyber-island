@@ -1,3 +1,5 @@
+import { windowTable } from './kitchen/supper.js'
+import { isWorking, onTable } from '../kitchen/pantry.js'
 import * as T from 'three'
 import { fishPlacement, fishSpots } from './interior/fishPlacement.js'
 import { createCatMotion, leapPose } from './catMotion.js'
@@ -47,8 +49,25 @@ export function createRoomCat(scene, cat, anchor, shadow, bowl, hearts) {
     lookYaw = 0,
     wait = 0,
     nextFish = false
+  let supper,
+    dinner = null,
+    working = false,
+    servedAtHome = false
+  const rig = cat.userData.rig
   const eye = new T.Vector3()
   function configure(state, floor, night, table) {
+    working = isWorking(state)
+    anchor.visible = shadow.visible = !working
+    servedAtHome = onTable(state) && floor === 1
+    if (working || floor !== 1) {
+      dinner = null
+      rig.dining = 0
+      meal = 0
+      hungry = false
+      bowl.visible = false
+    }
+    if (servedAtHome) supper ??= windowTable(scene)
+    if (supper) supper.table.visible = servedAtHome || dinner != null
     const spot = fishPlacement(state)
     fish = table?.shoal
     if (dark !== night) nextFish = night
@@ -73,6 +92,20 @@ export function createRoomCat(scene, cat, anchor, shadow, bowl, hearts) {
     wait = 0
   }
   function react(id, direction) {
+    if (working || dinner != null) return
+    if (id === 'table' && servedAtHome) {
+      go('sofa')
+      return
+    }
+    if (id === 'dinner') {
+      supper ??= windowTable(scene)
+      supper.table.visible = true
+      dinner = 0
+      hungry = false
+      meal = 0
+      go('sofa')
+      return
+    }
     if (id === 'stroke') return actor.react(id, direction)
     if (id === 'cat' || id === 'pet') {
       actor.react('pet')
@@ -151,7 +184,9 @@ export function createRoomCat(scene, cat, anchor, shadow, bowl, hearts) {
   }
 
   function tick(time, dt, still) {
+    if (working) return
     if (still) {
+      dinner = null
       step = ''
       here = target
       hungry = false
@@ -191,7 +226,7 @@ export function createRoomCat(scene, cat, anchor, shadow, bowl, hearts) {
     if (step || here !== target) drive.busy = true
     else {
       anchor.position.fromArray(stops[here])
-      if (here === 'sofa' && wait > 1.2 && !actor.stroking) {
+      if (here === 'sofa' && !servedAtHome && dinner == null && wait > 1.2 && !actor.stroking) {
         drive.rest = dark || room === 2 ? 'sleep' : 'nap'
         drive.yaw = 0.517
         drive.pitch = -0.053
@@ -232,6 +267,19 @@ export function createRoomCat(scene, cat, anchor, shadow, bowl, hearts) {
     drive.sip = interval(meal, 0.414, 1.168, 2.79, 3.434)
     drive.smile = interval(meal, 2.823, 3.338, 3.68, 4.09)
     drive.busy = drive.busy || meal > 0 || hungry
+    if (dinner != null) {
+      drive.busy = true
+      if (!step && here === 'sofa') dinner += dt
+      drive.smile = interval(dinner, 1.4, 1.82, 4.8, 5.1) + interval(dinner, 5.28, 5.7, 6.8, 7.2)
+      if (dinner >= 7.2) {
+        dinner = null
+        heart = wait = 0
+      }
+    }
+    if (supper) {
+      supper.table.visible = servedAtHome || dinner != null
+      rig.dining = supper.table.visible ? supper.tick(time, dinner || 0) : 0
+    }
     drive.air = drive.stretch
     const pose = actor.tick(dt, still, drive)
     const ground = anchor.position.y

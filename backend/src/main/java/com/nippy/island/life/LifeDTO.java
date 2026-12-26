@@ -29,6 +29,8 @@ public record LifeDTO(
         FEED,
         // 小屋厨房、花房和可跳过的新手引导
         SOUP, IRRIGATE, GUIDE,
+        // 餐车制作、摆桌、收回和享用
+        COOK, SERVE, STORE, EAT,
         // 观察生物或拾取物品
         COLLECT,
         // 雪天堆雪人

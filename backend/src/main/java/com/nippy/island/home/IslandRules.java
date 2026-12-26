@@ -8,6 +8,7 @@ import com.nippy.island.fishing.FishingService;
 import com.nippy.island.home.model.CatStyles;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.home.model.TravelAvatar;
+import com.nippy.island.kitchen.KitchenService;
 import com.nippy.island.nature.GullService;
 import com.nippy.island.social.HarborService;
 
@@ -49,7 +50,8 @@ public record IslandRules(
         int aquariumCapacity,
         int voyageStops,
         int bayTrips,
-        int styleLimit
+        int styleLimit,
+        Map<String, KitchenService.Recipe> recipes
 ) {
     static final IslandRules CURRENT = new IslandRules(
             ShopService.PRICES, FishingService.FISH, ConstructionService.HOUSES, ConstructionService.AREAS,
@@ -58,7 +60,7 @@ public record IslandRules(
             FarmingService.APPLE_SECONDS, FarmingService.STARTER_SECONDS, GullService.GULL_XP, FishingService.CATCH_XP, IslandEntity.XP_PER_LEVEL,
             FishingService.FISHING_LEVEL, HarborService.SAILING_LEVEL, TravelAvatar.HUMAN_LEVEL,
             FishingService.TANK_CAPACITY, FishingService.AQUARIUM_CAPACITY,
-            VoyageService.STOPS, VoyageService.BAY_TRIPS, CatStyles.LIMIT
+            VoyageService.STOPS, VoyageService.BAY_TRIPS, CatStyles.LIMIT, KitchenService.RECIPES
     );
 
     public record Reward(

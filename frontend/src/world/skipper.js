@@ -1,3 +1,4 @@
+import { isWorking } from '../kitchen/pantry.js'
 import * as T from 'three'
 import { group, cylinder, oval, ring } from './shapes.js'
 import { model } from './lifeShapes.js'
@@ -74,7 +75,7 @@ export function createSkipper(scene, invalidate) {
   return {
     sync(state) {
       const id = state.expedition
-      root.visible = !!id
+      root.visible = !!id && !isWorking(state)
       if (route !== id) {
         clearTimeout(greeting)
         wave = false

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { box, cylinder, group, mesh, tau } from './shapes.js'
+import { batch, box, cylinder, group, mesh, oval, place, tau } from './shapes.js'
 import { bead, board, leaf, turned } from './miniature.js'
 import { fabric } from './tailoring.js'
 import { cocoa, ivory, oak, rod, sides } from './lifeShapes.js'
@@ -10,7 +10,7 @@ const timber = 0xc97a39
 const iron = 0x503426
 const red = 0xef3925
 export const kettle = [-0.089, 1.029, 0.178]
-export const stallLights = [[-0.538, 1.208, 0.288, 0.523, 0.752]]
+export const stallLights = sides.map((s) => [s * 0.554, 1.259, 0.308, 0.44, 0.752])
 
 function wheel(body, x, z, radius) {
   const hub = group(body, x, radius + 0.024, z)
@@ -149,9 +149,10 @@ function serving(body) {
   cylinder(body, ivory, 0.389, 0.876, 0.12, 0.084, 0.069, 0.17)
   cylinder(body, 0x8b4c32, 0.389, 0.962, 0.12, 0.07, 0.06, 0.003)
   mesh(body, new T.TorusGeometry(0.047, 0.011, 6, 12), ivory, 0.476, 0.878, 0.12)
-  const [x, y, z] = stallLights[0]
-  lantern(body, x, y, z, 0.763)
-  rod(body, iron, [x, y + 0.264, z], [x, 1.719, z], 0.009)
+  for (const [x, y, z] of stallLights) {
+    lantern(body, x, y, z, 0.605)
+    rod(body, iron, [x, y + 0.195, z], [x, 1.645, z], 0.009)
+  }
 }
 
 // 可移动餐车的轮毂、备菜篮、摊篷和挂灯都在同一局部坐标中。
@@ -178,7 +179,159 @@ export function streetCart(body) {
     ])
     board(body, i % 2 ? 0xff7257 : ivory, x + 0.016, 0.75, 0.34, 0.032, 0.006, 0.164)
   }
+  for (const x of [-0.261, 0.446]) {
+    cylinder(body, iron, x, x < 0 ? 0.289 : 0.141, 0, 0.038, 0.038, 0.817, 12).rotation.x = Math.PI / 2
+    board(body, timber, x, x < 0 ? 0.307 : 0.214, 0, 0.105, x < 0 ? 0.075 : 0.17, 0.513)
+  }
   provisions(body)
-  canopy(body)
+  catEmblem(body)
+  gardenCrate(body)
+  chalkMenu(body)
+  backShelf(body)
   serving(body)
+}
+
+// 双面猫咪木招牌。远景靠轮廓识别，放大后能看见小围巾、胡须及铃铛。
+function catEmblem(body) {
+  const root = group(body, 0, 1.889, 0.184)
+  for (const s of sides) {
+    board(root, timber, s * 0.128, -0.033, 0, 0.042, 0.197, 0.063)
+    cylinder(root, 0xf6a139, s * 0.121, 0.19, 0, 0.011, 0.096, 0.14, 10).rotation.z = -s * 0.34
+    for (const d of sides)
+      cylinder(root, 0xff9384, s * 0.13, 0.187, d * 0.033, 0.002, 0.052, 0.097, 8).rotation.z = -s * 0.338
+  }
+  oval(root, 0xffb945, 0, 0.084, 0, 0.248, 0.163, 0.094)
+  for (const s of sides) {
+    const face = group(root, 0, 0.097, 0, s < 0 ? Math.PI : 0)
+    oval(face, ivory, 0, -0.027, 0.045, 0.202, 0.126, 0.059)
+    for (const d of sides) {
+      oval(face, iron, d * 0.068, -0.012, 0.102, 0.013, 0.019, 0.009)
+      oval(face, 0xff9172, d * 0.114, -0.051, 0.094, 0.025, 0.013, 0.008)
+      for (let i = 0; i < 2; i++)
+        oval(face, 0xe48c32, d * 0.162, 0.024 - i * 0.046, 0.071, 0.032, 0.011, 0.011).rotation.set(
+          0,
+          d * 0.56,
+          d * 0.27
+        )
+      const mouth = new T.TorusGeometry(0.019, 0.005, 5, 11, Math.PI)
+      mesh(face, mouth, iron, d * 0.019, -0.039, 0.105).rotation.z = Math.PI
+    }
+    for (let i = -1; i <= 1; i++) {
+      const stripe = oval(face, 0xec7e24, i * 0.05, 0.077, 0.076, 0.012, 0.038, 0.009)
+      stripe.rotation.set(-0.55, 0, i * -0.118)
+    }
+    board(face, red, 0, -0.157, 0.038, 0.207, 0.039, 0.074, 0.017)
+    bead(face, brass, 0, -0.18, 0.084, 0.034)
+  }
+}
+
+function gardenCrate(body) {
+  const bucket = group(body, -0.781, 0.676, -0.154, 0.117)
+  for (const s of sides) {
+    board(bucket, timber, 0, 0.069, s * 0.155, 0.327, 0.097, 0.017)
+    board(bucket, 0xe7aa54, s * 0.149, 0.069, 0, 0.024, 0.131, 0.339)
+  }
+  for (let i = 0; i < 7; i++) {
+    const a = (i * tau) / 7
+    oval(
+      bucket,
+      i % 2 ? 0xff8a12 : 0xf46a0d,
+      0.05 * Math.sin(a),
+      0.142,
+      0.037 + 0.05 * Math.cos(a),
+      0.055,
+      0.088,
+      0.051
+    )
+  }
+  cylinder(bucket, 0x536d22, 0, 0.239, 0.037, 0.017, 0.024, 0.083, 7).rotation.z = -0.24
+  leaf(bucket, 0x85ba37, 0, 0.25, 0.037, 0.109, 0.05, 1.09)
+  for (let i = 0; i < 3; i++) {
+    const t = group(bucket, -0.098 + i * 0.093, 0.155, -0.085)
+    oval(t, 0xf63219, 0, 0, 0, 0.051, 0.049, 0.051)
+    for (const s of sides) leaf(t, 0x77a32f, 0, 0.043, 0, 0.042, 0.018, s * 1.12)
+  }
+  const herbs = group(body, 0.702, 0.009, -0.208)
+  cylinder(herbs, 0xce5a2a, 0, 0.127, 0, 0.139, 0.092, 0.236, 12)
+  cylinder(herbs, 0xef8247, 0, 0.232, 0, 0.152, 0.152, 0.048, 12)
+  cylinder(herbs, cocoa, 0, 0.258, 0, 0.134, 0.134, 0.009, 12)
+  for (let i = 0; i < 9; i++) {
+    const sprig = group(herbs, 0, 0.249, 0, i * 2.4)
+    const h = 0.188 + 0.085 * Math.sin(i * 7)
+    leaf(sprig, i % 2 ? 0x619424 : 0x94b922, 0, 0.03, 0.039, h, 0.051, 0.009, 1.121)
+    if (i % 2) continue
+    rod(sprig, 0x579824, [0, 0, 0], [0, h, 0.074], 0.007)
+    for (let j = 0; j < 5; j++) {
+      const a = (j * tau) / 5
+      bead(sprig, i % 4 ? 0xff8490 : ivory, 0.033 * Math.sin(a), h + 0.028 * Math.cos(a), 0.074, 0.024)
+    }
+    bead(sprig, brass, 0, h, 0.093, 0.021)
+  }
+}
+
+function chalkMenu(body) {
+  const frame = group(body, 0.751, 0.305, 0.261, 0.579)
+  frame.rotation.x = -0.178
+  board(frame, 0xeda551, 0, 0, 0, 0.334, 0.417, 0.054)
+  board(frame, 0x253e36, 0, 0, 0.027, 0.292, 0.372, 0.014)
+  for (const s of sides) {
+    board(frame, oak, 0.139 * s, -0.215, 0, 0.035, 0.181, 0.048)
+    oval(frame, brass, 0.134 * s, 0.168, 0.035, 0.012, 0.012, 0.004)
+  }
+  // 粉笔勾出的胡萝卜汤，文字用短笔画概括，避免依赖字体和贴图。
+  for (const s of sides) {
+    board(frame, ivory, s * 0.055, 0.131, 0.039, 0.013, 0.052, 0.007).rotation.z = -0.235
+    board(frame, ivory, s * 0.102, 0.04, 0.039, 0.043, 0.017, 0.007)
+  }
+  oval(frame, 0xe9783b, 0, 0.033, 0.039, 0.086, 0.064, 0.006)
+  board(frame, 0x253e36, 0, 0.078, 0.041, 0.179, 0.047, 0.015)
+  board(frame, ivory, 0, 0.053, 0.052, 0.187, 0.012, 0.006)
+  for (let i = 0; i < 3; i++) {
+    board(
+      frame,
+      i === 0 ? 0xffb041 : ivory,
+      -0.033,
+      -0.062 - i * 0.039,
+      0.038,
+      0.107 + 0.024 * i,
+      0.008,
+      0.006
+    )
+    bead(frame, 0xffbf51, 0.091, -0.062 - i * 0.039, 0.037, 0.011)
+  }
+}
+
+function backShelf(body) {
+  board(body, 0x823e1b, 0, 0.897, -0.348, 1.173, 0.31, 0.056)
+  board(body, timber, 0, 1.053, -0.311, 1.205, 0.066, 0.219)
+  for (const s of sides) {
+    board(body, 0xe3a44d, 0.567 * s, 1.311, -0.349, 0.057, 0.571, 0.057)
+    oval(body, brass, 0.567 * s, 1.466, -0.314, 0.018)
+  }
+  for (let i = 0; i < 5; i++) {
+    const x = 0.116 + i * 0.091
+    cylinder(body, [ivory, 0xb4c976, 0xd67131, 0xffcf46, ivory][i], x, 1.143, -0.276, 0.037, 0.036, 0.122, 11)
+    cylinder(body, 0xa75b2b, x, 1.209, -0.276, 0.034, 0.034, 0.022, 10)
+  }
+}
+
+export function cartMotion(body) {
+  const cloth = new T.Group()
+  canopy(cloth)
+  const roof = place(body, batch(cloth), 0, 0, 0)
+  const panel = new T.Group()
+  for (let i = 0; i < 7; i++) {
+    board(panel, i % 2 ? 0x85a168 : 0x789663, (i - 3) * 0.15, -0.184, 0, 0.148, 0.368, 0.027)
+  }
+  for (const s of sides) {
+    board(panel, 0xb56a39, 0, s * 0.154 - 0.184, 0, 1.071, 0.059, 0.041)
+    board(panel, iron, s * 0.372, -0.058, -0.024, 0.042, 0.13, 0.025)
+    oval(panel, brass, s * 0.372, -0.102, -0.044, 0.013, 0.013, 0.004)
+  }
+  const shutter = place(body, batch(panel), 0, 1.469, -0.371)
+  return (time, wind, night) => {
+    // 挂帘与后窗共用车身局部坐标，昼开夜合，留一条透光缝隙。
+    roof.rotation.z = 0.008 * Math.sin(time * 1.9) * (1 + wind)
+    shutter.rotation.x = 0.055 + 1.31 * (1 - night)
+  }
 }

@@ -22,6 +22,7 @@ export const titles = {
   aquarium: '我的鱼缸',
   room: '我的小屋',
   kitchen: '小屋厨房',
+  pantry:'食材仓库', recipe:'暖心胡萝卜汤', shots:'厨房取景',
   lens: '拉近看看',
   upgrade: '小屋升级',
   shop: '小岛商店',

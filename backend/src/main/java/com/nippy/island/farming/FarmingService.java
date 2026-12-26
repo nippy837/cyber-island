@@ -128,7 +128,7 @@ public final class FarmingService {
         island.setXp(island.getXp() + seed.xp());
         if (seed.vegetable()) {
             farm.setHarvests(farm.getHarvests() + 1);
-            farm.setProduce(farm.getProduce() + 1);
+            farm.getKitchen().collect(ripe.plot().kind());
             if (farm.getHarvests() == 1) {
                 island.getLife().addMemory(now.toInstant().toEpochMilli(), "菜园第一次丰收，摘下了" + seed.name() + "。");
             }
@@ -166,6 +166,7 @@ public final class FarmingService {
         int index = Integer.parseInt(value);
         long timestamp = now.toInstant().toEpochMilli();
         require(island.getAppleReadyAt().get(index) <= timestamp, "等苹果变红再摘吧");
+        island.getFarm().getKitchen().collect("apple");
         island.setCoins(island.getCoins() + APPLE_COINS);
         island.setXp(island.getXp() + APPLE_XP);
         island.getAppleReadyAt().set(index, timestamp + TimeUnit.SECONDS.toMillis(APPLE_SECONDS));

@@ -37,6 +37,7 @@ export function createLifeScene(scene, kitten, invalidate, anchors) {
     summon: cat.summon,
     motion: cat.motion,
     travel: cat.travel,
+    kitchenTrip: cat.kitchenTrip,
     walkTo: cat.walkTo,
     greetSkipper: () => skipper?.greet(),
     dispose: () => skipper?.dispose(),

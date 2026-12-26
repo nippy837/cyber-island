@@ -82,7 +82,7 @@ export function createLens(renderer) {
         gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>
       }`,
-    })
+    }),
   )
   quad.frustumCulled = false
   scene.add(quad)
@@ -94,7 +94,7 @@ export function createLens(renderer) {
     uniforms.picture.value = uniforms.depths.value = null
     release = null
   }
-  function render(world, view, quality) {
+  function render(world, view, quality, blurScale = 1) {
     const camera = view.camera
     const span = Math.min(camera.right - camera.left, camera.top - camera.bottom)
     const amount =
@@ -121,7 +121,7 @@ export function createLens(renderer) {
     uniforms.focus.value = view.distance - camera.near
     uniforms.cameraRange.value = camera.far - camera.near
     uniforms.stepSize.value.set(1 / size.x, 1 / size.y)
-    uniforms.maxRadius.value = Math.min(9, 0.009 * Math.min(size.x, size.y))
+    uniforms.maxRadius.value = blurScale * Math.min(9, 0.009 * Math.min(size.x, size.y))
     uniforms.plane.value = T.MathUtils.clamp(span * 0.232, 0.343, 0.685)
     renderer.setRenderTarget(target)
     renderer.render(world, camera)

@@ -57,17 +57,6 @@ public final class PetService {
         }
     }
 
-    // 额外的收成只用来陪伴小猫，不再兑换第二份金币或经验。
-    public static void soup(IslandEntity island) {
-        LifeState life = island.getLife();
-        require(life.getHouseLevel() >= 2, "先把小屋升到二阶");
-        int count = island.getFarm().getProduce();
-        require(count > 0, "先去菜园收一份菜吧");
-        island.getFarm().setProduce(count - 1);
-        life.setBond(life.getBond() + 2);
-        life.setCatHint(life.getCatName() + "把汤喝得干干净净，又蹭了蹭你的手。");
-    }
-
     public static void feed(IslandEntity island, long now) {
         int crumbs = island.getCollection().getOrDefault("crumbs", 0);
         require(crumbs > 0, "没有面包屑了，留心海鸥带回的小礼物");

@@ -30,8 +30,10 @@ public final class SceneView {
                 period.wonder(timestamp), treeDays, treeTarget,
                 LayoutService.visibleLayout(life, target.getPlaced()), life.getHidden(), life.getTrophies(), target.getCatLook());
 
+        var kitchen = target.getFarm().getKitchen();
         return new VisitVO.Destination(username, target.getName(), day, target.getPlots(), target.getPlaced(),
                 target.getAppleReadyAt(), timestamp, target.level(), scene, target.getFarm().getBeds(),
-                username == null ? null : FarmingService.stolen(target));
+                username == null ? null : FarmingService.stolen(target),
+                kitchen.getJob() != null && timestamp < kitchen.getJob().readyAt(), kitchen.isTable());
     }
 }

@@ -13,6 +13,7 @@ import {
   Soup,
   Telescope,
 } from '@lucide/vue'
+import { isWorking } from '../kitchen/pantry.js'
 import { perks } from './perks.js'
 
 const props = defineProps({ island: Object, page: String, own: Boolean, busy: Boolean, loaded: Boolean })
@@ -79,10 +80,13 @@ const furniture = computed(() =>
     <strong>{{ level < 2 ? '花园小屋有一间厨房' : '给' + island.life.catName + '煮碗蔬菜汤' }}</strong>
     <small>1 份菜 · 亲密 +2　现有 {{ island.farm.produce }} 份菜</small>
     <button v-if="level < 2" class="primary" @click="emit('open', 'upgrade')">看看厨房</button>
+    <button v-else-if="isWorking(island)" class="primary" @click="emit('open','cart')">去看小猫做饭</button>
     <button v-else-if="island.farm.produce" class="primary" :disabled="busy" @click="emit('cook')">
       煮汤
     </button>
     <button v-else class="primary" @click="emit('open', 'grow', island.plots.length)">去菜园</button>
+    <div class="between"><button class="pill" @click="emit('open','pantry')">食材仓库</button>
+    <button class="pill" @click="emit('open','recipe')">暖心胡萝卜汤</button></div>
   </div>
   <div class="room-card" v-else-if="page === 'upgrade'">
     <img class="cabin" :src="'/art/house-' + (next ? level + 1 : level) + '.webp'" alt="" />

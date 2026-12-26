@@ -70,7 +70,7 @@ public class IslandPatchVO {
     // 展示的装饰
     private List<String> placed;
 
-    IslandPatchVO(IslandEntity island, long timestamp, IslandChange change) {
+    IslandPatchVO(IslandEntity island, long timestamp, IslandChange change, boolean cooked) {
         revision = island.getRevision();
         serverTime = timestamp;
         feedback = island.getFeedback();
@@ -99,6 +99,9 @@ public class IslandPatchVO {
         }
         if (change.includeLife()) {
             life = IslandVO.Life.of(island);
+        }
+        if (cooked || change.action() == IslandActionDTO.Type.PICK_APPLE) {
+            farm = island.getFarm();
         }
         // 生活操作中的升级、烹饪与浇水也可能改变地块。
         if (change.action() == null) {

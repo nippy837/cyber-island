@@ -9,6 +9,7 @@ import com.nippy.island.goal.GoalArchiveService;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.inventory.InventoryEntity;
 import com.nippy.island.inventory.InventoryService;
+import com.nippy.island.kitchen.KitchenService;
 import com.nippy.island.life.LifeDTO;
 import com.nippy.island.life.LifeService;
 import com.nippy.island.nature.GullService;
@@ -70,7 +71,10 @@ public class IslandService {
         IslandVO result = transactions.execute(status -> {
             ZonedDateTime now = ZonedDateTime.now(ZONE);
             IslandEntity island = store.load(islandId);
-            if (IslandNature.advance(island, now.toInstant().toEpochMilli()) && !store.trySave(island)) {
+            long timestamp = now.toInstant().toEpochMilli();
+            boolean advanced = IslandNature.advance(island, timestamp);
+            boolean cooked = KitchenService.finish(island, timestamp);
+            if ((advanced || cooked) && !store.trySave(island)) {
                 return null;
             }
 
@@ -91,6 +95,10 @@ public class IslandService {
     }
 
     public IslandVO full(IslandEntity island, ZonedDateTime now) {
+        // 访友返航和并发重读也会返回自己的完整存档。
+        if (KitchenService.finish(island, now.toInstant().toEpochMilli())) {
+            store.save(island);
+        }
         walletService.load(island);
         inventoryService.load(island);
         inventoryService.loadLayout(island, false, true);
@@ -135,6 +143,7 @@ public class IslandService {
         long timestamp = now.toInstant().toEpochMilli();
         IslandEntity island = store.load(islandId, revision);
         boolean advanced = IslandNature.advance(island, timestamp);
+        boolean cooked = KitchenService.finish(island, timestamp);
         IslandActionDTO.Type type = action == null ? null : action.type();
         boolean stock = life != null || island.getLife().isTreeMatured() || type == IslandActionDTO.Type.PICK_GULL
                 || type == IslandActionDTO.Type.BUY || type == IslandActionDTO.Type.TOGGLE;
@@ -143,7 +152,7 @@ public class IslandService {
                     case LAYOUT, STOW, RESTORE, RESET_ITEM, RESET_LAYOUT, UNDO_LAYOUT, BUILD, LAND, TANK -> true;
                     default -> false;
                 };
-        boolean includeLife = advanced || stock || type == IslandActionDTO.Type.HARVEST;
+        boolean includeLife = advanced || cooked || stock || type == IslandActionDTO.Type.HARVEST;
         WalletEntity wallet = walletService.load(island);
         Map<String, InventoryEntity> items = stock ? inventoryService.load(island) : Map.of();
         if (includeLife) {
@@ -186,7 +195,7 @@ public class IslandService {
         }
 
         //4、只返回本次变化
-        return new IslandPatchVO(island, timestamp, change);
+        return new IslandPatchVO(island, timestamp, change, cooked);
     }
 
     // 乐观锁更新成功后才归档，照片、纪念树与本次存档一起提交

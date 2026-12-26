@@ -16,6 +16,7 @@ export function useTrip(
     crossSea({
       name: island.value.routes[trip.route]?.name ?? '潮汐湾',
       expedition: trip.route,
+      farm: island.value.farm,
       encounterFish: trip.fish,
       placed: [...island.value.placed],
       plots: [null, null, null],
@@ -60,12 +61,14 @@ export function useTrip(
     if (!active.value) return sailHome('航程已在另一台设备结束')
     const { placed, life } = island.value
     if (
+      island.value.farm !== destination.value.farm ||
       next.fish !== destination.value.encounterFish ||
       JSON.stringify(destination.value.life.catLook) !== JSON.stringify(life.catLook) ||
       placed.join() !== destination.value.placed.join()
     ) {
       destination.value = {
         ...destination.value,
+        farm:island.value.farm,
         encounterFish: next.fish,
         placed: [...placed],
         life: { catLook: life.catLook },

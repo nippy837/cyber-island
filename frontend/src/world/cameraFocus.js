@@ -113,7 +113,7 @@ export function createFocus(scene, anchors, kitten) {
         sightline.direction.set(
           Math.sin(angle) * Math.cos(tilt),
           Math.sin(tilt),
-          Math.cos(angle) * Math.cos(tilt)
+          Math.cos(angle) * Math.cos(tilt),
         )
         let cost = Math.abs(offset) + raise * 7
         if (cost >= best) continue
@@ -134,6 +134,7 @@ export function createFocus(scene, anchors, kitten) {
   }
 
   function indoor(id, room, view) {
+    if (id === 'table') return { point: point.set(0.2, 1.06, -1.22), size: 2.11, yaw: 0.32, pitch: 0.31 }
     if (id === 'watch') {
       const tank = room.scene.getObjectByName('room:aquarium')
       if (!tank?.visible) return

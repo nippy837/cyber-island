@@ -15,6 +15,7 @@ import com.nippy.island.home.IslandService;
 import com.nippy.island.home.IslandStore;
 import com.nippy.island.home.IslandVO;
 import com.nippy.island.home.model.CatLook;
+import com.nippy.island.home.model.FarmState;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.home.model.LifeState;
 import com.nippy.island.home.model.TravelAvatar;
@@ -189,6 +190,8 @@ public class HarborService {
                 yield "帮花圃和菜园浇了水，剩余时间缩短了四分之一。";
             }
             case FEED -> {
+                var job = target.getFarm().getKitchen().getJob();
+                require(job == null || job.readyAt() <= now, "小猫正在掌勺，稍后再来吧");
                 int count = home.getCollection().getOrDefault("crumbs", 0);
                 require(count > 0, "还没有面包屑，留意海鸥送的礼物");
                 home.getCollection().put("crumbs", count - 1);
@@ -255,13 +258,17 @@ public class HarborService {
             // 本次展示的出行形象
             VisibleAvatar avatar,
             // 当前穿戴的小猫服饰
-            List<String> outfit
+            List<String> outfit,
+            // 只缓存在服务端，心跳按当前时间判断小猫能否出现在码头。
+            long cookingUntil
     ) {
-        static Appearance of(long revision, TravelAvatar avatar, CatLook look, int level, List<String> placed) {
+        static Appearance of(long revision, TravelAvatar avatar, CatLook look, int level,
+                             List<String> placed, FarmState farm) {
             TravelAvatar visible = avatar.visible(level);
             boolean cat = "cat".equals(visible.type());
+            var job = farm.getKitchen().getJob();
             return new Appearance(revision, new VisibleAvatar(visible, cat ? look : null),
-                    cat ? ShopService.outfit(placed) : List.of());
+                    cat ? ShopService.outfit(placed) : List.of(), cat && job != null ? job.readyAt() : 0L);
         }
     }
 
@@ -287,7 +294,8 @@ public class HarborService {
             // 本次展示的出行形象
             VisibleAvatar avatar,
             // 小猫穿戴的服饰
-            List<String> outfit
+            List<String> outfit,
+            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean cooking
     ) {
     }
 
@@ -310,7 +318,7 @@ public class HarborService {
     public void dock(IslandOwner owner, VisitVO visit) {
         IslandVO home = visit.home();
         Appearance appearance = Appearance.of(home.revision(), home.life().progress().getAvatar(),
-                home.life().catLook(), home.level(), home.placed());
+                home.life().catLook(), home.level(), home.placed(), home.farm());
         berths.put(owner.username(), new Berth(visit.destination().username(), owner.context(), appearance,
                 System.currentTimeMillis(), 0L));
     }
@@ -345,7 +353,7 @@ public class HarborService {
         VisitVO.Destination destination = visiting ? SceneView.of(host, target, ZonedDateTime.now(ZONE)) : null;
         // 岛主刚换装时，下一次心跳可能还没到。码头与岛上小猫使用同一次查询，避免同屏显示新旧两身。
         Appearance hostAppearance = visiting ? Appearance.of(target.getRevision(), target.getLife().getAvatar(),
-                target.getCatLook(), target.level(), target.getPlaced()) : appearance;
+                target.getCatLook(), target.level(), target.getPlaced(), target.getFarm()) : appearance;
 
         //2、仅返回同一座岛的角色，不暴露会话标识和其他岛的动向
         long waveUntil = previous != null && previous.host().equals(host) ? previous.waveUntil() : 0L;
@@ -357,7 +365,8 @@ public class HarborService {
                 .filter(entry -> entry.getValue().host().equals(host))
                 .map(entry -> {
                     Appearance shown = entry.getKey().equals(host) ? hostAppearance : entry.getValue().appearance();
-                    return new Person(entry.getKey(), entry.getValue().waveUntil() > now, shown.avatar(), shown.outfit());
+                    return new Person(entry.getKey(), entry.getValue().waveUntil() > now, shown.avatar(),
+                            shown.outfit(), now < shown.cookingUntil());
                 })
                 .sorted(Comparator.comparing(Person::username))
                 .toList();
@@ -378,6 +387,6 @@ public class HarborService {
         }
 
         return Appearance.of(home.getRevision(), home.getLife().getAvatar(), home.getCatLook(),
-                home.level(), home.getPlaced());
+                home.level(), home.getPlaced(), home.getFarm());
     }
 }

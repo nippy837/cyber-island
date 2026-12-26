@@ -24,6 +24,7 @@ import { createCamera } from './camera.js'
 import { cameraInput } from './cameraInput.js'
 import { createFocus } from './cameraFocus.js'
 import { createWaterTouch } from './cameraWater.js'
+import { isWorking } from '../kitchen/pantry.js'
 import { createInterior } from './interior.js'
 
 function buildDecorations(scene) {
@@ -108,7 +109,7 @@ function atmosphere(scene, house, chimney, birds) {
     cloud.material.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <opaque_fragment>',
-        `diffuseColor.a*=smoothstep(.02,.36,abs(normal.z));\n#include <opaque_fragment>`
+        `diffuseColor.a*=smoothstep(.02,.36,abs(normal.z));\n#include <opaque_fragment>`,
       )
     }
     cloud.scale.setScalar(s)
@@ -117,7 +118,7 @@ function atmosphere(scene, house, chimney, birds) {
   const smoke = Array.from({ length: 5 }, () => {
     const obj = new T.Mesh(
       new T.SphereGeometry(1, 10, 7),
-      new T.MeshBasicMaterial({ color: 0xfff9ee, transparent: true, depthWrite: false })
+      new T.MeshBasicMaterial({ color: 0xfff9ee, transparent: true, depthWrite: false }),
     )
     obj.userData.part = 'smoke'
     house.add(obj)
@@ -157,11 +158,11 @@ function marker(callback) {
 
 export function createScene(
   canvas,
-  { reduced, onMove, onGarden, onTalk, onPick, onDrag, onLootMove, onBoatMove, onEdit, onFishMove }
+  { reduced, onMove, onGarden, onTalk, onPick, onDrag, onLootMove, onBoatMove, onEdit, onFishMove },
 ) {
   const quality = createQuality(
     displayMode.value,
-    navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4
+    navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4,
   )
   const renderer = new T.WebGLRenderer({
     canvas,
@@ -223,7 +224,7 @@ export function createScene(
   const moveBoat = marker(onBoatMove)
   const plantAt = createNursery(flower)
   const flowers = plotX.map((x, i) => plantAt(plots, [x, 0.186, 0], 'flower' + i))
-  const clock = { last: performance.now(), elapsed: 0, gust: 0, room: 0 }
+  const clock = { window: 0, last: performance.now(), elapsed: 0, gust: 0, room: 0 }
   let room, previousView, island, transition, waterTouch
   let changed = false,
     indoors = false,
@@ -242,8 +243,13 @@ export function createScene(
     isDark = false
   // 相册和陪伴总是显示外景，退出时仍回到原来的室内机位。
   const inRoom = () => indoors && !previousView
-  const activeView = () => (inRoom() ? inside : outside)
-  const activeScene = () => (inRoom() ? room.scene : scene)
+  let serverClock = 0,
+    kitchen,
+    inCart = false,
+    retire,
+    generation = 0
+  const activeView = () => (inCart ? kitchen.view : inRoom() ? inside : outside)
+  const activeScene = () => (inCart ? kitchen.scene : inRoom() ? room.scene : scene)
   const zone = new T.Vector3()
   function project(x, y, z) {
     zone.set(x, y, z).project(camera)
@@ -255,6 +261,7 @@ export function createScene(
     height = Math.max(1, canvas.clientHeight)
     outside.resize(width, height)
     inside.resize(width, height)
+    kitchen?.resize(width, height)
     renderer.setPixelRatio(quality.ratio(devicePixelRatio || 1, width * height))
     renderer.setSize(width, height, false)
     invalidate()
@@ -286,6 +293,19 @@ export function createScene(
     clock.last = now
     if (still && !dirty) return
     if (still) transition?.cancel()
+    if (inCart) {
+      const moved = kitchen.tick(now, dt, still, quality.quality, isDark, climate)
+      if (moved || dirty) onMove(null, kitchen.view.changed())
+      if (kitchen.sea.due(now, quality.quality, dirty || still)) {
+        animateOutside(now, Math.min(0.22, (now - clock.window) / 1000), still, ease)
+        clock.window = now
+        kitchen.sea.render(now, quality.quality, scene, anchors, kitten)
+      }
+      dirty = false
+      setFurFrame(renderer, still ? 0 : now / 1000, quality.quality)
+      lens.render(kitchen.scene, kitchen.view, quality.quality, 0.38)
+      return
+    }
     if (inRoom()) {
       if (!still) clock.room += dt
       room.tick(clock.room, dt, still)
@@ -296,6 +316,11 @@ export function createScene(
       lens.render(room.scene, inside, quality.quality)
       return
     }
+    animateOutside(now, dt, still, ease)
+    lens.render(scene, outside, quality.quality)
+  }
+
+  function animateOutside(now, dt, still, ease) {
     if (!still) clock.elapsed += dt
     const time = clock.elapsed
     const deltaNight = Number(isDark) - night
@@ -335,7 +360,7 @@ export function createScene(
     if (harvestAt != null && !still && time - harvestAt > 4.48) endHarvest()
     harbor.tick(time, still)
     focus.follow(outside)
-    if (outside.tick(dt, still) || dirty) {
+    if (!inCart && (outside.tick(dt, still) || dirty)) {
       changed = outside.changed()
       const marker =
         !home.visible || changed || editor.active()
@@ -343,7 +368,7 @@ export function createScene(
           : project(
               plots.position.x,
               plots.position.y + (island?.plots.some(Boolean) ? 1.35 : 0.83),
-              plots.position.z
+              plots.position.z,
             )
       onMove(marker, changed)
     }
@@ -372,6 +397,7 @@ export function createScene(
       rim.intensity = 0.81
     }
     updateSea(breeze, night, cloud, wind, snow, home.visible, climate.solar, anchors)
+    if (inCart) return
     const pins = home.visible && !changed && !editor.active()
     moveLoot(pins ? delivery.marker(project) : null)
     if (pins && island?.life?.biteAt) {
@@ -380,7 +406,6 @@ export function createScene(
     } else moveFish(null)
     moveBoat(pins ? voyage.marker(project) : null)
     setFurFrame(renderer, still ? 0 : clock.elapsed, quality.quality)
-    lens.render(scene, outside, quality.quality)
   }
 
   const events = new AbortController()
@@ -395,7 +420,7 @@ export function createScene(
       cancelWarmup()
       cancelInput()
     },
-    { signal: events.signal }
+    { signal: events.signal },
   )
   canvas.addEventListener(
     'webglcontextrestored',
@@ -407,7 +432,7 @@ export function createScene(
       warmup()
       invalidate()
     },
-    { signal: events.signal }
+    { signal: events.signal },
   )
   // 面板只接管输入。整个页面不可见时才暂停，回来时不快进角色动作。
   document.addEventListener(
@@ -424,7 +449,7 @@ export function createScene(
         invalidate()
       }
     },
-    { signal: events.signal }
+    { signal: events.signal },
   )
   // 拾取仅遍历当前画面。家具、隐藏的树木、编辑辅助线和雨雪不会穿透另一场景。
   function hit(point) {
@@ -453,7 +478,7 @@ export function createScene(
   function travel(id) {
     if (!Object.hasOwn(islands, id) || !home.visible || inRoom() || previousView || editor.active())
       return false
-    if (!island?.rules) return focusArea(id)
+    if (!island?.rules || isWorking(island)) return focusArea(id)
     interrupt()
     endHarvest()
     if (!lifeScene.travel(id)) return false
@@ -466,6 +491,10 @@ export function createScene(
   function tap(point, pointerType) {
     const contact = hit(point)
     let part = contact?.part || 'sea'
+    if (inCart) {
+      if (contact) onTalk('cart:' + part, point)
+      return
+    }
     if (island?.expedition && part === 'skipper') {
       lifeScene.greetSkipper()
       invalidate()
@@ -482,6 +511,10 @@ export function createScene(
         const start = motion?.destination || motion?.region
         const to = bridge ? (start === bridge.to ? bridge.from : bridge.to) : part.slice(5)
         if (!travel(to)) onTalk('blocked', point)
+        return
+      }
+      if (part === 'foodCart' && island?.rules) {
+        onTalk('cart', point)
         return
       }
       if (part.startsWith('food') && anchors[part]) {
@@ -535,6 +568,7 @@ export function createScene(
     invalidate()
   }
   function interrupt() {
+    if (inCart) kitchen.manual()
     returnToGarden = false
     focus.release()
     onDrag()
@@ -549,7 +583,7 @@ export function createScene(
     reduced,
     onDrag: interrupt,
     beginStroke(point) {
-      if (previousView || !island?.rules || island.expedition) return
+      if (inCart || isWorking(island) || previousView || !island?.rules || island.expedition) return
       const inside = inRoom()
       const part = inside ? 'room:cat' : 'cat'
       if (hit(point)?.part !== part) return
@@ -562,7 +596,7 @@ export function createScene(
       }
     },
     beginEdit(point) {
-      if (indoors || previousView || !canEdit || !home.visible) return false
+      if (inCart || indoors || previousView || !canEdit || !home.visible) return false
       const part = hit(point)?.part
       if (!editor.has(part)) return false
       interrupt()
@@ -602,14 +636,57 @@ export function createScene(
     warmId = null
   }
   function warmup() {
-    if (contextLost || indoors || document.hidden || warmId != null || navigator.deviceMemory <= 2) return
+    if (contextLost || indoors || inCart || document.hidden || warmId != null || navigator.deviceMemory <= 2)
+      return
     const step = () => {
       warmId = null
-      if (document.hidden || indoors) return
+      if (document.hidden || indoors || inCart) return
       room ??= createInterior()
       if (room.prepare()) warmup()
     }
     warmId = window.requestIdleCallback ? window.requestIdleCallback(step) : setTimeout(step, 110)
+  }
+
+  function releaseKitchen() {
+    clearTimeout(retire)
+    kitchen?.dispose()
+    kitchen = null
+  }
+
+  // 一个画布只渲染一个场景。快速返回复用台面和猫咪，长时间离开释放纹理和几何体。
+  function leaveCart() {
+    generation++
+    if (!inCart) return
+    inCart = false
+    if (!isWorking(island)) lifeScene.kitchenTrip('food', true)
+    changeStage()
+    outside.focusArea('food')
+    retire = setTimeout(releaseKitchen, navigator.deviceMemory <= 2 ? 3000 : 30000)
+    warmup()
+  }
+
+  async function enterCart() {
+    if (inCart || indoors || !island?.rules || island.expedition || previousView || editor.active())
+      return false
+    const token = ++generation
+    interrupt()
+    endHarvest()
+    focus.aim('foodCart', outside)
+    invalidate()
+    const [component] = await Promise.all([
+      import('./kitchen/stage.js'),
+      reduced() ? null : new Promise((resolve) => setTimeout(resolve, 730)),
+    ])
+    if (token !== generation || indoors || island.expedition || editor.active()) return false
+    cancelWarmup()
+    clearTimeout(retire)
+    kitchen ??= component.createStage(renderer)
+    kitchen.resize(width, height)
+    kitchen.sync(island, true, serverClock)
+    inCart = true
+    changeStage()
+    kitchen.reset(reduced())
+    return true
   }
 
   const observer = new ResizeObserver(resize)
@@ -628,6 +705,28 @@ export function createScene(
 
   return {
     invalidate,
+    enterCart,
+    leaveCart,
+    kitchenShot(place) {
+      if (!inCart) return
+      kitchen.focus(place)
+      invalidate()
+    },
+    serveMeal() {
+      if (inCart) kitchen.eat()
+      else if (inRoom()) room.react('dinner')
+      invalidate()
+    },
+    deliver(id, instant = false) {
+      if (indoors || inCart || previousView || editor.active() || !island?.rules || island.expedition)
+        return false
+      interrupt()
+      endHarvest()
+      if (!lifeScene.kitchenTrip(id, instant)) return false
+      if (!instant) focus.aim(id === 'food' ? 'walk' : 'walkBack', outside)
+      invalidate()
+      return true
+    },
     backdrop(open) {
       covered = open
       invalidate()
@@ -726,7 +825,7 @@ export function createScene(
             yaw: mode === 'rest' ? -0.12 : 0,
             scale: 1 / (mode === 'rest' ? (width < height ? 0.96 : 1.045) : 0.94),
           },
-          indoors || mode === 'album'
+          indoors || mode === 'album',
         )
       } else if (previousView) {
         outside.move(previousView, indoors)
@@ -737,7 +836,13 @@ export function createScene(
     },
     sync(state, serverTime, dark, conditions, own, seeds) {
       // 减少动态效果时按需绘制。装饰、切岛等存档变化也需要重绘一帧。
+      serverClock = serverTime
       canEdit = own
+      if (inCart && island !== state) {
+        kitchen.sync(state, false, serverTime)
+        dirty = true
+      }
+      if (inCart && reduced()) invalidate()
       if (inRoom() && (island !== state || isDark !== dark)) room.sync(state, dark)
       if (island?.expedition !== state.expedition) waterTouch?.clear()
       if (island !== state) {
@@ -828,7 +933,15 @@ export function createScene(
     reset(newIsland = false) {
       interrupt()
       endHarvest()
+      if (inCart && !newIsland) {
+        kitchen.reset(reduced())
+        invalidate()
+        return
+      }
       if (newIsland) {
+        generation++
+        inCart = false
+        releaseKitchen()
         // 换岛时不沿用上一位岛主屋内的取景、灯光和临时互动。
         indoors = false
         previousView = null
@@ -846,10 +959,12 @@ export function createScene(
     },
     photo() {
       setFurFrame(renderer, reduced() ? 0 : inRoom() ? clock.room : clock.elapsed, quality.quality)
-      lens.render(activeScene(), activeView(), quality.quality)
+      lens.render(activeScene(), activeView(), quality.quality, inCart ? 0.38 : 1)
       return canvas.toDataURL('image/png')
     },
     dispose() {
+      generation++
+      releaseKitchen()
       clearTimeout(harvestTimeout)
       cancelWarmup()
       waterTouch?.clear()
