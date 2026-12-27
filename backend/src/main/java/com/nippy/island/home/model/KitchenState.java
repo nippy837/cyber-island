@@ -12,12 +12,19 @@ import java.util.Map;
 @Setter
 public class KitchenState {
     // 小屋杂蔬汤先用旧菜，最后用正式菜谱所需的胡萝卜。
-    private static final List<String> VEGETABLES = List.of("vegetable", "tomato", "pumpkin", "carrot");
+    private static final List<String> VEGETABLES =
+            List.of("vegetable", "tomato", "pumpkin", "carrot");
 
     private Map<String, Integer> ingredients = new HashMap<>();
     private Map<String, Integer> dishes = new HashMap<>();
     private Job job;
-    // 餐桌上的一碗已经离开库存。以后有第二道料理时改为按菜谱编号存放。
+    private com.nippy.island.kitchen.Restaurant restaurant =
+            new com.nippy.island.kitchen.Restaurant();
+    private Map<String, Integer> prepared = new HashMap<>();
+    private Map<String, Long> firstMade = new HashMap<>();
+    // 旧版仅有 table=true 的存档默认指向胡萝卜汤。
+    private String lastRecipe = "carrotSoup";
+    private String tableRecipe = "carrotSoup";
     private boolean table;
     private int made;
     private Long firstAt;
@@ -30,7 +37,10 @@ public class KitchenState {
     }
 
     public String firstVegetable() {
-        return VEGETABLES.stream().filter(key -> ingredients.getOrDefault(key, 0) > 0).findFirst().orElse(null);
+        return VEGETABLES.stream()
+                .filter(key -> ingredients.getOrDefault(key, 0) > 0)
+                .findFirst()
+                .orElse(null);
     }
 
     public void collect(String key) {

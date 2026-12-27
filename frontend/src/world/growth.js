@@ -138,7 +138,7 @@ export function createGrowth(scene, apples, renderer, project) {
       let changed = foliage(size)
       if (changed) renderer.shadowMap.needsUpdate = true
       fruit.forEach((item, i) => {
-        const age = T.MathUtils.clamp(1 - (state.appleReadyAt[i] - now) / (fruitCycle - 3000), 0, 1)
+        const age = T.MathUtils.clamp(1 - ((state.appleReadyAt?.[i] ?? 0) - now) / ((state.rules?.appleSeconds * 1000 || fruitCycle) - 3000), 0, 1)
         if (item.sync(age, size, renderer)) changed = true
       })
       return changed
@@ -155,7 +155,7 @@ export function createGrowth(scene, apples, renderer, project) {
     },
     // 触屏补偿只作用于仍挂在这棵树上并实际可见的苹果。相机和树木都可以转动。
     nearest(tree, point, radius) {
-      const start = tree === 'tree0' ? 0 : 6
+      const start = tree === 'foodTree' ? 12 : tree === 'tree0' ? 0 : 6
       let candidate = tree
       for (let i = start; i < start + 6; i++) {
         const p = fruit[i].onBranch()

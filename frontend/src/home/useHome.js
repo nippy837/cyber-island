@@ -4,12 +4,12 @@ import { remaining } from '../garden/seeds.js'
 
 // 指引从真实存档推导下一步。玩家随意换顺序、离开页面或中途换装都不必从头做。
 export function nextTask(island, plots, indoor, now) {
-  if (!island?.farm.guide || island.farm.kitchen?.job) return
+  if (!island?.farm.guide || island.farm.kitchen?.job || island.farm.kitchen?.restaurant?.shift) return
   const { life, farm, rules, coins, appleReadyAt } = island
   const start = island.plots.length
   const rows = plots.slice(start)
   const ripe = rows.findIndex((p) => p?.left === 0)
-  const apple = appleReadyAt.findIndex((t) => t <= now)
+  const apple = appleReadyAt.findIndex((t,i) => t <= now && (i<12 || !life.hidden?.includes('foodTree')))
   const step = (n, id, text, arg) => ({ n, id, text, arg })
   if (!farm.produce && !rows.some(Boolean))
     return step(1, 'sow', farm.harvests ? '种一份菜' : '种下第一份菜', start)
@@ -76,6 +76,7 @@ export function useHome(store, ui) {
   watch(username, reset)
 
   function enter() {
+    if (island.value?.farm?.kitchen?.restaurant?.shift) return open('diner')
     if (destination.value || mode.value) return
     close()
     clearFeedback()
@@ -171,7 +172,7 @@ export function useHome(store, ui) {
     }
     leave()
     if (id === 'apple') {
-      scene.value?.lookAtPart('tree' + Math.floor(arg / 6))
+      scene.value?.lookAtPart(arg>=12?'foodTree':'tree' + Math.floor(arg / 6))
       return pickApple(arg)
     }
     if (id === 'grow') return open('grow')

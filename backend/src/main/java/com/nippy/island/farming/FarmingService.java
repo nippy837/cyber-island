@@ -23,7 +23,7 @@ public final class FarmingService {
     public static final int APPLE_SECONDS = 10 * 60;
     public static final int STARTER_SECONDS = 8;
     public static final int FLOWER_BEDS = 3;
-    private static final Pattern APPLE_INDEX = Pattern.compile("[0-9]|1[01]");
+    private static final Pattern APPLE_INDEX = Pattern.compile("[0-9]|1[0-7]");
 
     public record Seed(String name, int seconds, int reward, int xp, boolean vegetable) {
         Seed asVegetable(String label) {
@@ -164,6 +164,7 @@ public final class FarmingService {
     public static void pickApple(IslandEntity island, String value, ZonedDateTime now) {
         require(APPLE_INDEX.matcher(value).matches(), "请选择一颗苹果");
         int index = Integer.parseInt(value);
+        require(index < 12 || !island.getLife().getHidden().contains("foodTree"), "先把果树摆回小岛吧");
         long timestamp = now.toInstant().toEpochMilli();
         require(island.getAppleReadyAt().get(index) <= timestamp, "等苹果变红再摘吧");
         island.getFarm().getKitchen().collect("apple");

@@ -1,8 +1,9 @@
 import * as T from 'three'
 import { model, sides } from '../lifeShapes.js'
-import { box, cylinder, group, partGroup, oval, ring } from '../shapes.js'
+import { box, cylinder, partGroup, oval, ring } from '../shapes.js'
 import { plush, trim } from '../tailoring.js'
 import { finish } from '../interior/finish.js'
+import { fruit } from './produce.js'
 import { spray } from './simmer.js'
 
 const { cos, sin, PI } = Math
@@ -48,7 +49,10 @@ function knife(p) {
 }
 
 export function prep(root) {
-  const carrot = partGroup(root, 'board')
+  const tomato = fruit(root, false)
+  const pumpkin = fruit(root, true)
+  const food = partGroup(root, 'board')
+  const carrot = partGroup(food, 'board')
   const leafy = model(carrot, 'board', -0.193, 0, 0, greens)
   const dirt = model(carrot, 'sink', 0, 0, 0, (p) => {
     for (let i = 0; i < 21; i++) {
@@ -57,7 +61,7 @@ export function prep(root) {
       oval(p, 0x804627, 0.17 - 0.0167 * i, r * sin(a), r * cos(a), 0.011, 0.008, 0.012, true)
     }
   })
-  const slices = Array.from({ length: COUNT }, (_, i) => segment(root, i))
+  const slices = Array.from({ length: COUNT }, (_, i) => ({ item: segment(root, i) }))
   const boardKnife = model(root, 'board', 0, 0, 0, knife)
   const water = new T.Mesh(
     new T.CylinderGeometry(0.015, 0.021, 1, 12),
@@ -71,8 +75,13 @@ export function prep(root) {
     cylinder(p, 0xfff1d7, 0, 0.07, 0, 0.153, 0.153, 0.005, 32)
   })
   const point = new T.Vector3()
-  const chop = (t, i) => step(t, chopTime(i) - 0.03, chopTime(i) + 0.333)
-  return (t, grip) => {
+  return (t, grip, recipe, sway = 0) => {
+    const round = recipe === 'tomatoSoup' ? tomato : recipe === 'pumpkinSoup' ? pumpkin : null
+    const chop = (i) => step(t, chopTime(i) - 0.03, chopTime(i) + 0.333)
+    pumpkin.holder.visible = round === pumpkin && t >= 0
+    tomato.holder.visible = round === tomato && t >= 0
+    carrot.visible = !round && t >= 0 && t < 11.84
+    for (const { item } of slices) item.visible = !round && t >= 0
     const take = step(t, 0.62, 1.62),
       wash = step(t, 2.03, 3.23),
       stop = step(t, 5.7, 6.19)
@@ -83,26 +92,42 @@ export function prep(root) {
     water.scale.y = 0.362 * running
     water.position.set(-1.32, 1.09 - water.scale.y * 0.5, 0.63)
     droplets(t, running)
-    carrot.visible = t >= 0 && t < 11.84
     dirt.scale.setScalar(0.001 + 1 - step(t, 3.68, 5.65))
     dirt.visible = t < 5.65
     leafy.scale.setScalar(1 - step(t, 10.9, 11.51))
-    carrot.position.set(
-      -1.99 + 0.426 * take + 0.244 * wash + 0.92 * move + 0.019 * roll,
-      0.839 + 0.117 * take - 0.19 * wash + 0.014 * roll + 0.19 * sin(move * PI) + 0.01 * move,
+    const height = round?.height ?? 0.061
+    food.position.set(
+      -1.99 + 0.426 * take + 0.244 * wash + 0.92 * move + 0.019 * roll + 0.041 * sway,
+      0.895 +
+        height +
+        0.045 * take -
+        0.241 * wash +
+        0.014 * roll +
+        0.19 * sin(move * PI) +
+        0.016 * move +
+        0.061 * sin(take * PI) -
+        0.019 * sway ** 2,
       0.6 - 0.106 * sin(take * PI) + 0.03 * wash + 0.008 * move
     )
-    carrot.rotation.set(
+    food.rotation.set(
       0.341 * roll,
       0.163 * roll,
-      (1 - wash) * (0.39 + 0.103 * sin(t * 7)) - 0.086 * move
+      round ? -0.12 * sway + 0.22 * roll : (1 - wash) * (0.26 + 0.103 * sin(t * 7)) - 0.086 * move
     )
-    if (carrot.visible) {
+    if (round) {
+      round.crown.position.copy(food.position)
+      round.crown.rotation.copy(food.rotation)
+      round.crown.scale.setScalar(round.radius * (1 - step(t, 7.12, 7.57)))
+      round.crown.visible = t < 7.57
+    }
+    if (t >= 0 && t < 10) {
       for (const side of sides) {
+        const opened = round ? chop(0) : 0
+        const reach = round ? round.radius * (0.86 + 0.98 * opened) : 0.126
         point
-          .set(side * 0.126, -0.01, -0.05)
-          .applyEuler(carrot.rotation)
-          .add(carrot.position)
+          .set(side * reach, -0.01, -0.05 - 0.061 * opened)
+          .applyEuler(food.rotation)
+          .add(food.position)
         grip(
           side,
           point.x,
@@ -139,43 +164,61 @@ export function prep(root) {
     if (boardKnife.visible) {
       const cutIndex = (t - chopTime(0)) / 0.534
       const up = sin(cutIndex * PI) ** 2
-      const x = -0.4 + carrotX(T.MathUtils.clamp(cutIndex, 0, COUNT - 1)) - 0.028
-      boardKnife.position.set(x, 0.715 + 0.158 * up, 0.624)
-      boardKnife.rotation.x = 0.146 * up
+      const index = T.MathUtils.clamp(cutIndex, 0, COUNT - 1)
+      if (round) round.knifePose(boardKnife, index, up)
+      else {
+        boardKnife.position.set(-0.4 + carrotX(index) - 0.028, 0.715 + 0.158 * up, 0.624)
+        boardKnife.rotation.set(0.146 * up, 0, 0)
+      }
       boardKnife.scale.setScalar(knifeIn)
-      grip(1, x, 0.802 + 0.168 * up, 0.487, knifeIn)
+      point.set(0, 0.087, -0.137).applyEuler(boardKnife.rotation).add(boardKnife.position)
+      grip(1, point.x, point.y, point.z, knifeIn)
     }
-    for (const [i, item] of slices.entries()) {
-      item.visible = t >= 0
-      if (!item.visible) continue
-      const cut = chop(t, i)
+    if (t < 0) return
+    const soften = step(t, 15, 23.51)
+    const pieces = round ? round.pieces : slices
+    for (const [i, piece] of pieces.entries()) {
+      const { item } = piece
       const drop = step(t, 13.52 + i * 0.113, 13.99 + i * 0.113)
       const a = i * 2.4 - 0.63 * Math.min(t, 23)
-      point.set(carrotX(i), 0, 0).applyEuler(carrot.rotation).add(carrot.position)
-      item.position.set(
-        lerp(point.x, -0.4 + carrotX(i) + 0.043, cut),
-        lerp(point.y, 0.744 + 0.04 * sin(cut * PI), cut),
-        lerp(point.z, 0.701 + 0.046 * sin(i * 2.5), cut)
-      )
+      if (round) {
+        const size = round.cut(piece, food, chop)
+        item.rotation.x += scoop * sin(i * 4) + drop * PI
+        item.rotation.z += platter.rotation.z * (1 - drop) + 0.4 * sin(i + t * 2) * drop
+        const cookedSize = round === pumpkin ? 0.22 : 0.31
+        item.scale.setScalar(lerp(size, round.radius * 0.56, scoop) * (1 - (1 - cookedSize) * soften))
+        item.scale.y *= 1 - 0.38 * soften
+      } else {
+        const cut = chop(i)
+        point.set(carrotX(i), 0, 0).applyEuler(food.rotation).add(food.position)
+        item.position.set(
+          lerp(point.x, -0.4 + carrotX(i) + 0.043, cut),
+          lerp(point.y, 0.744 + 0.04 * sin(cut * PI), cut),
+          lerp(point.z, 0.701 + 0.046 * sin(i * 2.5), cut)
+        )
+        item.rotation.set(
+          food.rotation.x * (1 - cut) + 0.146 * sin(t * 2.15 + i) * drop,
+          food.rotation.y * (1 - cut),
+          (food.rotation.z - PI * 0.5) * (1 - cut) +
+            0.079 * sin(i + 2 * t) * drop +
+            platter.rotation.z * (1 - drop)
+        )
+        item.scale.setScalar(1 - 0.35 * drop)
+      }
       point
-        .set(0.074 * cos(i * 2.38), 0.096 + i * 0.009, 0.074 * sin(i * 2.38))
+        .set(0.074 * cos(i * 2.38), (round ? 0.117 : 0.096) + i * 0.009, 0.074 * sin(i * 2.38))
         .applyEuler(platter.rotation)
         .add(platter.position)
       point.y += sin(scoop * PI) * 0.123
       item.position.lerp(point, scoop)
       point.set(
         0.72 + 0.142 * sin(a),
-        0.928 + 0.006 * cos(t * 6 + i) - 0.052 * step(t, 27, 29),
+        (round ? 0.943 : 0.928) + 0.006 * cos(t * 6 + i) - 0.052 * step(t, 27, 29),
         0.51 + 0.142 * cos(a)
       )
       item.position.lerp(point, drop)
-      item.rotation.set(
-        carrot.rotation.x * (1 - cut) + 0.146 * sin(t * 2.15 + i) * drop,
-        0,
-        -PI * 0.5 * (1 - cut) + 0.079 * sin(i + 2 * t) * drop + platter.rotation.z * (1 - drop)
-      )
-      item.scale.setScalar(1 - 0.35 * drop)
-      item.material.color.setRGB(1, 1 - 0.118 * drop, 1 - 0.083 * drop)
+      item.position.y += 0.065 * sin(drop * PI)
+      item.material.color.setRGB(1, 1 - 0.118 * soften, 1 - 0.083 * soften)
     }
   }
 }

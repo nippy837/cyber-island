@@ -34,6 +34,7 @@ public final class SceneView {
         return new VisitVO.Destination(username, target.getName(), day, target.getPlots(), target.getPlaced(),
                 target.getAppleReadyAt(), timestamp, target.level(), scene, target.getFarm().getBeds(),
                 username == null ? null : FarmingService.stolen(target),
-                kitchen.getJob() != null && timestamp < kitchen.getJob().readyAt(), kitchen.isTable());
+                kitchen.getRestaurant().shift != null || (kitchen.getJob() != null && timestamp < kitchen.getJob().readyAt()),
+                kitchen.isTable());
     }
 }

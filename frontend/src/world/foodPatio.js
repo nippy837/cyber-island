@@ -90,8 +90,10 @@ export function tablecloth() {
   return napkin
 }
 
+import {angles} from './restaurant/seats.js'
 function stool(root, angle) {
   const p = group(root, 0.567 * Math.sin(angle), 0, 0.567 * Math.cos(angle), angle)
+  p.userData.part = 'stool:'+root.name+':'+angles.indexOf(angle)
   for (let i = 0; i < 3; i++) {
     const leg = group(p, 0, 0, 0, (i * tau) / 3)
     rod(leg, cocoa, [0, 0, 0.118], [0, 0.269, 0.069], 0.019, 0.026)
@@ -105,7 +107,10 @@ export function teaTable(p, accent) {
   cylinder(p, oak, 0, 0.043, 0, 0.151, 0.204, 0.07, 12)
   cylinder(p, cocoa, 0, 0.295, 0, 0.052, 0.078, 0.469)
   cylinder(p, oak, 0, 0.508, 0, 0.394, 0.382, 0.114, 26)
-  for (const angle of [0.34, 1.82, 3.36, 4.96]) stool(p, angle)
+  for (const angle of angles) stool(p, angle)
+  // 把低矮花器放到桌侧，给捧碗的双手与相机留出视线。
+  p=group(p,0.226,0.11,0.102)
+  p.scale.setScalar(0.81)
   const vase = turned(
     [
       [0, 0],

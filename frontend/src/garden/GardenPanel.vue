@@ -25,7 +25,7 @@ const seeds = computed(() =>
     }))
     .sort((a, b) => a.seconds - b.seconds)
 )
-const apples = computed(() => props.island.appleReadyAt)
+const apples = computed(() => props.island.life?.hidden?.includes('foodTree') ? props.island.appleReadyAt.slice(0,12) : props.island.appleReadyAt)
 const ripe = computed(() => apples.value.filter((t) => t <= props.now).length)
 const nextApple = computed(() => Math.max(0, Math.ceil((Math.min(...apples.value) - props.now) / 1000)))
 const firstCrop = computed(() => tab.value === 'garden' && isStarter(props.island))

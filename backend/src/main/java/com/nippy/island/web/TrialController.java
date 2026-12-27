@@ -38,7 +38,7 @@ public class TrialController {
     private final ObjectMapper mapper;
 
     enum Action {
-        PLANT, HARVEST, PICK_APPLE, BUY, TOGGLE, PET, UPGRADE, SOUP, GUIDE, COOK, SERVE, STORE, EAT,
+        PLANT, HARVEST, PICK_APPLE, BUY, TOGGLE, PET, UPGRADE, SOUP, GUIDE, COOK, SERVE, STORE, EAT, OPEN, PAUSE, RESUME_SHIFT, CLOSE, TICK, HELP,
         CAT_LOOK, CAT_PIN, CAT_APPLY, CAT_UNPIN,
         VOYAGE, CHOOSE, LAND, FISH_FEED, TANK_PLACE, TANK, UNTANK
     }
@@ -58,7 +58,7 @@ public class TrialController {
             if (trial == null) return null;
             ZonedDateTime now = ZonedDateTime.now(ZoneId.of("Asia/Shanghai"));
             var job = trial.getFarm().getKitchen().getJob();
-            if (job != null && now.toInstant().toEpochMilli() >= job.readyAt()) {
+            if (job != null && trial.getFarm().getKitchen().getRestaurant().shift == null && now.toInstant().toEpochMilli() >= job.readyAt()) {
                 trial = copy(mapper, trial);
                 KitchenService.finish(trial, now.toInstant().toEpochMilli());
                 trial.setRevision(trial.getRevision() + 1);
@@ -131,7 +131,7 @@ public class TrialController {
                 ShopService.buy(island, value);
             }
             case TOGGLE -> ShopService.toggle(island, value);
-            case UPGRADE, PET, SOUP, GUIDE, COOK, SERVE, STORE, EAT, CAT_LOOK, CAT_PIN, CAT_APPLY, CAT_UNPIN,
+            case UPGRADE, PET, SOUP, GUIDE, COOK, SERVE, STORE, EAT, OPEN, PAUSE, RESUME_SHIFT, CLOSE, TICK, HELP, CAT_LOOK, CAT_PIN, CAT_APPLY, CAT_UNPIN,
                  VOYAGE, CHOOSE, LAND, FISH_FEED, TANK_PLACE, TANK, UNTANK -> {
                 require(command.type() != Action.VOYAGE || "tide".equals(value), "试玩可以去潮汐湾");
                 require(command.type() != Action.UPGRADE || island.getLife().getHouseLevel() < 2, "注册后可以继续扩建");

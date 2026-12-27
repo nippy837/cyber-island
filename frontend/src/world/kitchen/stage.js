@@ -3,7 +3,7 @@ import { stepAt, duration } from '../../kitchen/recipe.js'
 import { createKitchenRoom } from './room.js'
 import { createChef } from './chef.js'
 import { createCamera } from '../camera.js'
-import { taskOf, bowlsOf } from '../../kitchen/pantry.js'
+import { pantryOf } from '../../kitchen/pantry.js'
 import placements from '../../decor/placements.json' with { type: 'json' }
 
 // 尺寸使用屏幕短边对应的世界长度，横竖屏共用操作台坐标。
@@ -12,16 +12,22 @@ const shots = {
   welcome: [-1.39, 1.08, 0.18, 1.82, -0.14, 0.28],
   sink: [-1.23, 1.01, 0.31, 1.93, -0.41, 0.31],
   board: [-0.44, 1.06, 0.31, 1.93, 0.24, 0.43],
+  slice: [-0.412, 0.93, 0.59, 1.17, 0.16, 0.54],
   pour: [0.29, 1.14, 0.34, 2.14, 0.17, 0.38],
   stove: [0.39, 1.04, 0.26, 1.78, 0.14, 0.21],
   pot: [0.68, 0.94, 0.54, 0.92, 0.35, 0.6],
   serve: [1.25, 1.15, 0.28, 1.91, -0.19, 0.29],
-  dish: [1.34, 0.9, 0.6, 0.89, 0.14, 0.43],
+  dish: [1.42, 0.88, 0.6, 0.8, 0.14, 0.54],
   table: [-1.43, 0.83, 1.55, 1.79, 0.25, 0.26],
   window: [0.85, 1.56, -1.21, 1.65, 0.02, 0.2],
 }
 function subject(phase, t) {
-  if (phase === 'cooking') return stepAt(t, true)[2]
+  if (phase === 'cooking') {
+    if (t >= 7.25 && t < 10.5) return 'slice'
+    if (t >= 17.4 && t < 21.6) return 'pot'
+    if (t >= 27.42 && t < 29.47) return 'dish'
+    return stepAt(t, true)[2]
+  }
   if (phase === 'ready') return 'serve'
   if (phase === 'eating') return t < 2.3 ? 'wide' : 'table'
   return 'welcome'
@@ -90,7 +96,11 @@ export function createStage(renderer) {
     signature,
     order,
     origin = 0,
-    bowls = 0,
+    paused = null,
+    serving = false,
+    readyRecipe,
+    tableRecipe,
+    dinnerRecipe,
     dinner = null,
     auto = true,
     shot,
@@ -104,25 +114,35 @@ export function createStage(renderer) {
       chef = createChef(scene, look)
       signature = key
     }
-    const job = taskOf(state)
-    if (enter) dinner = null
+    const pantry = pantryOf(state)
+    const job = pantry.job
+    const shift = pantry.restaurant?.shift
+    serving = !!shift && !job
+    if (enter || shift) dinner = null
     if (job && (enter || order?.id !== job.id)) {
       dinner = null
       auto = true
       shot = null
       origin = -Infinity
     }
+    const pausedAt = shift?.pausedAt
+    const clock = pausedAt && paused != null ? paused : performance.now()
     if (job) {
       // 系统休眠时有些浏览器暂停单调时钟，重新同步后校正时间轴。
-      const expected = performance.now() - Math.max(0, serverTime - job.startedAt)
-      if (Math.abs(expected - origin) > 650) origin = expected
+      const expected = clock - Math.max(0, (pausedAt || serverTime) - job.startedAt)
+      if (paused != null || pausedAt || Math.abs(expected - origin) > 650) origin = expected
     }
+    paused = pausedAt ? clock : null
     order = job
-    bowls = bowlsOf(state)
+    tableRecipe = pantry.tableRecipe
+    readyRecipe =
+      pantry.dishes?.[pantry.lastRecipe] > 0
+        ? pantry.lastRecipe
+        : Object.keys(pantry.dishes || {}).find((id) => pantry.dishes[id] > 0)
   }
   function aim(name, instant = false) {
     shot = name
-    if (name === 'dish' && !bowls) name = 'serve'
+    if (name === 'dish' && !readyRecipe && !order) name = 'serve'
     if (!shots[name]) return view.reset(instant)
     let [x, y, z, size, yaw, pitch] = shots[name]
     if (view.aspect < 0.85 && name === 'stove') {
@@ -135,13 +155,14 @@ export function createStage(renderer) {
   }
   function frame(now) {
     if (dinner != null && now - dinner >= 9000) dinner = null
-    phase = order ? 'cooking' : dinner != null ? 'eating' : bowls ? 'ready' : 'idle'
+    phase = order ? 'cooking' : dinner != null ? 'eating' : readyRecipe && !serving ? 'ready' : 'idle'
     elapsed = order
-      ? T.MathUtils.clamp((now - origin) / (order.readyAt - order.startedAt), 0, 0.99999) * duration
+      ? T.MathUtils.clamp(((paused ?? now) - origin) / (order.readyAt - order.startedAt), 0, 0.99999) *
+        duration
       : dinner != null
         ? Math.max(0, (now - dinner) / 1000)
         : 0
-    const next = subject(phase, elapsed)
+    const next = serving ? 'wide' : subject(phase, elapsed)
     return next === 'welcome' && view.aspect > 0.85 ? 'wide' : next
   }
   return {
@@ -168,7 +189,8 @@ export function createStage(renderer) {
       auto = place === 'auto'
       aim(auto ? frame(performance.now()) : place)
     },
-    eat() {
+    eat(recipe) {
+      dinnerRecipe = recipe === 'table' ? tableRecipe : recipe || readyRecipe
       dinner = performance.now()
       auto = true
       shot = null
@@ -178,8 +200,10 @@ export function createStage(renderer) {
       if (auto && shot !== next) aim(next)
       const moved = view.tick(dt, still)
       const env = {
-        time: still ? 0 : now / 1000,
-        dt,
+        time: still ? 0 : (paused ?? now) / 1000,
+        dt: paused != null ? 0 : dt,
+        recipe: (order?.recipe ?? (dinner != null ? dinnerRecipe : readyRecipe)) || 'carrotSoup',
+        serving,
         still,
         quality,
         night: Number(night),

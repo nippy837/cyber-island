@@ -12,6 +12,10 @@ export function createFocus(scene, anchors, kitten) {
   const center = new T.Vector3()
 
   function outdoor(id, aspect = 1) {
+    if(id.startsWith('guest:')) {
+      const o=scene.getObjectByName(id)
+      if(o?.visible)return {point:o.localToWorld(point.set(0,.4,0)),size:1.78,yaw:o.rotation.y-.32,pitch:.29}
+    }
     if (id.startsWith('bed:')) {
       const bed = scene.getObjectByName(id)
       if (bed?.visible && garden.visible)
@@ -58,7 +62,7 @@ export function createFocus(scene, anchors, kitten) {
       const tree = id === 'foodTree'
       const cart = id === 'foodCart'
       return {
-        point: anchor.localToWorld(point.set(0, tree ? 1.18 : cart ? 1.01 : 0.39, 0)),
+        point: anchor.localToWorld(point.set(0, tree ? 1.18 : cart ? 1.01 : id.startsWith("foodTable") ? 0.63 : 0.45, 0)),
         size: tree ? 4.1 : cart ? 3.4 : 2.35,
         yaw: anchor.rotation.y + 0.29,
         pitch: tree ? 0.38 : 0.52,
@@ -184,7 +188,7 @@ export function createFocus(scene, anchors, kitten) {
       const shot = room ? indoor(key, room, view) : outdoor(key, view.aspect)
       if (!shot) return false
       if (!room) avoidObstacles(key, shot)
-      tracking =
+      tracking = key.startsWith('guest:') ? scene.getObjectByName(key) :
         key === 'cat' || key === 'walk' || key === 'walkBack'
           ? room
             ? room.scene.getObjectByName('room:cat')
@@ -198,6 +202,7 @@ export function createFocus(scene, anchors, kitten) {
       tracking = null
     },
     follow(view) {
+      if (tracking && !tracking.visible) tracking=null
       if (tracking) view.move(tracking.localToWorld(point.copy(center)))
     },
     burst(id, time, type) {

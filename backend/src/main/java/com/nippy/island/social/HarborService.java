@@ -158,6 +158,7 @@ public class HarborService {
 
     private void checkSailing(IslandEntity home) {
         require(home != null, "请重新登录后再出航");
+        require(home.getFarm().getKitchen().getRestaurant().shift == null, "小猫还在招待客人，打烊后再出航吧");
         require(home.level() >= SAILING_LEVEL, "达到 " + SAILING_LEVEL + " 级后才能出航");
         require(home.getOwned().contains("boat"), "请先在商店买下帆船");
         require(home.getPlaced().contains("boat"), "请先在背包里摆放帆船");
@@ -190,7 +191,9 @@ public class HarborService {
                 yield "帮花圃和菜园浇了水，剩余时间缩短了四分之一。";
             }
             case FEED -> {
-                var job = target.getFarm().getKitchen().getJob();
+                var kitchen = target.getFarm().getKitchen();
+                require(kitchen.getRestaurant().shift == null, "小猫正在招待客人，稍后再来吧");
+                var job = kitchen.getJob();
                 require(job == null || job.readyAt() <= now, "小猫正在掌勺，稍后再来吧");
                 int count = home.getCollection().getOrDefault("crumbs", 0);
                 require(count > 0, "还没有面包屑，留意海鸥送的礼物");
@@ -266,9 +269,13 @@ public class HarborService {
                              List<String> placed, FarmState farm) {
             TravelAvatar visible = avatar.visible(level);
             boolean cat = "cat".equals(visible.type());
-            var job = farm.getKitchen().getJob();
+            var kitchen = farm.getKitchen();
+            var job = kitchen.getJob();
+            // 营业期间送餐、清台、午休都由同一只猫完成，打烊时版本号变化会刷新外观。
+            long busyUntil = kitchen.getRestaurant().shift != null ? Long.MAX_VALUE
+                    : job == null ? 0L : job.readyAt();
             return new Appearance(revision, new VisibleAvatar(visible, cat ? look : null),
-                    cat ? ShopService.outfit(placed) : List.of(), cat && job != null ? job.readyAt() : 0L);
+                    cat ? ShopService.outfit(placed) : List.of(), cat ? busyUntil : 0L);
         }
     }
 

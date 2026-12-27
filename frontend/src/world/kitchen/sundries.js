@@ -418,18 +418,17 @@ export function produceBasket(room, x, y, z) {
     mesh(basket, band, i % 2 ? 0xda8d36 : 0xf4ad56, 0, 0, 0)
   }
   ring(basket, 0xcc762c, 0, 0.198, 0, 0.196, 0.013)
-  for (let i = 0; i < 6; i++) {
-    const root = group(basket, 0, 0.198, 0, i * 2.399)
-    const carrot = group(root, 0, 0, i === 0 ? 0 : 0.114)
-    carrot.rotation.x = i === 0 ? 0.12 : 0.445
-    const h = i === 0 ? 0.231 : 0.108 + 0.034 * Math.sin(4 * i)
-    cylinder(carrot, 0xfe7312, 0, h * 0.5, 0, 0.063, 0.036, h)
-    oval(carrot, 0xff8315, 0, h, 0, 0.063, 0.047, 0.063)
+  // 中央留给当次取出的整果，篮口的矮叶不挡住猫爪。
+  for (let i = 0; i < 8; i++) {
+    const root = group(basket, 0, 0.194, 0, i * tau / 8)
+    const tomato = i % 2 === 0
+    const veg = group(root, 0, 0, 0.132)
+    veg.rotation.x = 0.63
+    oval(veg, tomato ? 0xeb3820 : 0xff8315, 0, 0, 0, 0.055, tomato ? 0.046 : 0.061, 0.055)
     for (let j = 0; j < 4; j++) {
-      const tuft = group(carrot, 0, h + 0.023, 0, j * 2.399)
-      leaf(tuft, j % 2 ? 0x7bbd18 : 0x57991b, 0, 0, 0, 0.138, 0.027, 0.24, j * 0.325)
+      const tuft = group(veg, 0, 0.044, 0, j * 2.399)
+      leaf(tuft, j % 2 ? 0x7bbd18 : 0x57991b, 0, 0, 0, tomato ? 0.041 : 0.076, 0.019, tomato ? 1.48 : 0.72)
     }
-    ring(carrot, 0xe3630e, 0, h * 0.68, 0, 0.055, 0.003)
   }
 }
 

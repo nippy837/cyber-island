@@ -92,7 +92,13 @@ public class IslandEntity {
 
     // 每棵树 6 颗苹果，0 表示初始已成熟
     @TableField(typeHandler = JacksonTypeHandler.class)
-    private List<Long> appleReadyAt = new ArrayList<>(Collections.nCopies(12, 0L));
+    private List<Long> appleReadyAt = new ArrayList<>(Collections.nCopies(18, 0L));
+
+    // 每棵果树占固定的六个果位。扩展时只追加，不重排旧树的成熟时间。
+    public void setAppleReadyAt(List<Long> readyAt) {
+        appleReadyAt = new ArrayList<>(readyAt);
+        while (appleReadyAt.size() < 18) appleReadyAt.add(0L);
+    }
 
     // 当前操作的直接反馈，仅在本次响应中显示
     @TableField(exist = false)

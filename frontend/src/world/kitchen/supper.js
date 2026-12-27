@@ -30,6 +30,7 @@ export function windowTable(scene) {
   })
   return {
     table,
+    recipe: cup.recipe,
     tick(time, progress) {
       const lift =
         MathUtils.smootherstep(progress, 0.43, 1.45) * (1 - MathUtils.smootherstep(progress, 4.95, 5.8))

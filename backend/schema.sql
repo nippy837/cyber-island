@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS cyber_island (
     voyage     JSON DEFAULT NULL COMMENT '航程、养鱼与鱼缸位置',
     cat_look   JSON DEFAULT NULL COMMENT '小猫外观',
     cat_styles JSON DEFAULT NULL COMMENT '收藏的猫咪造型与穿搭',
-    apple_ready_at JSON NOT NULL DEFAULT (JSON_ARRAY(0,0,0,0,0,0,0,0,0,0,0,0)) COMMENT '12 颗苹果下次成熟的毫秒时间戳',
+    apple_ready_at JSON NOT NULL DEFAULT (JSON_ARRAY(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0)) COMMENT '主岛 12 颗及美食岛 6 颗苹果下次成熟的毫秒时间戳',
     xp              INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '累计经验，每 50 点升一级',
     gull_item       VARCHAR(8) CHARACTER SET ascii DEFAULT NULL COMMENT '海鸥携带的物品编号',
     gull_ready_at   BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '海鸥下次可领取的毫秒时间戳',

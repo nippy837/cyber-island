@@ -14,10 +14,10 @@ function bounds(id, { x, z, rx, rz }) {
   return box.expandByScalar(1.2)
 }
 
-export function createDistricts(root, renderer, sun) {
+export function createDistricts(root, renderer, sun, apples) {
   const areas = Object.entries(islands)
     .filter(([id]) => builders[id])
-    .map(([id, region]) => ({ ...builders[id](root), box: bounds(id, region) }))
+    .map(([id, region]) => ({ ...builders[id](root, apples), box: bounds(id, region) }))
   const clip = new Matrix4()
   const frustum = new Frustum()
   const all = {

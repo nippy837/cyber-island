@@ -16,7 +16,10 @@ parser.add_argument('--isolated', action='store_true', required=True)
 parser.add_argument('--port', type=int, default=8080)
 parser.add_argument('--db-port', type=int, default=33389)
 parser.add_argument('--fallback-port', type=int, help='同一隔离库上运行的兼容回退包端口')
+parser.add_argument('--dining-fallback', action='store_true', help='使用保留三道汤接口的餐厅兼容包')
 args = parser.parse_args()
+if args.dining_fallback and not args.fallback_port:
+    parser.error('餐厅兼容检查需要指定兼容服务端口')
 if not __debug__:
     parser.error('需要启用断言')
 
@@ -123,12 +126,17 @@ assert json.loads(cur.fetchone()[0])['kitchen']['job'] == job
 if args.fallback_port:
     fallback = client(args.fallback_port)
     previous = fallback('/login', login)
-    assert 'recipes' not in previous['rules'] and pantry(previous)['job'] == job
+    assert pantry(previous)['job'] == job
+    if args.dining_fallback:
+        assert set(previous['rules']['recipes']) == {'carrotSoup', 'tomatoSoup', 'pumpkinSoup'}
+        assert pantry(previous)['restaurant'] == pantry(b())['restaurant']
+    else:
+        assert 'recipes' not in previous['rules']
     assert fallback('/album')['entries'][0]['scene']['cooking']
     fallback('/action', dict(type='PICK_APPLE', value='2', revision=previous['revision']))
     before = b()
     assert pantry(before)['ingredients']['apple'] == 3 and pantry(before)['job'] == job
-    print('一阶段兼容版可读写二阶段的烹饪中存档和相册，重新切换后任务仍在')
+    print('兼容版可读写烹饪中存档和相册，重新切换后任务仍在')
 print('两个独立登录会话并发开锅只扣一次。后台摘果、重登、落库、试玩和相册隐私通过')
 
 time.sleep(max(0, job['readyAt'] - b()['serverTime']) / 1000 + .1)

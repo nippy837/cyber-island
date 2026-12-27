@@ -48,7 +48,7 @@ export function useGarden(
     const amount = part.startsWith('bed:') || type === 'PICK_APPLE' ? ' +1' : ''
     notify(
       name + amount + '  +' + coins + ' 金币 · +' + xp + ' 经验' + note,
-      carrot && !before.farm.guide ? 'cookTrip' : '',
+      carrot && !before.farm.guide && !before.farm.kitchen?.restaurant?.shift ? 'cookTrip' : '',
     )
   }
 

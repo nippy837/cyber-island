@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { partGroup, mesh, ring, tau } from '../shapes.js'
-import { trim, plush } from '../tailoring.js'
+import { trim, plush, sample, bead } from '../tailoring.js'
 import { model, sides } from '../lifeShapes.js'
 import { stamp } from './chefWear.js'
 const { sin, cos, PI } = Math
@@ -54,56 +54,145 @@ export function parsley(p, x, y, z, size) {
   }
 }
 
-export function makeCup(root) {
-  const bowl = partGroup(root, 'serve')
-  glazed(
-    model(bowl, 'serve', 0, 0, 0, (p) => {
-      turned(p, 0xfff0d8, [
-        [0, 0.007],
-        [0.068, 0.007],
-        [0.081, 0.016],
-        [0.119, 0.038],
-        [0.14, 0.068],
-        [0.149, 0.119],
-        [0.148, 0.129],
-        [0.136, 0.129],
-        [0.124, 0.073],
-        [0.106, 0.049],
-        [0.073, 0.034],
-        [0, 0.034],
-      ])
-      ring(p, 0xfff7da, 0, 0.128, 0, 0.142, 0.007)
-      ring(p, 0x357676, 0, 0.014, 0, 0.076, 0.006)
-      for (const s of sides)
-        trim(p, 0xffefcc, 0.014, [
-          [s * 0.139, 0.098, 0],
-          [s * 0.181, 0.095, 0],
-          [s * 0.174, 0.061, 0],
-          [s * 0.119, 0.048, 0],
-        ])
-      const paw = partGroup(p, 'serve', 0, 0.079, 0.145)
-      paw.rotation.x = 0.28
-      stamp(paw, 0xbe591f, 0, 0, 0, 0.048)
-    }),
-    0.29
-  )
-  const soup = model(bowl, 'serve', 0, 0.114, 0, (p) => {
-    plush(p, 0xffa126, 0, 0, 0, 0.133, 0.009, 0.133)
+// 锅、勺和碗使用相同的汤色。切换食谱时保留碗的挂点和拾取信息。
+export const soups = {
+  carrotSoup: { broth: 0xff9b1b, clay: 0xfff0d8, accent: 0x357676, mark: 0xbe591f },
+  tomatoSoup: { broth: 0xd82c19, clay: 0xb7e6af, accent: 0x388458, mark: 0x387353 },
+  pumpkinSoup: { broth: 0xffc644, clay: 0xf59b31, accent: 0x597838, mark: 0xffefd0 },
+}
+
+function ceramic(p, style) {
+  const shell = turned(p, style.clay, [
+    [0, 0.007],
+    [0.068, 0.007],
+    [0.081, 0.016],
+    [0.119, 0.038],
+    [0.14, 0.068],
+    [0.148, 0.095],
+    [0.149, 0.119],
+    [0.148, 0.129],
+    [0.136, 0.129],
+    [0.124, 0.073],
+    [0.106, 0.049],
+    [0.073, 0.034],
+    [0, 0.034],
+  ])
+  const pumpkin = style === soups.pumpkinSoup
+  if (pumpkin) {
+    // 只把陶碗外壁拉出八瓣弧线，内壁沿用圆截面以贴合汤面。
+    const vertices = shell.geometry.attributes.position
+    for (let i = 0; i < vertices.count; i++) {
+      const x = vertices.getX(i),
+        y = vertices.getY(i),
+        z = vertices.getZ(i)
+      if (y <= 0.016 || y >= 0.119 || Math.hypot(x, z) <= 0.11 + 0.26 * y) continue
+      const gain = 1 + 0.061 * (1 + cos(8 * Math.atan2(x, z))) * sin((PI * (y - 0.016)) / 0.103)
+      vertices.setXYZ(i, x * gain, y, z * gain)
+    }
+    shell.geometry.computeVertexNormals()
+  }
+  ring(p, 0xfff7da, 0, 0.128, 0, 0.142, 0.007)
+  ring(p, style.accent, 0, 0.014, 0, 0.076, 0.006)
+  for (const s of sides)
+    trim(p, pumpkin ? style.accent : style.clay, 0.014, [
+      [s * 0.139, 0.098, 0],
+      [s * 0.181, 0.095, 0],
+      [s * 0.174, 0.061, 0],
+      [s * 0.119, 0.048, 0],
+    ])
+  const paw = partGroup(p, 'serve', 0, 0.079, pumpkin ? 0.16 : 0.145)
+  paw.rotation.x = 0.28
+  stamp(paw, style.mark, 0, 0, 0, 0.048)
+}
+
+function tomatoBits(p) {
+  for (let i = 0; i < 31; i++) {
+    const a = i * 2.4,
+      r = 0.119 * Math.sqrt((i + 1) / 31)
+    const oil = i % 3 === 0
+    const size = oil ? 0.008 : 0.01 + 0.007 * cos(i * 1.61)
+    bead(
+      p,
+      oil ? 0xffb534 : i % 2 ? 0xf34a27 : 0xb82110,
+      r * cos(a),
+      0.008 - (0.004 * r) / 0.119,
+      r * sin(a),
+      size,
+      oil ? 0.002 : 0.006,
+      size * 0.73
+    ).rotation.y = a
+  }
+}
+
+function garnish(p, style) {
+  if (style === soups.pumpkinSoup) {
+    trim(
+      p,
+      0xfff2cd,
+      0.005,
+      sample(43, (u) => {
+        const a = u * 3.4 * PI,
+          r = 0.009 + 0.084 * u
+        return [r * cos(a), 0.01 - 0.003 * u, r * sin(a)]
+      })
+    )
+    for (const a of [0.08, 0.46, 2, 2.53, 4.68]) {
+      const seed = plush(p, 0x5d7d26, 0.09 * cos(a), 0.011, 0.09 * sin(a), 0.015, 0.004, 0.007)
+      seed.rotation.y = a * 0.72
+    }
+  } else if (style === soups.tomatoSoup) {
+    parsley(p, -0.014, 0.015, 0.006, 0.044)
+    parsley(p, 0.031, 0.014, -0.027, 0.025)
+  } else {
     for (let i = 0; i < 4; i++) {
       const a = (i * tau) / 4
       plush(p, 0xf1630a, 0.078 * cos(a), 0.007, 0.078 * sin(a), 0.032, 0.011, 0.033)
       plush(p, 0xffb330, 0.078 * cos(a), 0.015, 0.078 * sin(a), 0.019, 0.004, 0.021)
     }
     parsley(p, 0, 0.013, 0.008, 0.038)
-  })
-  glazed(soup, 0.24)
+  }
+}
+
+export function makeCup(root) {
+  const bowl = partGroup(root, 'serve')
+  const sets = new Map()
+  for (const [key, style] of Object.entries(soups)) {
+    const set = partGroup(bowl, 'serve')
+    set.name = key
+    set.visible = false
+    glazed(
+      model(set, 'serve', 0, 0, 0, (p) => ceramic(p, style)),
+      0.29
+    )
+    const soup = model(set, 'serve', 0, 0.114, 0, (p) => {
+      plush(p, style.broth, 0, 0, 0, 0.133, 0.009, 0.133)
+      if (style === soups.tomatoSoup) tomatoBits(p)
+    })
+    glazed(soup, style === soups.tomatoSoup ? 0.12 : style === soups.pumpkinSoup ? 0.37 : 0.24)
+    const topping = model(soup, 'serve', 0, 0, 0, (p) => garnish(p, style))
+    sets.set(key, { set, soup, topping })
+  }
   const steam = vapor(bowl, 0.126, 0.52)
+  let current
+  function recipe(key) {
+    const next = sets.get(key) || sets.get('carrotSoup')
+    if (current === next) return
+    if (current) current.set.visible = false
+    current = next
+    current.set.visible = true
+  }
+  recipe('carrotSoup')
   return {
     bowl,
-    fill(level, time, quality) {
+    recipe,
+    fill(level, time, quality, garnishAmount = 1) {
+      const { soup, topping } = current
       soup.visible = level > 0.002
       soup.position.y = 0.044 + 0.073 * level
       soup.scale.setScalar(0.67 + 0.33 * level)
+      topping.visible = garnishAmount > 0
+      topping.scale.setScalar(garnishAmount)
+      topping.position.y = 0.029 * sin(garnishAmount * PI)
       steam(time, quality, level)
     },
   }
@@ -175,7 +264,6 @@ export function spray(root, x, y, z) {
     })
 }
 
-const broth = new T.Color(0xff9b1b)
 const water = new T.Color(0xffe0a2)
 export function createPot(root) {
   const pot = partGroup(root, 'stove', 0.72, 0.74, 0.51)
@@ -211,20 +299,15 @@ export function createPot(root) {
     }),
     0.245
   )
-  const surface = new T.Mesh(
-    new T.SphereGeometry(1, 48, 18),
-    new T.MeshStandardMaterial({ roughness: 0.19 })
-  )
+  const surface = new T.Mesh(new T.SphereGeometry(1, 48, 18), new T.MeshStandardMaterial({ roughness: 0.19 }))
   pot.add(surface)
   surface.scale.set(0.235, 0.013, 0.235)
   const herbs = model(pot, 'stove', 0, 0.199, 0, (p) => {
     for (let i = 0; i < 6; i++) parsley(p, 0.151 * cos(i * 2.8), 0.011, 0.151 * sin(i * 2.8), 0.024)
   })
-  const bubbles = swarm(
-    pot,
-    30,
-    new T.MeshPhongMaterial({ color: 0xffb630, specular: 0xffefae, shininess: 33 })
-  )
+  const pulp = model(pot, 'stove', 0, 0, 0, tomatoBits)
+  const bubblesMaterial = new T.MeshPhongMaterial({ specular: 0xffefae, shininess: 33 })
+  const bubbles = swarm(pot, 30, bubblesMaterial)
   const steam = vapor(pot, 0.201, 1)
   const jets = swarm(
     pot,
@@ -252,17 +335,26 @@ export function createPot(root) {
   fire.position.y = -0.068
   pot.add(fire)
   const splash = spray(root, 0.72, 0.94, 0.51)
-  return ({ time, quality }, t) => {
+  return ({ time, quality, recipe }, t) => {
+    const style = soups[recipe] || soups.carrotSoup
+    const thick = style === soups.pumpkinSoup
     const heat = smoothstep(t, 13, 14) * (1 - smoothstep(t, 26, 26.5))
     const cooked = smoothstep(t, 14, 21)
     const boil = heat * smoothstep(t, 14, 17)
     const shimmer = sin(time * 33)
-    surface.material.color.copy(water).lerp(broth, cooked)
+    surface.material.color.setHex(style.broth).lerp(water, 1 - cooked)
+    surface.material.roughness = thick ? 0.34 : 0.16
+    bubblesMaterial.color.copy(surface.material.color).lerp(water, 0.17)
     surface.position.y =
-      lerp(0.166, 0.19, smoothstep(t, 13, 14.56)) -
-      0.051 * smoothstep(t, 27, 29) +
-      0.002 * boil * shimmer
-    herbs.visible = t > 15
+      lerp(0.166, 0.19, smoothstep(t, 13, 14.56)) - 0.051 * smoothstep(t, 27, 29) + 0.002 * boil * shimmer
+    pulp.visible = style === soups.tomatoSoup && cooked > 0
+    if (pulp.visible) {
+      pulp.position.y = surface.position.y + 0.004
+      pulp.rotation.y = -Math.min(t, 23) * 0.47
+      pulp.scale.setScalar(1.68 * cooked)
+    }
+    herbs.visible = t > 15 && !thick
+    herbs.scale.setScalar(smoothstep(t, 15, 16))
     herbs.position.y = surface.position.y + 0.003
     herbs.rotation.y = -Math.min(t, 23) * 0.58
     fire.intensity = heat * (0.124 + 0.017 * shimmer)
@@ -275,7 +367,7 @@ export function createPot(root) {
     bubbles(boil > 0.01 ? (quality > 0.45 ? 30 : 14) : 0, (m, i) => {
       const a = i * 3.87 - time * 0.48,
         r = 0.131 + 0.071 * sin(i * 2.1),
-        age = (time * (1.21 + 0.51 * sin(i)) + i * 0.41) % 1
+        age = (time * (thick ? 0.56 : 1) * (1.21 + 0.51 * sin(i)) + i * 0.41) % 1
       m.position.set(r * cos(a), surface.position.y + 0.008 + age * 0.01, r * sin(a))
       m.scale.setScalar(0.031 * boil * (0.74 + 0.26 * cos(i)) * (1 - age ** 8) * sin(age * 2))
     })

@@ -21,9 +21,48 @@ export const duration = 32
 // 食用库存的标识独立于鱼篓、鱼缸及收藏目录。没有来源的分类暂不展示。
 export const items = [
   ['carrot', '胡萝卜', '蔬菜', '菜园采收 · 暖心胡萝卜汤、蔬菜汤'],
-  ['tomato', '小番茄', '蔬菜', '菜园采收 · 小屋蔬菜汤'],
-  ['pumpkin', '南瓜', '蔬菜', '菜园采收 · 小屋蔬菜汤'],
+  ['tomato', '小番茄', '蔬菜', '菜园采收 · 阳光番茄汤、蔬菜汤'],
+  ['pumpkin', '南瓜', '蔬菜', '菜园采收 · 奶香南瓜浓汤、蔬菜汤'],
   ['vegetable', '时蔬', '蔬菜', '以前收获的蔬菜 · 小屋蔬菜汤'],
-  ['apple', '苹果', '水果', '果树采摘 · 留给以后的甜点'],
+  ['apple', '苹果', '水果', '果树采摘 · 在海景长椅或餐桌享用'],
 ]
 export const groups = [...new Set(items.map((item) => item[2]))]
+
+export const vegetable = (recipe = 'carrotSoup') => recipe.replace(/Soup$/, '')
+export const ingredientName = (recipe) => items.find(([id]) => id === vegetable(recipe))?.[1]
+export function recipeOf(island, key) {
+  const rule = island?.rules?.recipes?.[key]
+  if (rule) return rule
+  // 老存档离线时仅显示已有名称，售价和奖励均以在线规则为准。
+  if (key === 'tomatoSoup' || key === 'pumpkinSoup')
+    return { name: key === 'tomatoSoup' ? '阳光番茄汤' : '奶香南瓜浓汤', method: '炖煮', seconds: '—', bond: '—' }
+  return { name: '暖心胡萝卜汤', seconds: 32, bond: 3, method: '炖煮' }
+}
+
+// 镜头沿用同一套动作，协作窗口则按服务端当前订单的实际起止时间计算。
+export function cooking(job, shift, now) {
+  if (!job) return {}
+  const at = shift?.pausedAt || now
+  const progress = Math.max(0, Math.min(1, (at - job.startedAt) / (job.readyAt - job.startedAt)))
+  const [start, label] = stepAt(progress * duration)
+  const step =
+    start === 3
+      ? '洗' + ingredientName(job.recipe)
+      : start === 7 && job.recipe !== 'carrotSoup'
+        ? '切小块'
+        : label
+  const left = Math.max(0, Math.ceil((job.readyAt - at) / 1000))
+  const guest = shift?.guests?.find((g) => g.phase === 'cook')
+  if (!guest || shift.pausedAt || at >= guest.until) return { left, step, progress }
+  const part = (at - guest.since) / (guest.until - guest.since)
+  const help = part < 0.34 ? 'wash' : part < 0.82 ? 'stir' : 'garnish'
+  const prompt =
+    help === 'wash'
+      ? '帮忙洗菜'
+      : help === 'stir'
+        ? '搅一搅'
+        : job.recipe === 'pumpkinSoup'
+          ? '点缀奶油'
+          : '点缀香草'
+  return { left, step, progress, help, prompt, helped: guest.helped?.includes(help) }
+}

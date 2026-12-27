@@ -209,7 +209,7 @@ const skin = turned(
     return [r * (1 + rib), y + r * rib * 2.4, tint]
   }
 )
-function apple(index) {
+export function apple(index = 0) {
   const fruit = new T.Group()
   mesh(fruit, skin, 0xff4925, 0, 0, 0)
   const side = index % 3 ? 1 : -1

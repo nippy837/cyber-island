@@ -197,7 +197,7 @@ export function createScene(
   scene.add(home)
   const { chimney, kitten, lamps, apples, fixtures, meadow } = makeIsland(home)
   const decorations = buildDecorations(home)
-  const districts = createDistricts(home, renderer, sun)
+  const districts = createDistricts(home, renderer, sun, apples)
   const entries = [...fixtures, ...decorations, ...districts.fixtures]
   const anchors = Object.fromEntries(entries.map(({ id, obj }) => [id, obj]))
   const { house, plots, jetty, lighthouse } = anchors
@@ -356,7 +356,7 @@ export function createScene(
       for (const plant of flowers) plant.tick(breeze, dt, still)
       meadow(T.MathUtils.smoothstep(1 / outside.pixelSize, 23, 110) * quality.quality)
     }
-    lifeScene.tick(time, dt, still, outside.yaw, harvestAt != null, editor.active())
+    lifeScene.tick(time, dt, still, outside.yaw, harvestAt != null, editor.active(),quality.quality,camera)
     if (harvestAt != null && !still && time - harvestAt > 4.48) endHarvest()
     harbor.tick(time, still)
     focus.follow(outside)
@@ -376,7 +376,7 @@ export function createScene(
     // 静止模式要在当帧使用变焦后的倍率，避免近景仍被远处的云挡住。
     updateAir(time, wind, breeze, home.visible, outside.magnification)
     if (home.visible) {
-      districts.tick(outside, quality.quality, { time, dt, night, still, wind, snow })
+      districts.tick(outside, quality.quality, { time, dt, night, still, wind, snow, service:lifeScene.patio.open })
       if (still && !editor.active() && harvestAt == null && lifeScene.motion().moving) invalidate()
     }
     delivery.tick(time, still)
@@ -478,7 +478,7 @@ export function createScene(
   function travel(id) {
     if (!Object.hasOwn(islands, id) || !home.visible || inRoom() || previousView || editor.active())
       return false
-    if (!island?.rules || isWorking(island)) return focusArea(id)
+    if (!island?.rules || isWorking(island)||lifeScene.patio.working||lifeScene.patio.locked()) return focusArea(id)
     interrupt()
     endHarvest()
     if (!lifeScene.travel(id)) return false
@@ -513,13 +513,27 @@ export function createScene(
         if (!travel(to)) onTalk('blocked', point)
         return
       }
+      if(part.startsWith('stool:') && island?.rules){
+        const id=part.split(':')[1]
+        focus.aim(id,outside)
+        invalidate()
+        return onTalk(part,point)
+      }
       if (part === 'foodCart' && island?.rules) {
         onTalk('cart', point)
         return
       }
+      if (part === 'foodTree') {
+        const nearest = growth.nearest(part,point,pointerType === 'touch' ? 24 : 13)
+        if(nearest !== part) return onPick(Number(nearest.slice(5)),point)
+        focus.aim(part,outside)
+        invalidate()
+        return onTalk(part,point)
+      }
       if (part.startsWith('food') && anchors[part]) {
         focus.aim(part, outside)
         invalidate()
+        if (island?.rules) onTalk(part,point)
         return
       }
       if (contact && island?.rules && ['food', 'grass', 'path'].includes(part)) {
@@ -583,6 +597,20 @@ export function createScene(
     reduced,
     onDrag: interrupt,
     beginStroke(point) {
+      const shift=island?.farm?.kitchen?.restaurant?.shift
+      if(shift && !shift.pausedAt && !previousView){
+        const part=hit(point)?.part
+        const surface=shift.guests.find(g=>g.phase==='clean'&&
+          (part==='foodTable'+g.table || part==='guest:'+g.id || part?.startsWith('stool:foodTable'+g.table+':')))
+        if(surface || (inCart&&['stove','sink','serve'].includes(part))){
+          let used=false
+          return ()=>{
+            if(used)return
+            used=true
+            onTalk(surface?'guest:'+surface.id:'cart:'+part,point)
+          }
+        }
+      }
       if (inCart || isWorking(island) || previousView || !island?.rules || island.expedition) return
       const inside = inRoom()
       const part = inside ? 'room:cat' : 'cat'
@@ -598,7 +626,9 @@ export function createScene(
     beginEdit(point) {
       if (inCart || indoors || previousView || !canEdit || !home.visible) return false
       const part = hit(point)?.part
+      if(lifeScene.patio.working||lifeScene.patio.locked())return false
       if (!editor.has(part)) return false
+      if(lifeScene.patio.active)lifeScene.patio.clear()
       interrupt()
       endHarvest()
       outside.grab()
@@ -658,7 +688,7 @@ export function createScene(
     generation++
     if (!inCart) return
     inCart = false
-    if (!isWorking(island)) lifeScene.kitchenTrip('food', true)
+    if (!isWorking(island) && !lifeScene.patio.working) lifeScene.kitchenTrip('food', true)
     changeStage()
     outside.focusArea('food')
     retire = setTimeout(releaseKitchen, navigator.deviceMemory <= 2 ? 3000 : 30000)
@@ -712,9 +742,9 @@ export function createScene(
       kitchen.focus(place)
       invalidate()
     },
-    serveMeal() {
-      if (inCart) kitchen.eat()
-      else if (inRoom()) room.react('dinner')
+    serveMeal(recipe) {
+      if (inCart) kitchen.eat(recipe)
+      else if (inRoom()) room.react('dinner', recipe)
       invalidate()
     },
     deliver(id, instant = false) {
@@ -735,6 +765,7 @@ export function createScene(
       if (previousView || island?.expedition) return
       if (inRoom()) room.react(id)
       else {
+        if (id === 'harvest' && (lifeScene.patio.working||lifeScene.patio.locked()))return
         if (id === 'harvest') {
           clearTimeout(harvestTimeout)
           harvestAt = clock.elapsed
@@ -795,6 +826,16 @@ export function createScene(
     },
     focusArea,
     motion: lifeScene.motion,
+    patio(id,index,kind,recipe){
+      if(inCart||inRoom()||previousView||editor.active()||!island?.rules)return false
+      const ok=lifeScene.visitPatio(id,index,kind,recipe)
+      if(ok){
+        focus.aim(id,outside)
+        invalidate()
+      }
+      return ok
+    },
+    patioBusy:()=>lifeScene.patio.locked(),
     travel,
     lookAtPart(id) {
       if (!inRoom() && !editor.active() && isArea(id)) return focusArea(id)
@@ -906,6 +947,7 @@ export function createScene(
     rotateItem: editor.rotate,
     makeRoom: editor.makeRoom,
     dropApple(index) {
+      if(!inCart&&!inRoom()&&!previousView&&!editor.active()&&index>=12)lifeScene.visitPatio('foodTree',0,'pick')
       return growth.drop(index, clock.elapsed, reduced())
     },
     zoom(ratio) {

@@ -32,6 +32,14 @@ public final class LifeService {
         String value = input.value() == null ? "" : input.value().strip();
         LifeState life = island.getLife();
         boolean emptyTank = life.getTank().isEmpty();
+        var dining = island.getFarm().getKitchen().getRestaurant();
+        if(dining.shift!=null){
+            switch(input.type()){
+                case FEED, COOK, SERVE, SOUP, EAT, VOYAGE, EXPLORE, LAYOUT, STOW, RESTORE, RESET_ITEM,
+                        RESET_LAYOUT, UNDO_LAYOUT -> throw invalid("小猫正在招待客人，打烊后再来吧");
+                default -> {}
+            }
+        }
 
         if (island.getFarm().getKitchen().getJob() != null) {
             switch (input.type()) {
@@ -50,6 +58,7 @@ public final class LifeService {
             case NAME_CAT -> PetService.rename(life, value, now);
             case PET -> PetService.pet(life, today, now);
             case FEED -> PetService.feed(island, now);
+            case OPEN, PAUSE, RESUME_SHIFT, CLOSE, TICK, HELP -> dining.handle(island,input.type().name(),value,now);
             case SOUP -> KitchenService.vegetableSoup(island);
             case COOK -> KitchenService.cook(island.getFarm(), value, now);
             case SERVE -> KitchenService.serve(island.getFarm().getKitchen(), value);

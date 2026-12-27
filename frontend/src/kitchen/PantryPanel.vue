@@ -1,8 +1,18 @@
 <script setup>
-import { items, groups } from './recipe.js'
+import { items, groups, cooking, recipeOf, vegetable, ingredientName } from './recipe.js'
 import { computed, shallowRef } from 'vue'
-import { ChevronRight, Sprout } from '@lucide/vue'
-import { ingredientsOf, taskOf, bowlsOf, pantryOf, onTable, hasCarrot } from './pantry.js'
+import { ChevronRight, Sprout, Coins, CookingPot, Store } from '@lucide/vue'
+import {
+  ingredientsOf,
+  taskOf,
+  bowlsOf,
+  pantryOf,
+  onTable,
+  hasIngredients,
+  defaultRecipe,
+  shiftOf,
+  recipes,
+} from './pantry.js'
 const props = defineProps({
   page: String,
   island: Object,
@@ -11,13 +21,31 @@ const props = defineProps({
   busy: Boolean,
   loaded: Boolean,
   eating: Boolean,
+  chosen: String,
 })
-defineEmits(['open', 'act', 'focus'])
+const emit = defineEmits(['open', 'act', 'focus'])
 const stock = computed(() => ingredientsOf(props.island))
 const records = computed(() => pantryOf(props.island))
-const recipe = computed(() => props.island.rules?.recipes?.carrotSoup)
+const key = computed(() => props.chosen || defaultRecipe(props.island))
+const recipe = computed(() => recipeOf(props.island, key.value))
+const veg = computed(() => vegetable(key.value))
+const table = computed(() => onTable(props.island) && !props.cart)
+const atWindow = computed(() => recipeOf(props.island, records.value.tableRecipe || 'carrotSoup'))
+const shift = computed(() => shiftOf(props.island))
 const job = computed(() => taskOf(props.island))
-const bowls = computed(() => bowlsOf(props.island))
+const status = computed(() => cooking(job.value, shift.value, props.now))
+const bowls = computed(() => bowlsOf(props.island, key.value))
+const made = computed(
+  () =>
+    records.value.prepared?.[key.value] ??
+    (key.value === 'carrotSoup' && !Object.keys(records.value.prepared || {}).length
+      ? records.value.made
+      : 0),
+)
+const first = computed(() => records.value.firstMade?.[key.value] || records.value.firstAt)
+function act(action) {
+  emit('act', action, key.value)
+}
 const selected = shallowRef(items[0])
 const cameras = [
   ['auto', '跟拍小猫'],
@@ -52,64 +80,135 @@ const art = (id) => '/art/' + id + '.svg'
       </div>
     </section>
     <p>{{ selected[3] }}</p>
-    <button class="line" @click="$emit('open', 'recipe')">
-      <img src="/art/soup.svg" alt="" />暖心胡萝卜汤 <span>× {{ bowls }}</span
-      ><ChevronRight :size="18" />
+    <h3>备好的汤</h3>
+    <button
+      v-for="id in recipes"
+      :key="id"
+      class="line prepared"
+      @click="shift ? $emit('open', 'diner') : $emit('act', 'recipe', id)"
+    >
+      <img :src="art(vegetable(id))" alt="" />{{ recipeOf(island, id).name }}
+      <span>× {{ bowlsOf(island, id) }}</span>
+      <ChevronRight :size="18" />
     </button>
   </template>
   <template v-else>
+    <div class="stocks menu" aria-label="选择料理">
+      <button
+        v-for="id in recipes"
+        :key="id"
+        :aria-pressed="id === key"
+        :aria-label="recipeOf(island, id).name"
+        :disabled="!!job || !!shift || eating || busy"
+        @click="$emit('act', 'select', id)"
+      >
+        <svg viewBox="0 0 96 72" aria-hidden="true" :class="id">
+          <ellipse cx="48" cy="65" rx="35" ry="5" fill="#774a24" opacity=".13" />
+          <path
+            d="M14 34 C-1 29 1 48 20 49 M82 34 C97 29 95 48 76 49"
+            stroke="var(--rim)"
+            stroke-width="5"
+            fill="none"
+          />
+          <path
+            d="M12 31 Q14 65 48 65 Q82 65 84 31"
+            fill="var(--clay)"
+            stroke="var(--rim)"
+            stroke-width="2"
+          />
+          <ellipse cx="48" cy="31" rx="35" ry="13" fill="var(--soup)" stroke="#fff5d4" stroke-width="3" />
+          <path
+            v-if="id === 'pumpkinSoup'"
+            d="M48 30 c-8 -1 -5 5 5 3 c14 -4 -5 -10 -18 -4 c-11 7 15 12 29 6"
+            fill="none"
+            stroke="#fff8d0"
+            stroke-width="2.5"
+            stroke-linecap="round"
+          />
+          <g v-else>
+            <ellipse cx="29" cy="32" rx="6" ry="4" fill="var(--bits)" />
+            <ellipse cx="62" cy="34" rx="7" ry="4" fill="var(--bits)" />
+            <path d="M45 33 Q36 34 36 26 Q44 25 45 33 Q47 24 55 26 Q55 33 45 33" fill="#527e31" />
+          </g>
+          <path
+            d="M44 58 q4 -9 8 0 q-4 3 -8 0 M43 53 h.1 M48 51 h.1 M53 53 h.1"
+            stroke="var(--rim)"
+            stroke-width="3"
+            stroke-linecap="round"
+            fill="var(--rim)"
+          />
+          <path
+            d="M37 19 q-5 -5 1 -11 M48 19 q-5 -6 1 -14 M59 19 q-5 -5 1 -11"
+            fill="none"
+            stroke="#d6ab79"
+            stroke-width="2.5"
+            stroke-linecap="round"
+          />
+        </svg>
+        {{ ingredientName(id) }}<b>{{ bowlsOf(island, id) }} 碗</b>
+      </button>
+    </div>
     <div class="dish">
-      <img src="/art/soup.svg" alt="" />
       <div>
-        <strong>{{ recipe?.method || '炖煮' }} · {{ recipe?.seconds || 32 }} 秒</strong>
-        <small>库存 {{ bowls }} 碗 {{ onTable(island) ? ' · 餐桌上 1 碗' : '' }}</small>
+        <strong>{{ recipe.name }}</strong>
+        <small>{{ recipe.method }} · {{ recipe.seconds }} 秒 · 亲密 +{{ recipe.bond }}</small>
       </div>
+      <b v-if="recipe.price"><Coins :size="16" />{{ recipe.price }} 金币</b>
     </div>
     <button class="line" @click="$emit('open', 'pantry')">
-      <img src="/art/carrot.svg" alt="" />胡萝卜 × {{ recipe?.ingredients?.carrot || 1 }}
-      <span>已有 {{ stock.carrot || 0 }}</span
+      <img :src="art(veg)" alt="" />{{ ingredientName(key) }} × {{ recipe.ingredients?.[veg] || 1 }}
+      <span>已有 {{ stock[veg] || 0 }}</span
       ><ChevronRight :size="18" />
     </button>
-    <template v-if="job">
-      <button class="primary" @click="$emit('act', cart ? 'watch' : 'visit')">
-        跟拍小猫 · {{ Math.max(0, Math.ceil((job.readyAt - now) / 1000)) }} 秒
-      </button>
-    </template>
-    <template v-else-if="!eating">
-      <template v-if="onTable(island) && !cart">
-        <button class="primary" :disabled="busy" @click="$emit('act', 'drink')">
-          在窗边享用 · 亲密 +{{ recipe?.bond || 3 }}
+    <button v-if="job && !shift?.pausedAt" class="primary" @click="act(cart ? 'watch' : 'visit')">
+      跟拍小猫 · {{ status.left }} 秒
+    </button>
+    <template v-if="!job && !eating && !shift">
+      <template v-if="table">
+        <small class="record">窗边餐桌 · {{ atWindow.name }}</small>
+        <button class="primary" :disabled="busy" @click="act('drink')">
+          在窗边享用 · 亲密 +{{ atWindow.bond }}
         </button>
-        <button class="pill full" :disabled="busy" @click="$emit('act', 'store')">收回料理</button>
+        <button class="pill full" :disabled="busy" @click="act('store')">收回料理</button>
       </template>
       <template v-else-if="bowls">
-        <button class="primary" :disabled="busy" @click="$emit('act', 'eat')">
-          给小猫享用 · 亲密 +{{ recipe?.bond || 3 }}
+        <button class="primary" :disabled="busy" @click="act('eat')">
+          给小猫享用 · 亲密 +{{ recipe.bond }}
         </button>
-        <button class="pill full" v-if="!onTable(island)" :disabled="busy" @click="$emit('act', 'home')">
-          {{ cart ? '带回小屋' : '摆上餐桌' }}
-        </button>
+        <div class="actions">
+          <button v-if="!onTable(island)" class="pill" :disabled="busy" @click="act('home')">
+            {{ cart ? '带回小屋' : '摆上餐桌' }}
+          </button>
+          <button v-if="loaded" class="pill" :disabled="busy" @click="act('outdoor')">露天享用</button>
+        </div>
       </template>
       <button
-        v-if="!hasCarrot(island)"
-        :class="bowls || onTable(island) ? 'pill full' : 'primary'"
-        @click="$emit('act', 'garden')"
+        v-if="!hasIngredients(island, key)"
+        :class="bowls || table ? 'pill full' : 'primary'"
+        @click="act('garden')"
       >
-        去菜园种胡萝卜
+        去菜园种{{ ingredientName(key) }}
       </button>
       <button
         v-else
-        :class="bowls || onTable(island) ? 'pill full' : 'primary'"
+        :class="bowls || table ? 'pill full' : 'primary'"
         :disabled="busy"
-        @click="$emit('act', cart || !loaded ? 'start' : 'visit')"
+        @click="act(cart || !loaded ? 'start' : 'visit')"
       >
-        {{ cart || !loaded ? '开始制作' : '去餐车厨房' }}
+        <CookingPot :size="18" />{{ cart || !loaded ? '开始制作' : '去餐车厨房' }}
       </button>
     </template>
-    <small v-if="records.made" class="record"
-      >首次做好 {{ new Date(records.firstAt).toLocaleDateString('zh-CN') }} · 共 {{ records.made }} 碗 ·
-      普通</small
+    <button
+      v-if="shift || (!job && !eating)"
+      :class="shift ? 'primary' : 'pill full'"
+      @click="$emit('open', 'diner')"
     >
+      <Store :size="17" />{{ shift?.pausedAt ? '已暂停 · 营业管理' : shift ? '查看营业情况' : '海边餐厅' }}
+    </button>
+    <small v-if="made" class="record">
+      <template v-if="first">首次做好 {{ new Date(first).toLocaleDateString('zh-CN') }} · </template>共
+      {{ made }} 碗
+    </small>
   </template>
 </template>
 <style scoped>
@@ -159,15 +258,65 @@ b {
 .line span {
   margin-left: auto;
 }
+.prepared + .prepared {
+  margin-top: 6px;
+}
+.menu {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.menu button {
+  font-size: 0.9rem;
+  gap: 2px;
+  padding: 6px 0 9px;
+}
+.menu button:disabled {
+  opacity: 1;
+}
+.menu b {
+  font-size: 0.8rem;
+}
+.menu svg {
+  width: min(70px, 19vw);
+}
+.carrotSoup {
+  --soup: #f48f1c;
+  --bits: #ffc04c;
+  --clay: #fff2d4;
+  --rim: #ba7643;
+}
+.tomatoSoup {
+  --soup: #d93920;
+  --bits: #fc7440;
+  --clay: #bde5b0;
+  --rim: #46805b;
+}
+.pumpkinSoup {
+  --soup: #fbb833;
+  --clay: #f5ac4b;
+  --rim: #8a592c;
+}
 .dish {
   display: flex;
   align-items: center;
-  gap: 18px;
-  justify-content: center;
-  margin: 0 auto 14px;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 15px 4px;
 }
-.dish img {
-  width: 108px;
+.dish b {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.89rem;
+  white-space: nowrap;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.actions button {
+  flex: 1;
+  padding: 0 6px;
 }
 small {
   display: block;

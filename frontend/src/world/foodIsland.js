@@ -6,6 +6,7 @@ import { fruitTree, addFruit } from './orchard.js'
 import { leaf } from './miniature.js'
 import { createBoardwalk } from './bridge.js'
 import { foodGround } from './foodGround.js'
+import { createServiceSign } from "./serviceSign.js"
 import { streetCart, stallLights, kettle, cartMotion } from './foodCart.js'
 import { seasideBench, teaTable, tablecloth, festoon } from './foodPatio.js'
 import { warmLights } from './foodLights.js'
@@ -25,14 +26,9 @@ function groundShade() {
   }
 }
 
-// 叶团和主岛共用同一套造型。这里的果实只是景观，不占用主岛的采摘编号。
+// 叶团和主岛共用同一套造型。果实独立挂到锚点上，移动果树时不改变编号。
 function orchard(model) {
   model.add(fruitTree())
-  const fruit = group(model, 0, 0, 0)
-  const apples = [],
-    branches = []
-  addFruit(fruit, 1, apples, branches)
-  for (const { obj } of branches) delete obj.userData.part
   // 顶部叶片顺着冠层弯下，朝阳的中央叶脉比背光边缘亮。
   const tones = [0x9aca34, 0xbddd3a, 0x80ba26, 0x80af21, 0xacd336]
   for (const [x, y, z, radius, n] of [
@@ -91,7 +87,7 @@ function steam(cart) {
   }
 }
 
-export function createFoodIsland(home) {
+export function createFoodIsland(home, apples = Array(12)) {
   const {
     islands: { food },
     obstacles,
@@ -114,6 +110,7 @@ export function createFoodIsland(home) {
     const { x, z, angle } = definition(id)
     const obj = partGroup(home, id, x, food.y, z, angle)
     const model = new T.Group()
+    model.name = id
     build(model)
     const solid = batch(model)
     solid.userData.climate = climate
@@ -125,10 +122,13 @@ export function createFoodIsland(home) {
   }
   const cart = fixture('foodCart', streetCart, 1.29, 0.75, 'fence', 0.14)
   cart.scale.set(1.115, 1.114, 1.074)
+  const sign = createServiceSign(cart)
   const motion = cartMotion(cart)
   const cooking = steam(cart)
   const light = warmLights(cart, stallLights)
-  fixture('foodTree', orchard, 1.25, 1.25, 'tree').scale.y = 1.107
+  const tree = fixture('foodTree', orchard, 1.25, 1.25, 'tree')
+  tree.scale.y = 1.107
+  addFruit(tree, 1, apples, [])
   fixture('foodBench', seasideBench, 0.98, 0.54)
   const linen = tablecloth()
   for (const [i, accent] of [0xff675f, 0xffb230].entries()) {
@@ -138,7 +138,7 @@ export function createFoodIsland(home) {
 
   return {
     fixtures,
-    tick({ time = 0, night = 0, still, visible = true, detail = 1, wind = 0 }) {
+    tick({ time = 0, night = 0, still, visible = true, detail = 1, wind = 0, service }) {
       terrain.visible = visible
       if (!visible) return
       const clock = still ? 0 : time
@@ -148,7 +148,8 @@ export function createFoodIsland(home) {
       // 桌布反照沿用原有格纹。两张圆桌只需调节一份材质。
       linen.material.emissiveIntensity = 0.15 * night
       light(clock, night)
-      motion(clock, still ? 0 : wind, night)
+      const open = sign(time, service, still)
+      motion(clock, still ? 0 : wind, night, open)
       cooking(clock, still ? 0 : wind)
     },
   }

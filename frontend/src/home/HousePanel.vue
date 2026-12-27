@@ -86,7 +86,7 @@ const furniture = computed(() =>
     </button>
     <button v-else class="primary" @click="emit('open', 'grow', island.plots.length)">去菜园</button>
     <div class="between"><button class="pill" @click="emit('open','pantry')">食材仓库</button>
-    <button class="pill" @click="emit('open','recipe')">暖心胡萝卜汤</button></div>
+    <button class="pill" @click="emit('open','recipe')">餐车食谱</button></div>
   </div>
   <div class="room-card" v-else-if="page === 'upgrade'">
     <img class="cabin" :src="'/art/house-' + (next ? level + 1 : level) + '.webp'" alt="" />

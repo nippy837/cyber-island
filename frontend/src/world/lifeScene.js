@@ -1,3 +1,4 @@
+import { createGuests } from './restaurant/guests.js'
 import { createSkipper } from './skipper.js'
 import { createBeachPlay } from './beachPlay.js'
 import { group } from './shapes.js'
@@ -30,17 +31,20 @@ export function createLifeScene(scene, kitten, invalidate, anchors) {
   const garden = createKitchenGarden(anchors.garden)
   const habitat = createHabitat(root, anchors)
   const cat = createCompanion(root, kitten, anchors)
+  const guests = createGuests(root,anchors,cat.nav)
   const wonders = createWonders(scene)
   const expedition = createExpeditions(scene)
   let previous, previousWonder, previousPreview, skipper, sites
   return {
+    visitPatio: cat.visitPatio,
+    patio: cat.patio,
     summon: cat.summon,
     motion: cat.motion,
     travel: cat.travel,
     kitchenTrip: cat.kitchenTrip,
     walkTo: cat.walkTo,
     greetSkipper: () => skipper?.greet(),
-    dispose: () => skipper?.dispose(),
+    dispose() { guests.dispose(); skipper?.dispose() },
     catReact: (id, direction) => cat.react(id, direction),
     feedFish(id) {
       expedition.feed?.(id)
@@ -69,10 +73,12 @@ export function createLifeScene(scene, kitten, invalidate, anchors) {
       }
       const grew = garden.sync(state, now, seeds)
       cat.sync(state, now, dark, conditions, own, sites.blocks)
+      guests.sync(state,now)
       return habitat.bite(life, now) || changed || grew
     },
-    tick(time, dt, still, yaw, carrying, paused = false) {
+    tick(time, dt, still, yaw, carrying, paused = false, quality = 1, camera) {
       if (root.visible) {
+        guests.tick(time,dt,still,quality,camera)
         garden.tick(time, dt, still, carrying)
         if (!paused) cat.tick(time, dt, still, yaw)
         home.tick(time)

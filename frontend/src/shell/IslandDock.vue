@@ -44,6 +44,13 @@ const dock = computed(() => {
       props.island.life.houseLevel >= 2 ? ['kitchen', '厨房', 'carrot.svg'] : ['upgrade', '升级', 'shop.svg'],
       ['room', '屋内', 'cabin.svg'],
     ]
+  const shift = props.island?.farm?.kitchen?.restaurant?.shift
+  if (shift) return [
+    ['grow','种植','grow.svg'],
+    ['diner', shift.pausedAt?'午休中':shift.closing?'收尾中':'营业中','shop.svg'],
+    ['pantry','食材','carrot.svg'],
+    ['lens','取景','cat.svg'],
+  ]
   return [
     ['grow', '种植', 'grow.svg'],
     ['enter', '小屋', 'cabin.svg'],
@@ -68,7 +75,7 @@ const dock = computed(() => {
       </button>
       <button v-else-if="toast && toastLink" class="glass notice catch" @click="emit('open', toastLink)">
         <span>{{ toast }}</span
-        ><b>{{ ({cookTrip:'去做汤',cart:'去餐车',recipe:'享用'})[toastLink] || '看鱼缸' }} <ArrowRight :size="15" /></b>
+        ><b>{{ ({receipt:'看手记',patio:'坐一会',cookTrip:'去做汤',cart:'去餐车',recipe:'享用'})[toastLink] || '看鱼缸' }} <ArrowRight :size="15" /></b>
       </button>
       <div v-else-if="toast" :key="toast" class="glass notice" role="status">{{ toast }}</div>
       <button v-else-if="!destination && island?.farm?.kitchen?.job" class="glass notice" @click="emit('open','cart')">

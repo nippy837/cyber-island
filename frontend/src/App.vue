@@ -29,6 +29,8 @@ import { useEncounters } from './world/useEncounters.js'
 import { flyCoin } from './shell/flyCoin.js'
 import { chime } from './shell/sound.js'
 import { useTrip } from './life/useTrip.js'
+import DiningPanel from './restaurant/DiningPanel.vue'
+import { useRestaurant } from './restaurant/useRestaurant.js'
 import { useKitchen } from './kitchen/useKitchen.js'
 import { isWorking } from './kitchen/pantry.js'
 import KitchenDock from './kitchen/KitchenDock.vue'
@@ -200,6 +202,8 @@ const home = useHome(store, {
 })
 const { indoor, task, heart, showSave, floor } = home
 const kitchen = useKitchen(store, {
+  help: kind => dining.help(kind),
+  outdoor: recipe => dining.outdoor(recipe),
   scene,
   home,
   close,
@@ -214,7 +218,21 @@ const kitchen = useKitchen(store, {
   mode,
 })
 const { inCart, transit, eating } = kitchen
+const dining = useRestaurant(store, { scene, open, close, notify, say, sound, home, destination, inCart, exit:kitchen.exit })
 function look(id) {
+  if (id==='food'|| id.startsWith('guest:')) {
+    if(inCart.value)kitchen.exit()
+    if(indoor.value)home.leave()
+  }
+  if (id === 'diner') {
+    scene.value?.focusArea('food')
+    return open('diner')
+  }
+  if (id === 'foodBench' || id.startsWith('guest:')) {
+    close()
+    if(id === 'foodBench') dining.rest(id,0)
+    return scene.value?.lookAtPart(id)
+  }
   if (!destination.value && (id === 'foodCart' || (['watch', 'cat'].includes(id) && isWorking(island.value))))
     return kitchen.enter()
   home.observe(id)
@@ -276,6 +294,7 @@ function handleScene(part, point) {
     if (part.startsWith('room:')) return home.interact(part.slice(5))
     return
   }
+  if (dining.interact(part,point)) return
   if (part === 'blocked') return notify('这边走不通，给小猫留一条路吧')
   if (part === 'ball' || part === 'umbrella') return scene.value?.playBeach(part)
   if (part.startsWith('bed:')) return garden(island.value.plots.length + Number(part.slice(4)), point)
@@ -463,6 +482,7 @@ function crossBridge(id) {
 }
 
 function open(id, plot = null) {
+  if (dining.shift.value && ['edit','explore','port','friends','cookTrip','enter','wardrobe'].includes(id)) id='diner'
   if (id === 'wardrobe') giftFirst.value = plot === 'tree'
   if (!island.value && !offline.value) return
   if (offline.value) return request()
@@ -500,6 +520,7 @@ function open(id, plot = null) {
     !(
       !destination.value &&
       [
+        'diner','patio','receipt',
         'pantry',
         'recipe',
         'shots',
@@ -759,6 +780,7 @@ async function action(type, value, message, stay = false, extras) {
       />
     </Transition>
     <KitchenDock
+      :chosen="kitchen.selected.value"
       v-if="(inCart || transit) && island"
       :island="island"
       :now="now"
@@ -862,7 +884,9 @@ async function action(type, value, message, stay = false, extras) {
               :run="runLife"
               @open="open"
             />
+            <DiningPanel v-else-if="['diner','receipt','patio'].includes(panel)" :key="panel" :d="dining" :page="panel" :island="island" :now="now" :busy="busy" @open="open" @observe="look" />
             <PantryPanel
+              :chosen="kitchen.selected.value"
               v-else-if="['pantry', 'recipe', 'shots'].includes(panel)"
               :key="panel"
               :page="panel"

@@ -54,8 +54,8 @@ export function lineFor(part, state, now, dark, climate) {
     if (part === 'lighthouse') return '雨再大一点也别怕，我的灯一直在。'
   }
   if (part === 'bush' && climate.season === 'autumn') return '落叶里好像藏着一只小刺猬。'
-  if (part === 'tree0' || part === 'tree1') {
-    const start = part === 'tree0' ? 0 : 6
+  if (part === 'foodTree' || part === 'tree0' || part === 'tree1') {
+    const start = part === 'foodTree' ? 12 : part === 'tree0' ? 0 : 6
     const times = state?.appleReadyAt.slice(start, start + 6).filter((_, i) => {
       const id = 'apple' + (start + i)
       return !state.life?.layout[id] && !state.life?.hidden?.includes(id)

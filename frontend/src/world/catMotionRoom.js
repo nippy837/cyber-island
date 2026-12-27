@@ -1,5 +1,5 @@
 import { windowTable } from './kitchen/supper.js'
-import { isWorking, onTable } from '../kitchen/pantry.js'
+import { isWorking, onTable, pantryOf } from '../kitchen/pantry.js'
 import * as T from 'three'
 import { fishPlacement, fishSpots } from './interior/fishPlacement.js'
 import { createCatMotion, leapPose } from './catMotion.js'
@@ -51,14 +51,17 @@ export function createRoomCat(scene, cat, anchor, shadow, bowl, hearts) {
     nextFish = false
   let supper,
     dinner = null,
+    tableRecipe,
     working = false,
     servedAtHome = false
   const rig = cat.userData.rig
   const eye = new T.Vector3()
   function configure(state, floor, night, table) {
-    working = isWorking(state)
+    const kitchen = pantryOf(state)
+    working = isWorking(state) || !!kitchen.restaurant?.shift
     anchor.visible = shadow.visible = !working
     servedAtHome = onTable(state) && floor === 1
+    tableRecipe = kitchen.tableRecipe || 'carrotSoup'
     if (working || floor !== 1) {
       dinner = null
       rig.dining = 0
@@ -66,7 +69,10 @@ export function createRoomCat(scene, cat, anchor, shadow, bowl, hearts) {
       hungry = false
       bowl.visible = false
     }
-    if (servedAtHome) supper ??= windowTable(scene)
+    if (servedAtHome) {
+      supper ??= windowTable(scene)
+      if (dinner == null) supper.recipe(tableRecipe)
+    }
     if (supper) supper.table.visible = servedAtHome || dinner != null
     const spot = fishPlacement(state)
     fish = table?.shoal
@@ -99,6 +105,7 @@ export function createRoomCat(scene, cat, anchor, shadow, bowl, hearts) {
     }
     if (id === 'dinner') {
       supper ??= windowTable(scene)
+      supper.recipe(direction && direction !== 'table' ? direction : tableRecipe)
       supper.table.visible = true
       dinner = 0
       hungry = false
@@ -184,7 +191,10 @@ export function createRoomCat(scene, cat, anchor, shadow, bowl, hearts) {
   }
 
   function tick(time, dt, still) {
-    if (working) return
+    if (working) {
+      if (servedAtHome) supper.tick(time, 0)
+      return
+    }
     if (still) {
       dinner = null
       step = ''

@@ -146,13 +146,14 @@ public class IslandService {
         boolean cooked = KitchenService.finish(island, timestamp);
         IslandActionDTO.Type type = action == null ? null : action.type();
         boolean stock = life != null || island.getLife().isTreeMatured() || type == IslandActionDTO.Type.PICK_GULL
+                || type == IslandActionDTO.Type.PICK_APPLE
                 || type == IslandActionDTO.Type.BUY || type == IslandActionDTO.Type.TOGGLE;
         boolean layout = life == null ? type == IslandActionDTO.Type.BUY || type == IslandActionDTO.Type.TOGGLE
                 : switch (life.type()) {
                     case LAYOUT, STOW, RESTORE, RESET_ITEM, RESET_LAYOUT, UNDO_LAYOUT, BUILD, LAND, TANK -> true;
                     default -> false;
                 };
-        boolean includeLife = advanced || cooked || stock || type == IslandActionDTO.Type.HARVEST;
+        boolean includeLife = advanced || cooked || stock || type == IslandActionDTO.Type.PLANT || type == IslandActionDTO.Type.HARVEST;
         WalletEntity wallet = walletService.load(island);
         Map<String, InventoryEntity> items = stock ? inventoryService.load(island) : Map.of();
         if (includeLife) {
@@ -171,8 +172,8 @@ public class IslandService {
             act(island, action, now);
         }
 
-        // 入缸、扩建和摘花会立即改变栖息地，不等下次进岛才更新
-        if (type == IslandActionDTO.Type.HARVEST || life != null && (life.type() == LifeDTO.Type.TANK
+        // 播种、入缸、扩建和摘花会立即改变栖息地，不等下次进岛才更新
+        if (type == IslandActionDTO.Type.PLANT || type == IslandActionDTO.Type.HARVEST || life != null && (life.type() == LifeDTO.Type.TANK
                 || life.type() == LifeDTO.Type.UNTANK || life.type() == LifeDTO.Type.LAND
                 || life.type() == LifeDTO.Type.BUILD)) {
             island.getLife().setEnvironment(IslandNature.visible(island, SeaWeather.at(timestamp), timestamp));
@@ -232,6 +233,7 @@ public class IslandService {
     private String reason(IslandActionDTO.Type action, LifeDTO life) {
         if (life != null) {
             return switch (life.type()) {
+                case TICK, CLOSE, HELP, PAUSE, RESUME_SHIFT -> "餐厅营业";
                 case COLLECT -> "沙滩拾取";
                 case WISH -> "星光许愿";
                 case SELL -> "出售渔获";

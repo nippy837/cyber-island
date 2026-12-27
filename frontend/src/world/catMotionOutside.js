@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { hasCarrot, isWorking, pantryOf } from '../kitchen/pantry.js'
 import { deliveryBasket, doorstep } from './kitchen/delivery.js'
+import { createPatioMotion } from './patioMotion.js'
 import { catShadow } from './catShadow.js'
 import { oval, place } from './shapes.js'
 import { model } from './lifeShapes.js'
@@ -103,6 +104,7 @@ export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
   const stops = { ...structuredClone(spots), seat: [0, 0, 0] }
   const shadow = catShadow(scene)
   const nav = createNavigation()
+  const patio=createPatioMotion(cat,shadow,actor,anchors,nav,settle)
   const tracks = footprints(scene, nav.height)
   const flutter = butterfly(scene)
   const drive = { yaw: 0, speed: 0, load: 0, jump: 0 }
@@ -156,12 +158,13 @@ export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
   function motion() {
     const { x, y, z } = cat.position
     const region = nav.area(x, z) ?? nearestIsland(x, z)
-    return { x, y, z, yaw: cat.rotation.y, moving: harvestAge < 0 && route.length > 0, region, destination }
+    return { x, y, z, yaw: cat.rotation.y, moving: patio.active?patio.moving:harvestAge < 0 && route.length > 0, region, destination }
   }
 
   // 中途折返就从脚下重新规划。椅子、船只的最后一跳是专门的短动作，不能当成普通通道。
   function go(target, rest = '', requested = null) {
-    if (!initialized || working) return false
+    if (!initialized || working || patio.working || patio.locked()) return false
+    if(patio.active)patio.clear()
     const id = typeof target === 'string' ? target : 'point'
     const [x, , z] = id === 'point' ? [target.x, 0, target.z] : spot(id)
     let goal
@@ -232,7 +235,8 @@ export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
     return walkTo(...islands[id].arrival)
   }
   function kitchenTrip(id, instant = false) {
-    if (!initialized || working) return false
+    if (!initialized || working || patio.working || patio.locked()) return false
+    if(patio.active)patio.clear()
     endHarvest()
     const toCart = id === 'food'
     const gate = doorstep(nav, toCart ? anchors.foodCart : house, toCart)
@@ -309,6 +313,8 @@ export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
     if (id === 'stroke') return actor.react(id, direction)
     if (id === 'harvestEnd') return endHarvest()
     if (id === 'harvest') {
+      if(patio.working||patio.locked())return
+      if(patio.active)patio.clear()
       if (harvestAge < 0) {
         previousPosition.copy(cat.position)
         previousYaw = cat.rotation.y
@@ -435,7 +441,8 @@ export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
     seatReady = own && state.placed.includes('throne')
     applyLook(cat, life.catLook)
     dressKitten(cat, state.placed)
-    if (identity !== who) {
+    const switched=identity !== who
+    if (switched) {
       endHarvest()
       identity = who
       weather = undefined
@@ -462,6 +469,8 @@ export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
         carryTime = age
       }
     }
+    patio.sync(state,now,changed || switched)
+    if(patio.working || patio.active)return
     if (offDuty && state.rules && !state.expedition) kitchenTrip('food', true)
     const next = sky.weather
     if (
@@ -492,6 +501,7 @@ export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
 
   // 材质、网格与帧循环内的临时向量都复用，不为每一步创建补间或事件计时器。
   function tick(time, dt, still, yaw = 0) {
+    if(patio.tick(time,dt,still))return
     if (working) return
     viewYaw = yaw
     if (harvestAge >= 0 && harvest(dt, still)) {
@@ -682,5 +692,11 @@ export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
       }
     }
   }
-  return { sync, tick, react, summon, travel, walkTo, motion, kitchenTrip }
+  function visitPatio(...args){
+    if(!initialized||working||patio.working||patio.locked())return false
+    endHarvest()
+    if(!patio.active)settle('home',cat.position)
+    return patio.start(...args)
+  }
+  return { nav, patio, visitPatio, sync, tick, react, summon, travel, walkTo, motion, kitchenTrip }
 }

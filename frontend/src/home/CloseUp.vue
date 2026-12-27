@@ -2,7 +2,7 @@
 import { onTable } from '../kitchen/pantry.js'
 import ArchipelagoMap from './ArchipelagoMap.vue'
 import { computed } from 'vue'
-import { ChevronRight, Telescope, Music, Flower2, Fish } from '@lucide/vue'
+import { Store, Armchair, ChevronRight, Telescope, Music, Flower2, Fish } from '@lucide/vue'
 const props = defineProps({ indoor: Boolean, island: Object, motion: Function, visiting: Boolean })
 defineEmits(['look','walk'])
 const subjects = computed(() =>
@@ -23,6 +23,7 @@ const subjects = computed(() =>
     : [
         ['cat', '跟着小猫', 'cat.svg'],
         ['foodCart',props.visiting?'餐车':'餐车厨房','soup.svg'],
+        ...(!props.visiting ? [['diner','海边餐厅',Store], ['foodBench','海景长椅',Armchair],['foodTree','海边苹果树','apple.svg']]:[]),
         ['garden', '菜园', 'carrot.svg'],
         ['house', '小屋', 'cabin.svg'],
         ['plots', '花圃', 'sunflower.webp'],

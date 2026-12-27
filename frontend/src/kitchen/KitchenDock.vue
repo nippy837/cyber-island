@@ -1,8 +1,8 @@
 <script setup>
-import { duration, stepAt } from './recipe.js'
+import { cooking, recipeOf, vegetable, ingredientName } from './recipe.js'
 import { computed } from 'vue'
 import { ChevronLeft, BookOpen, ShoppingBasket, ArrowRight, Heart } from '@lucide/vue'
-import { taskOf, hasCarrot, bowlsOf } from './pantry.js'
+import { taskOf, shiftOf, defaultRecipe, hasIngredients, bowlsOf, recipes } from './pantry.js'
 const props = defineProps({
   island: Object,
   now: Number,
@@ -11,16 +11,14 @@ const props = defineProps({
   transit: String,
   eating: Boolean,
   notice: String,
+  chosen: String,
 })
 defineEmits(['open', 'act', 'exit', 'finish', 'refresh'])
 const job = computed(() => taskOf(props.island))
-const left = computed(() => Math.max(0, Math.ceil((job.value?.readyAt - props.now) / 1000)))
-const progress = computed(() =>
-  job.value
-    ? Math.max(0, Math.min(1, (props.now - job.value.startedAt) / (job.value.readyAt - job.value.startedAt)))
-    : 0,
-)
-const step = computed(() => stepAt(progress.value * duration)[1])
+const shift = computed(() => shiftOf(props.island))
+const status = computed(() => cooking(job.value, shift.value, props.now))
+const selected = computed(() => props.chosen || defaultRecipe(props.island))
+const recipe = computed(() => recipeOf(props.island, selected.value))
 </script>
 <template>
   <button v-if="transit" class="glass route" :disabled="busy || transit === 'enter'" @click="$emit('finish')">
@@ -32,29 +30,57 @@ const step = computed(() => stepAt(progress.value * duration)[1])
     <div class="tray glass" aria-label="餐车厨房">
       <button aria-label="食材仓库" @click="$emit('open', 'pantry')"><ShoppingBasket :size="22" /></button>
       <button v-if="offline" class="cook" @click="$emit('refresh')">重新连接</button>
-      <button v-else-if="eating" class="cook" disabled><Heart :size="17" />亲密 +3</button>
-      <button v-else-if="job" class="cook" @click="$emit('act', 'watch')" title="跟拍小猫">
-        <i :style="{ '--progress': 100 * progress + '%' }" />{{ step }} · {{ left }}s
+      <button v-else-if="eating" class="cook" disabled><Heart :size="17" />亲密 +{{ recipe.bond }}</button>
+      <button v-else-if="shift && (!job || shift.pausedAt)" class="cook" @click="$emit('open', 'diner')">
+        {{ shift.pausedAt ? '已暂停 · 营业管理' : '查看营业情况' }}
       </button>
-      <button v-else-if="bowlsOf(island)" class="cook" @click="$emit('open', 'recipe')">
+      <button v-else-if="job" class="cook" @click="$emit('act', 'watch')" title="跟拍小猫">
+        <i :style="{ '--progress': 100 * status.progress + '%' }" />{{ status.step }} · {{ status.left }}s
+      </button>
+      <button
+        v-else-if="bowlsOf(island)"
+        class="cook"
+        @click="$emit('act', 'recipe', bowlsOf(island, selected) ? selected : defaultRecipe(island))"
+      >
         <img src="/art/soup.svg" alt="" />享用或带回家
       </button>
       <button
-        v-else-if="hasCarrot(island)"
+        v-else-if="hasIngredients(island, selected)"
         class="cook"
         :disabled="busy"
         aria-label="开始制作"
-        title="暖心胡萝卜汤 · 用一根胡萝卜"
-        @click="$emit('act', 'start')"
+        :title="recipe.name + ' · ' + ingredientName(selected) + ' ×1'"
+        @click="$emit('act', 'start', selected)"
       >
-        <img src="/art/carrot.svg" alt="" />×1 · 开始制作
+        <img :src="'/art/' + vegetable(selected) + '.svg'" alt="" />×1 · 开始制作
+      </button>
+      <button
+        v-else-if="recipes.some((id) => hasIngredients(island, id))"
+        class="cook"
+        @click="$emit('open', 'recipe')"
+      >
+        挑一道汤
       </button>
       <button v-else class="cook" @click="$emit('act', 'garden')">
-        <img src="/art/carrot.svg" alt="" />去菜园
+        <img :src="'/art/' + vegetable(selected) + '.svg'" alt="" />去菜园
       </button>
-      <button aria-label="暖心胡萝卜汤" @click="$emit('open', 'recipe')"><BookOpen :size="21" /></button>
+      <button
+        :aria-label="shift ? '营业管理' : recipe.name"
+        :title="shift ? '营业管理' : '餐车食谱'"
+        @click="$emit('open', shift ? 'diner' : 'recipe')"
+      >
+        <BookOpen :size="21" />
+      </button>
     </div>
-    <div v-if="notice" class="glass message" role="status">{{ notice }}</div>
+    <div v-if="status.help && !offline" class="assist glass">
+      <span>{{ recipe.name }}</span>
+      <button :disabled="busy || status.helped" @click="$emit('act', status.help)">
+        <Heart :size="16" :fill="status.helped ? 'currentColor' : 'none'" />{{
+          status.helped ? '已帮忙' : status.prompt
+        }}
+      </button>
+    </div>
+    <div v-if="notice" class="glass message" :class="{ raised: status.help }" role="status">{{ notice }}</div>
   </template>
 </template>
 <style scoped>
@@ -89,6 +115,33 @@ const step = computed(() => stepAt(progress.value * duration)[1])
   max-width: 94vw;
   white-space: normal;
 }
+.assist {
+  display: flex;
+  position: absolute;
+  left: 50%;
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 62px);
+  translate: -50%;
+  align-items: center;
+  gap: 10px;
+  z-index: 2;
+  white-space: nowrap;
+  padding: 3px 4px 3px 14px;
+  color: #59351f;
+  background: rgba(255, 248, 230, 0.93);
+  font-size: 0.9rem;
+}
+.assist button {
+  background: #236c5e;
+  color: white;
+  padding: 0 14px;
+  border-radius: 23px;
+}
+.assist button:disabled {
+  background: #6a7767;
+}
+.message.raised {
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 119px);
+}
 .tray button {
   min-width: 44px;
 }
@@ -120,8 +173,28 @@ i {
     bottom: max(6px, env(safe-area-inset-bottom));
     padding: 2px 4px;
   }
+  .assist, .message.raised {
+    left: max(12px, env(safe-area-inset-left));
+    translate: none;
+  }
+  .assist {
+    bottom: max(7px,env(safe-area-inset-bottom));
+    padding: 2px;
+  }
+  .assist span { display: none }
+  .message.raised {
+    bottom: max(62px,calc(env(safe-area-inset-bottom) + 55px));
+    font-size: 12px;
+    flex-direction: column;
+    max-width: 128px;
+    padding: 6px 10px;
+  }
   .leave {
     top: 5px;
   }
+}
+@media (max-height: 510px) and (max-width: 534px) {
+  .assist { bottom: 63px }
+  .message.raised { bottom: 122px }
 }
 </style>

@@ -241,6 +241,11 @@ export function poseWardrobe(rig, stride, raise, sleeping = 0, options = {}) {
     grip.position.lerp(goal.set(-0.115, 0.259, 0.282), rig.dining)
     other.position.lerp(goal.set(0.115, 0.259, 0.282), rig.dining)
   }
+  alignLimbs(rig)
+}
+
+export function alignLimbs(rig) {
+  const {paws} = rig
   for (let i = 0; i < 2; i++) {
     const side = sides[i]
     const arm = rig.arms[i],

@@ -7,7 +7,7 @@ import { catShadow } from '../catShadow.js'
 import { group, partGroup, place } from '../shapes.js'
 import { normalizeCatLook } from '../../life/catLooks.js'
 import { dressChef } from './chefWear.js'
-import { createPot, makeCup } from './simmer.js'
+import { createPot, makeCup, soups } from './simmer.js'
 import { prep, woodenSpoon } from './prep.js'
 
 const { sin, cos, PI, max } = Math
@@ -161,7 +161,8 @@ export function createChef(scene, look) {
     spoon.scale.set(gripAmount, gripAmount * rig.spine.scale.y, gripAmount)
     const stream = band(t, 27.58, 27.75, 28.2, 28.43)
     ribbon.visible = stream > 0
-    ribbon.scale.set(stream, 0.138 - 0.068 * step(t, 27.6, 28.47), stream)
+    const width = stream * (d.thick ? 1.47 : 1)
+    ribbon.scale.set(width, 0.138 - 0.068 * step(t, 27.6, 28.47), width)
     ribbon.position.y = tip.y - 0.5 * ribbon.scale.y - 0.015
     for (const side of [-1, 1]) {
       const dist = lerp((side < 0 ? 0.449 : 0.363) * rig.spine.scale.y, side < 0 ? 0.33 : 0.246, taste)
@@ -200,7 +201,8 @@ export function createChef(scene, look) {
     bowl.rotation.y = d.yaw * Number(eating)
     bowl.rotation.x = -sip * (0.22 + 0.086 * sin(env.elapsed * 11))
     bowl.rotation.z = 0.058 * d.pickup * (1 - d.approach) * sin(env.time * 3)
-    cup.fill(level, env.time, env.quality)
+    cup.recipe(env.recipe)
+    cup.fill(level, env.time, env.quality, step(t, 28.21, 28.99))
     for (const side of [-1, 1]) {
       handle
         .set(side * 0.164, 0.066, -0.04)
@@ -215,10 +217,27 @@ export function createChef(scene, look) {
       motion.react('pet')
     },
     tick(env) {
-      const { phase, time, elapsed, dt, still } = env
+      const { phase, time, elapsed, dt, still, recipe, serving } = env
+      // 出餐后小猫在露台，清空上一次做菜的道具并停止更新室内骨骼。
+      if (serving) {
+        if (anchor.visible) {
+          anchor.visible = shade.visible = cup.bowl.visible = spoon.visible = ribbon.visible = false
+          prepare(-1, grip, recipe)
+          pot(env, -1)
+        }
+        return
+      }
+      anchor.visible = cup.bowl.visible = true
       const eating = phase === 'eating'
       const t = phase === 'idle' ? -1 : phase === 'cooking' ? elapsed : 33
       const d = pose(t, eating, elapsed)
+      d.thick = recipe === 'pumpkinSoup'
+      const sway = d.thick
+        ? sin(t * 9.2) * (band(t, 1.03, 1.57, 2.61, 3.15) + band(t, 5.93, 6.19, 6.87, 7.18))
+        : 0
+      d.x += 0.025 * sway
+      d.y -= 0.014 * sway ** 2
+      glaze.color.setHex((soups[recipe] || soups.carrotSoup).broth)
       if (!still && time > nextGlance && (phase === 'idle' || phase === 'ready' || (t > 15.7 && t < 21.6))) {
         nextGlance = time + 5 + Math.random() * 4
         if (Math.random() < 0.67) glanceUntil = time + 1.3
@@ -239,7 +258,7 @@ export function createChef(scene, look) {
       rig.tail.position.x = -0.109
       rig.tail.rotation.z -= 0.161 * d.stir
       rig.tail.rotation.z += 0.147 * sin(3 * time - 0.44) * d.stir + 0.087 * sin(time * 7) * d.pickup
-      rig.spine.rotation.z -= 0.055 * d.wobble
+      rig.spine.rotation.z -= 0.055 * d.wobble + 0.116 * sway
       rig.spine.position.y += 0.008 * d.beat - 0.026 * d.seat
       for (const ear of rig.ears) ear.rotation.z += 0.102 * d.beat
       hat.rotation.z = 0.096 + 0.028 * sin(time * 2.13) + 0.061 * d.beat
@@ -248,7 +267,7 @@ export function createChef(scene, look) {
       local.copy(rig.spine.matrixWorld).invert()
       rig.mouth.getWorldPosition(mouth)
       pot(env, t)
-      prepare(t, grip)
+      prepare(t, grip, recipe, sway)
       stir(t, d)
       dinner(env, t, d, eating)
       for (const mitt of mitts) mitt.visible = t >= 12 && t < 14.78

@@ -1,5 +1,8 @@
 package com.nippy.island.kitchen;
 
+import static com.nippy.island.common.Rules.require;
+
+import com.nippy.island.farming.FarmingService;
 import com.nippy.island.home.model.FarmState;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.home.model.KitchenState;
@@ -8,14 +11,36 @@ import com.nippy.island.home.model.LifeState;
 import java.util.Map;
 import java.util.UUID;
 
-import static com.nippy.island.common.Rules.require;
-
 // 一个工位，库存和任务永远由同一份带版本的服务端存档决定。动画不触发发奖。
 public final class KitchenService {
     private static final String SOUP = "carrotSoup";
-    public record Recipe(String name, Map<String, Integer> ingredients, int seconds, int bond, String method) {}
-    public static final Map<String, Recipe> RECIPES = Map.of(
-            SOUP, new Recipe("暖心胡萝卜汤", Map.of("carrot", 1), 32, 3, "炖煮"));
+
+    public record Recipe(
+            String name,
+            Map<String, Integer> ingredients,
+            int seconds,
+            int bond,
+            String method,
+            int price) {
+        Recipe(String name, String vegetable, int seconds, int bond) {
+            this(
+                    name,
+                    Map.of(vegetable, 1),
+                    seconds,
+                    bond,
+                    "炖煮",
+                    5 + (FarmingService.SEEDS.get(vegetable).reward() + 1) / 2);
+        }
+    }
+
+    public static final Map<String, Recipe> RECIPES =
+            Map.of(
+                    SOUP,
+                    new Recipe("暖心胡萝卜汤", "carrot", 32, 3),
+                    "tomatoSoup",
+                    new Recipe("阳光番茄汤", "tomato", 45, 5),
+                    "pumpkinSoup",
+                    new Recipe("奶香南瓜浓汤", "pumpkin", 65, 8));
 
     private KitchenService() {}
 
@@ -25,9 +50,13 @@ public final class KitchenService {
         require(recipe != null, "请从食谱里选一道料理");
         require(kitchen.getJob() == null, "灶上还有一锅汤");
         Map<String, Integer> pantry = kitchen.getIngredients();
-        recipe.ingredients().forEach((id, count) -> require(pantry.getOrDefault(id, 0) >= count, "食材还不够，先去菜园吧"));
+        recipe.ingredients()
+                .forEach(
+                        (id, count) -> require(pantry.getOrDefault(id, 0) >= count, "食材还不够，先去菜园吧"));
         recipe.ingredients().forEach((id, count) -> pantry.put(id, pantry.get(id) - count));
-        kitchen.setJob(new KitchenState.Job(UUID.randomUUID().toString(), key, now, now + recipe.seconds() * 1000L));
+        kitchen.setJob(
+                new KitchenState.Job(
+                        UUID.randomUUID().toString(), key, now, now + recipe.seconds() * 1000L));
     }
 
     // 存档读取或操作时按真实截止时间结算。移除任务、产出和首次记录一起提交。
@@ -35,18 +64,32 @@ public final class KitchenService {
         FarmState farm = island.getFarm();
         KitchenState kitchen = farm.getKitchen();
         KitchenState.Job job = kitchen.getJob();
-        if (job == null || now < job.readyAt()) return false;
+        if (kitchen.getRestaurant().shift != null || job == null || now < job.readyAt())
+            return false;
 
         kitchen.getDishes().merge(job.recipe(), 1, Math::addExact);
         kitchen.setJob(null);
-        kitchen.setMade(Math.incrementExact(kitchen.getMade()));
-        if (kitchen.getFirstAt() == null) {
-            kitchen.setFirstAt(job.readyAt());
-            kitchen.setBestQuality("normal");
-            island.getLife().addMemory(job.readyAt(), "第一次和小猫一起做好了" + RECIPES.get(job.recipe()).name() + "。");
-        }
+        record(island, job.recipe(), job.readyAt());
         farm.setGuide(false);
         return true;
+    }
+
+    public static void record(IslandEntity island, String recipe, long at) {
+        var kitchen = island.getFarm().getKitchen();
+        if (kitchen.getMade() > 0 && kitchen.getPrepared().isEmpty()) {
+            kitchen.getPrepared().put(SOUP, kitchen.getMade());
+            if (kitchen.getFirstAt() != null)
+                kitchen.getFirstMade().put(SOUP, kitchen.getFirstAt());
+        }
+        kitchen.setLastRecipe(recipe);
+        kitchen.getPrepared().merge(recipe, 1, Math::addExact);
+        kitchen.getFirstMade().putIfAbsent(recipe, at);
+        kitchen.setMade(Math.incrementExact(kitchen.getMade()));
+        if (kitchen.getFirstAt() == null) {
+            kitchen.setFirstAt(at);
+            kitchen.setBestQuality("normal");
+            island.getLife().addMemory(at, "第一次和小猫一起做好了" + RECIPES.get(recipe).name() + "。");
+        }
     }
 
     private static void take(KitchenState kitchen, String key) {
@@ -60,10 +103,11 @@ public final class KitchenService {
         require(!kitchen.isTable(), "桌上已经有汤了");
         take(kitchen, key);
         kitchen.setTable(true);
+        kitchen.setTableRecipe(key);
     }
 
     public static void store(KitchenState kitchen, String key) {
-        require(SOUP.equals(key) && kitchen.isTable(), "桌上没有这碗汤");
+        require(kitchen.getTableRecipe().equals(key) && kitchen.isTable(), "桌上没有这碗汤");
         kitchen.setTable(false);
         kitchen.getDishes().merge(key, 1, Math::addExact);
     }
@@ -71,7 +115,14 @@ public final class KitchenService {
     public static void eat(IslandEntity island, String source) {
         KitchenState kitchen = island.getFarm().getKitchen();
         boolean atTable = "table".equals(source);
-        String key = atTable ? SOUP : source;
+        if ("apple".equals(source)) {
+            var ingredients = kitchen.getIngredients();
+            require(ingredients.getOrDefault(source, 0) > 0, "先摘一颗苹果吧");
+            ingredients.merge(source, -1, Integer::sum);
+            island.getLife().setBond(Math.incrementExact(island.getLife().getBond()));
+            return;
+        }
+        String key = atTable ? kitchen.getTableRecipe() : source;
         if (atTable) {
             require(kitchen.isTable(), "桌上没有汤了");
             kitchen.setTable(false);

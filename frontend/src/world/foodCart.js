@@ -186,6 +186,7 @@ export function streetCart(body) {
   provisions(body)
   catEmblem(body)
   gardenCrate(body)
+
   chalkMenu(body)
   backShelf(body)
   serving(body)
@@ -270,7 +271,7 @@ function gardenCrate(body) {
 }
 
 function chalkMenu(body) {
-  const frame = group(body, 0.751, 0.305, 0.261, 0.579)
+  const frame = group(body, 0.77, 0.305, -0.253, 1.49)
   frame.rotation.x = -0.178
   board(frame, 0xeda551, 0, 0, 0, 0.334, 0.417, 0.054)
   board(frame, 0x253e36, 0, 0, 0.027, 0.292, 0.372, 0.014)
@@ -329,9 +330,9 @@ export function cartMotion(body) {
     oval(panel, brass, s * 0.372, -0.102, -0.044, 0.013, 0.013, 0.004)
   }
   const shutter = place(body, batch(panel), 0, 1.469, -0.371)
-  return (time, wind, night) => {
+  return (time, wind, night, open) => {
     // 挂帘与后窗共用车身局部坐标，昼开夜合，留一条透光缝隙。
     roof.rotation.z = 0.008 * Math.sin(time * 1.9) * (1 + wind)
-    shutter.rotation.x = 0.055 + 1.31 * (1 - night)
+    shutter.rotation.x = 0.055 + 1.31 * Math.max(open, 0.54 * (1 - night))
   }
 }

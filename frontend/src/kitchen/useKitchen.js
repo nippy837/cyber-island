@@ -1,5 +1,15 @@
 import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
-import { isWorking, onTable, taskOf, bowlsOf, hasCarrot } from './pantry.js'
+import {
+  onTable,
+  taskOf,
+  bowlsOf,
+  pantryOf,
+  shiftOf,
+  recipes,
+  hasIngredients,
+  defaultRecipe,
+} from './pantry.js'
+import { recipeOf, cooking } from './recipe.js'
 
 // 过桥和演出可以随时结束。只有抵达并收到服务端确认，才把一碗汤从库存移到桌上。
 export function useKitchen(store, ui) {
@@ -9,7 +19,14 @@ export function useKitchen(store, ui) {
     transit = ref(''),
     eating = ref(false)
   const task = computed(() => taskOf(island.value))
-  let route,
+  const shift = computed(() => shiftOf(island.value))
+  const choice = ref('')
+  const selected = computed(() => {
+    if (eating.value) return choice.value
+    return task.value?.recipe || choice.value || defaultRecipe(island.value)
+  })
+  let carried,
+    route,
     meal,
     serial = 0,
     retryAt = 0
@@ -19,6 +36,7 @@ export function useKitchen(store, ui) {
     clearInterval(route)
     clearTimeout(meal)
     transit.value = ''
+    carried = null
     eating.value = false
   }
   function exit() {
@@ -30,6 +48,12 @@ export function useKitchen(store, ui) {
   watch([username, destination, ui.editing, ui.mode], () => {
     if (transit.value || inCart.value || eating.value) exit()
   })
+  watch(username, () => {
+    choice.value = ''
+  })
+  watch(shift, (next) => {
+    if (next && (transit.value === 'home' || transit.value === 'food' || eating.value)) stop()
+  })
   onUnmounted(stop)
 
   // 客户端仅调度刷新。离线、后台和跨设备都由同一份服务端任务决定是否出锅。
@@ -37,6 +61,7 @@ export function useKitchen(store, ui) {
     const job = task.value
     if (
       !job ||
+      shift.value ||
       busy.value ||
       offline.value ||
       document.hidden ||
@@ -52,19 +77,25 @@ export function useKitchen(store, ui) {
       retryAt = 0
       if (transit.value === 'food' || transit.value === 'home') stop()
     }
-    if (previous && !next && bowlsOf(island.value) && !destination.value && !inCart.value && !ui.mode.value)
-      notify('暖心胡萝卜汤出锅了', 'cart')
+    if (previous && !next && !shift.value && bowlsOf(island.value, previous.recipe)) {
+      choice.value = previous.recipe
+      if (!destination.value && !inCart.value && !ui.mode.value)
+        notify(recipeOf(island.value, previous.recipe).name + '出锅了', 'cart')
+    }
   })
 
   async function enter() {
-    if (destination.value || ui.mode.value || ui.editing.value || inCart.value || transit.value) return
+    if (destination.value || ui.mode.value || ui.editing.value || transit.value) return
     if (legacy.value) return open('account')
+    if (shift.value && !task.value) return open('diner')
+    if (inCart.value) return focus('auto')
     if (!scene.value) return open('recipe')
+    close()
     home.leave()
     clearFeedback()
     transit.value = 'enter'
     const token = ++serial
-    if (!busy.value) request()
+    if (!busy.value && !shift.value) request()
     try {
       const ok = await scene.value.enterCart()
       if (token === serial) inCart.value = ok
@@ -79,23 +110,27 @@ export function useKitchen(store, ui) {
   async function finish() {
     const id = transit.value
     if (!id || id === 'enter' || busy.value) return
+    const recipe = carried
     stop()
     if (id === 'food') return enter()
+    if (!recipe || shift.value || onTable(island.value)) return
     const token = serial
-    if (!onTable(island.value) && !(await runLife('SERVE', 'carrotSoup'))) return
-    if (token !== serial || !onTable(island.value)) return
+    if (!(await runLife('SERVE', recipe)) || token !== serial || !onTable(island.value)) return
     home.enter()
     home.react('table')
     home.observe('table')
     notify('汤放在窗边啦', 'recipe')
   }
-  function walk(id) {
+  function walk(id, recipe = selected.value) {
     if (destination.value || busy.value || transit.value) return
+    if (shift.value && !(id === 'food' && task.value)) return open('diner')
+    close()
     home.leave()
     if (inCart.value) exit()
     clearFeedback()
-    if (id === 'food' && (task.value || !hasCarrot(island.value))) return enter()
+    if (id === 'food' && (task.value || !hasIngredients(island.value, recipe))) return enter()
     if (!scene.value) return open('recipe')
+    carried = recipe
     transit.value = id
     if (calm.value || !scene.value.deliver(id)) return finish()
     route = setInterval(() => {
@@ -110,6 +145,14 @@ export function useKitchen(store, ui) {
     if (part === 'cart') return enter()
     if (!inCart.value) return
     const key = part.slice(5)
+    if (shift.value) {
+      if (!task.value || shift.value.pausedAt) return open('diner')
+      const { help, helped } = cooking(task.value, shift.value, now.value)
+      if (help && !helped && { sink: 'wash', stove: 'stir', serve: 'garnish' }[key] === help) return act(help)
+      if (['chef', 'stove', 'serve', 'sink', 'board', 'window'].includes(key))
+        return focus(key === 'chef' ? 'auto' : key)
+      return open(key === 'shelf' ? 'pantry' : 'diner')
+    }
     if (key === 'chef') {
       focus('chef')
       if (!busy.value && !eating.value) runLife('PET')
@@ -117,8 +160,24 @@ export function useKitchen(store, ui) {
     else if (key === 'book' || key === 'table' || key === 'serve' || key === 'stove') open('recipe')
     else if (['sink', 'board', 'window'].includes(key)) focus(key)
   }
-  async function act(action) {
+  async function act(action, recipe = selected.value) {
     if (busy.value || destination.value || transit.value || legacy.value) return
+    if (eating.value || !recipes.includes(recipe)) return
+    if (action === 'watch') return focus('auto')
+    if (action === 'visit' && task.value) return enter()
+    if (shift.value) {
+      const { help, helped } = cooking(task.value, shift.value, now.value)
+      if (['wash', 'stir', 'garnish'].includes(action)) {
+        if (action === help && !helped) return ui.help(action)
+        return
+      }
+      return open('diner')
+    }
+    if (action === 'drink' || action === 'store') recipe = pantryOf(island.value).tableRecipe || 'carrotSoup'
+    choice.value = recipe
+    if (action === 'select') return
+    if (action === 'recipe') return open('recipe')
+    if (action === 'outdoor') return ui.outdoor(recipe)
     if (action === 'garden') {
       close()
       exit()
@@ -126,14 +185,12 @@ export function useKitchen(store, ui) {
       scene.value?.lookAtPart('garden')
       return open('grow', island.value.plots.length)
     }
-    if (action === 'visit') return walk('food')
-    if (action === 'home' && inCart.value) return walk('home')
-    if (action === 'watch') return focus('auto')
-    if (eating.value) return
+    if (action === 'visit') return walk('food', recipe)
+    if (action === 'home' && inCart.value) return walk('home', recipe)
     const command = { start: 'COOK', eat: 'EAT', drink: 'EAT', home: 'SERVE', store: 'STORE' }[action]
     if (!command) return
     const token = serial
-    if (!(await runLife(command, action === 'drink' ? 'table' : 'carrotSoup')) || token !== serial) return
+    if (!(await runLife(command, action === 'drink' ? 'table' : recipe)) || token !== serial) return
     close()
     await nextTick()
     if (command === 'COOK') {
@@ -148,16 +205,20 @@ export function useKitchen(store, ui) {
       }
       if (command === 'EAT') {
         eating.value = true
-        scene.value?.serveMeal()
+        scene.value?.serveMeal(recipe)
         meal = setTimeout(() => {
           eating.value = false
+          choice.value = ''
         }, 9000)
-        if (!inCart.value) notify('暖心胡萝卜汤 · 亲密 +3')
+        if (!inCart.value) {
+          const dish = recipeOf(island.value, recipe)
+          notify(dish.name + ' · 亲密 +' + dish.bond)
+        }
       } else {
         home.react('table')
         notify('汤放在窗边啦', 'recipe')
       }
     }
   }
-  return { inCart, transit, eating, act, interact, enter, walk, finish, exit, focus }
+  return { inCart, transit, eating, selected, act, interact, enter, walk, finish, exit, focus }
 }

@@ -55,7 +55,7 @@ export const coastItems = ['umbrella', 'towel', 'tank', 'forest', 'spring', 'obs
 export const fences = Array.from({ length: 4 }, (_, i) => 'fence' + i)
 const labels = {
   foodCart: '小餐车',
-  foodTree: '红果树',
+  foodTree: '海边苹果树',
   foodBench: '海景长椅',
   foodTable0: '露台餐桌 1',
   foodTable1: '露台餐桌 2',
