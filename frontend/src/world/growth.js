@@ -119,6 +119,7 @@ function makeFruit(mesh, index) {
       fallingSince = null
       return pose()
     },
+    get ripe() { return progress === 1 },
     onBranch() {
       if (anchor.parent !== branch || !visible() || !mesh.visible || fallingSince !== null) return
       return mesh.getWorldPosition(point)
@@ -157,17 +158,24 @@ export function createGrowth(scene, apples, renderer, project) {
     nearest(tree, point, radius) {
       const start = tree === 'foodTree' ? 12 : tree === 'tree0' ? 0 : 6
       let candidate = tree
+      let ripe = tree
+      let closest = Infinity
       for (let i = start; i < start + 6; i++) {
         const p = fruit[i].onBranch()
         if (!p) continue
         const pos = project(p.x, p.y, p.z)
         const distance = Math.hypot(point.x - pos.x, point.y - pos.y)
+        if (fruit[i].ripe && distance < closest) {
+          closest = distance
+          ripe = 'apple' + i
+        }
         if (distance < radius) {
           candidate = 'apple' + i
           radius = distance
         }
       }
-      return candidate
+      // 点树冠时也能直接采摘。点中尚未成熟的果子则保留其倒计时。
+      return ripe !== tree ? ripe : candidate
     },
   }
 }

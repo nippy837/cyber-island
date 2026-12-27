@@ -9,6 +9,7 @@ const s = computed(() => p.d.shift.value)
 const report = computed(() => p.d.restaurant.value?.report)
 const friends = computed(() => p.d.restaurant.value?.friends || {})
 const choices = computed(() => p.d.stock())
+const noTables = computed(() => ['foodTable0', 'foodTable1'].every((id) => p.island.life.hidden?.includes(id)))
 const selected = ref(choices.value.filter((r) => r.prepared + r.raw).map((r) => r.id))
 function toggle(id) {
   selected.value = selected.value.includes(id)
@@ -127,15 +128,21 @@ const favorite = computed(() => Object.entries(report.value?.sold || {}).sort((a
         <Coins :size="17" color="#c08022" />{{ r.price }}
         <i><Check v-if="selected.includes(r.id)" :size="15" /></i>
       </button>
+      <button v-if="island.life.voyage?.run" class="primary" @click="$emit('open', 'explore')">
+        先继续航程，返航后开店
+      </button>
+      <button v-else-if="noTables" class="primary" @click="$emit('open', 'edit', 'food')">
+        去摆放露台餐桌
+      </button>
       <button
         class="primary"
-        v-if="choices.some((r) => r.raw + r.prepared)"
+        v-else-if="choices.some((r) => r.raw + r.prepared)"
         :disabled="busy || !selected.length || !!k.job"
         @click="d.manage('OPEN', selected.join(','))"
       >
         <Utensils :size="17" />{{ k.job ? '等这锅汤做好' : '开始营业' }}
       </button>
-      <button class="primary" v-else @click="$emit('open', 'grow', 3)">去菜园收食材</button>
+      <button class="primary" v-else @click="$emit('open', 'grow', island.plots.length)">去菜园收食材</button>
       <small>约 3 分半钟 · 小猫会自己招待客人</small>
       <div class="row controls">
         <button class="pill" @click="$emit('open', 'cart')">餐车厨房</button>

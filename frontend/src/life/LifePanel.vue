@@ -2,13 +2,12 @@
 import CatPanel from './CatPanel.vue'
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { Check, ChevronRight, LockKeyhole } from '@lucide/vue'
-import { areaHints, fishNames } from './catalog.js'
+import { fishNames } from './catalog.js'
 import DiaryPanel from '../diary/DiaryPanel.vue'
 import ProgressBar from './ProgressBar.vue'
 import MemorialTrees from './MemorialTrees.vue'
 import Fishing from './Fishing.vue'
 import Atlas from './Atlas.vue'
-import Build from './Build.vue'
 import Explore from './Explore.vue'
 import './panels.css'
 
@@ -24,9 +23,9 @@ const props = defineProps({
   loaded: Boolean,
 })
 const emit = defineEmits(['open', 'move'])
-const go = (id) => emit('open', id)
+const go = (id, target) => emit('open', id, id === 'grow' ? props.island.plots.length : target)
 const life = computed(() => props.island.life)
-const subpages = { fishing: Fishing, atlas: Atlas, build: Build, explore: Explore }
+const subpages = { fishing: Fishing, atlas: Atlas, scope: Atlas, explore: Explore }
 const notice = ref('')
 let timer
 const rules = computed(() => props.island.rules)
@@ -34,13 +33,15 @@ const milestone = computed(() => {
   const { fishingLevel, sailingLevel, humanLevel, houses, areas } = rules.value
   return [
     [1, '菜园、花圃和小猫', 'cat'],
-    [fishingLevel, '码头钓鱼与鱼缸', 'fishing'],
+    [fishingLevel, '码头钓鱼', 'fishing'],
     [sailingLevel, '乘船拜访好友', 'friends'],
     [humanLevel, '自定义出行小人', 'avatar'],
     ...Object.values(houses)
       .slice(1)
-      .map((house) => [house.level, '升级' + house.name, 'build']),
-    ...Object.keys(areaHints).map((id) => [areas[id].level, '扩建' + areas[id].name, 'build']),
+      .map((house) => [house.level, '升级' + house.name, 'upgrade']),
+    [areas.garden.level, areas.garden.name, 'grow'],
+    [areas.aquarium.level, areas.aquarium.name, 'aquarium'],
+    [areas.observatory.level, areas.observatory.name, 'scope'],
     ...Object.values(props.island.routes).map((route) => [route.level, route.name + '航线', 'explore']),
   ].sort(([a], [b]) => a - b)
 })
@@ -50,7 +51,7 @@ const options = computed(() => [
   ['bag', '背包', 'bag.svg'],
   ['fishing', '钓鱼', 'rod.svg'],
   ['explore', '出海', 'boat.webp'],
-  ['build', '建设', 'cabin.svg'],
+  ['edit', '布置', 'throne.svg'],
   ['atlas', '图鉴', 'butterfly.svg'],
   ['trees', '纪念树', 'grow.svg'],
   ['diary', '日记', 'life.svg'],
@@ -83,6 +84,7 @@ async function perform(type, value = '', message = '') {
     .filter(([value]) => value > 0)
     .map(([number, name]) => name + ' +' + number)
   if (type === 'REEL') message = '钓到了' + fishNames[after.life.lastFish]
+  if (type === 'BUILD') message = after.rules.areas[value].name + '已完成'
   notice.value = [message, ...rewards].filter(Boolean).join(' · ')
   timer = setTimeout(clear, 2100)
   return true
@@ -125,13 +127,13 @@ async function perform(type, value = '', message = '') {
           {{ island.level + 1 }} 级。收菜、种花、摘果都能获得经验。
         </small>
       </div>
-      <h3>新能力与建造资格</h3>
+      <h3>等级解锁</h3>
       <div class="life-list">
         <button v-for="[level, title, id] in milestone" :key="title" class="life-row" @click="go(id)">
           <b>{{ level }} 级</b>
           <span>{{ title }}</span>
-          <Check v-if="level <= island.level" :size="18" aria-label="已解锁" />
-          <LockKeyhole v-else :size="16" aria-label="待解锁" />
+          <Check v-if="level <= island.level" :size="18" aria-label="已达等级" />
+          <LockKeyhole v-else :size="16" aria-label="未达等级" />
           <ChevronRight :size="16" />
         </button>
       </div>
@@ -160,7 +162,7 @@ async function perform(type, value = '', message = '') {
     <component
       v-else
       :is="subpages[page]"
-      v-bind="page === 'explore' ? { trial } : {}"
+      v-bind="page === 'explore' ? { trial } : page === 'scope' ? { stargazing: true } : {}"
       :island="island"
       :life="life"
       :busy="busy"

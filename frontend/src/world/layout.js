@@ -32,7 +32,9 @@ const color = { ready: 0x007564, occupied: 0xd78104, invalid: 0xdf4331 }
 // 长按和点击共用拾取结果。轻点仍进入原来的互动，长按拖动所属建筑。
 function target(part) {
   if (!part) return part
-  if (part.startsWith('area:')) return part.slice(5)
+  if (part === 'area:garden') return 'garden'
+  if (part === 'serviceSign') return 'foodCart'
+  if (part.startsWith('stool:')) return part.split(':')[1]
   if (part.startsWith('bed:')) return 'garden'
   if (/^(flower|plot)\d+$/.test(part)) return 'plots'
   if (part === 'beacon' || part === 'flag') return 'lighthouse'
@@ -99,7 +101,7 @@ export function createEditor(root, entries, camera, canvas, change, render) {
     movable.set(id, { id, obj, base: lawn, defaultPose: [x, z, 0] })
   }
 
-  // 枝头苹果跟随原树。扩建和鱼缸的显隐由生活模块按解锁状态决定。
+  // 枝头苹果跟随原树。菜园、纪念树和鱼缸的显隐由生活模块决定。
   function sync(state) {
     const layout = state.life?.layout ?? {}
     for (const id of Object.keys(layout)) {

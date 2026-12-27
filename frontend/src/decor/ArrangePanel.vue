@@ -1,9 +1,8 @@
 <script setup>
 import { computed, ref } from 'vue'
 import {
-  Apple, Archive, Armchair, ChevronRight, Fence, Fish, Mailbox, Mountain, RotateCcw, ShipWheel,
-  Store, Sun, Telescope, TowerControl, TreeDeciduous, TreePine, Trees, Umbrella, Undo2, Utensils,
-  Waves, WavesLadder,
+  Apple, Archive, Armchair, ChevronRight, Fence, Fish, Mailbox, RotateCcw, ShipWheel,
+  Store, Sun, TowerControl, TreeDeciduous, TreePine, Umbrella, Undo2, Utensils,
 } from '@lucide/vue'
 import {
   apples, appleTree, buildings, canStow, coastItems, decorations, fences, foodItems, itemName, items,
@@ -11,16 +10,15 @@ import {
 } from './furnishings.js'
 import { nearIsland } from './placement.js'
 
-const props = defineProps({ island: Object, now: Number, busy: Boolean, loaded: Boolean, run: Function })
+const props = defineProps({ island: Object, now: Number, busy: Boolean, loaded: Boolean, run: Function, initialTab: String })
 const emit = defineEmits(['move', 'open'])
-const tab = ref('home')
+const tab = ref(props.initialTab || 'home')
 const confirming = ref(false)
 const tabs = { home: '家园', food: '美食岛', coast: '海岸', trees: '树木', saved: '收纳' }
 const art = { house: 'cabin.svg', plots: 'daisy.webp', garden: 'carrot.svg' }
 const icons = {
   lighthouse: TowerControl, mailbox: Mailbox, jetty: ShipWheel, umbrella: Umbrella,
-  towel: Sun, tank: Fish, forest: Trees, spring: WavesLadder, observatory: Telescope,
-  aquarium: Waves, archipelago: Mountain,
+  towel: Sun, tank: Fish,
   foodCart: Store, foodTree: TreeDeciduous, foodBench: Armchair, foodTable0: Utensils, foodTable1: Utensils,
 }
 function placedArea(id) {
@@ -46,7 +44,7 @@ const changed = computed(
 const hints = {
   home: '长按建筑就能拖动。遇到邻居，先预览让位再保存。',
   food: '移动摆件时切到美食岛，点空地即可选址。',
-  coast: '建好的海岛也能移动。鱼缸里有鱼时，可以在这里选址。',
+  coast: '鱼缸里有鱼时，可以给它换个海上位置。',
   trees: '苹果跟着树走，也能单独放在草地上。收起后仍会成熟。',
   saved: '点「放回」回到原处，或点「选址」换个地方。',
 }
@@ -68,8 +66,8 @@ function detail(id) {
     return '树上有 ' + count + ' 颗苹果'
   }
   if (id === 'house') return '第 ' + island.life.house + ' 阶'
-  if (id === 'throne') return '点椅子请小猫入座'
-  if (id === 'boat') return items.boat.hint
+  if (items[id]?.hint) return items[id].hint
+  if (id === 'towel') return '点沙滩垫请小猫来打盹'
   if (id === 'plots') return '花圃 · ' + island.plots.length + ' 格'
   if (id === 'garden') return '菜地 · ' + island.farm.beds.length + ' 块'
   if (id === 'jetty') return '沿海岸选址'

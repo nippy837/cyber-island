@@ -22,7 +22,7 @@ public record IslandRules(
         Map<String, FishingService.Species> fish,
         // 房屋阶段到建造要求
         Map<Integer, ConstructionService.Project> houses,
-        // 区域编号到扩建要求
+        // 永久升级项目与解锁要求
         Map<String, ConstructionService.Project> areas,
         // 每日签到奖励
         Reward daily,
@@ -46,7 +46,7 @@ public record IslandRules(
         int humanLevel,
         // 初始鱼缸容量
         int tankCapacity,
-        // 水下世界鱼缸容量
+        // 鱼缸扩容后的容量
         int aquariumCapacity,
         int voyageStops,
         int bayTrips,

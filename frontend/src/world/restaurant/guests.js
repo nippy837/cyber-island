@@ -8,6 +8,7 @@ import { box, oval, cylinder, group, ring, partGroup, contactShadows } from '../
 import { gloss } from '../catDetails.js'
 const { sin, cos, hypot, atan2, PI } = Math
 const { clamp, lerp, smoothstep: s } = T.MathUtils
+const firstChoice = { rabbit: 'carrotSoup', bear: 'pumpkinSoup', penguin: 'tomatoSoup' }
 
 function launch(parent) {
   const boat = group(parent, 0, 0, 0)
@@ -61,7 +62,10 @@ function makeGuest(scene, id) {
   return { root, avatar, meal, cup, coins, water, flower, boat, wake, shadow }
 }
 function route(nav, a, b) {
-  const points = [a, ...(nav.route(a, b) || [b])]
+  // 旧布局中拐角可能仅能从另一端接入网格。两边均不通时留在落点，不沿直线穿过房屋。
+  const forward = nav.route(a, b)
+  const points = forward ? [a, ...forward] : [b, ...(nav.route(b, a) || [])].reverse()
+  if (points.length === 1) return () => ({ ...a, y: nav.height(a.x, a.z), yaw: atan2(b.x - a.x, b.z - a.z) })
   const d = [0]
   for (let i = 1; i < points.length; ++i)
     d.push(d[i - 1] + hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z))
@@ -83,7 +87,8 @@ function itinerary(nav, anchors, g) {
     cart = anchors.foodCart
   const chair = seat(anchors, 'foodTable' + g.table, g.seat)
   const shore = nav.landing(16.78, 4.15)
-  const menu = cart.localToWorld(new T.Vector3(0.65, 0, 1.24))
+  // 让出餐车右边的出菜位，小猫在这里接单，顾客站在菜单前。
+  const menu = cart.localToWorld(new T.Vector3(0.21, 0, 1.53))
   const stand = nav.landing(menu.x, menu.z)
   const approach = nav.landing(chair.x - 0.54 * sin(chair.yaw), chair.z - 0.54 * cos(chair.yaw))
   const pier = { x: 18.22, y: 0.31, z: 5.04 }
@@ -112,18 +117,20 @@ function blend(a, b, u, height = 0) {
     x: lerp(a.x, b.x, u),
     y: lerp(a.y, b.y, u) + height * sin(u * PI),
     z: lerp(a.z, b.z, u),
-    yaw: b.yaw,
+    yaw: turn(a.yaw ?? b.yaw, b.yaw, u),
   }
 }
 const turn = (a, b, u) => a + atan2(sin(b - a), cos(b - a)) * u
 export function createGuests(parent, anchors, nav) {
   const pool = new Map()
   let service,
+    friends,
     now = 0,
     origin = 0,
     previous = 0
   function sync(state, at) {
     service = state.farm?.kitchen?.restaurant?.shift
+    friends = state.farm?.kitchen?.restaurant?.friends
     now = service?.pausedAt || at
     origin = performance.now()
     for (const [id, obj] of pool) {
@@ -148,11 +155,13 @@ export function createGuests(parent, anchors, nav) {
     const at = now + (service.pausedAt ? 0 : performance.now() - origin)
     const far = camera?.position && camera.projectionMatrix.elements[5] < 0.19
     if (!still && time - previous < (far ? 0.064 : quality < 0.28 ? 0.031 : 0)) return
+    dt = clamp(Math.max(dt, time - previous), 0, 0.12)
     previous = time
     for (const g of service.guests) {
       const { avatar, root, meal, cup, water, flower, coins, boat, wake, shadow, path } = pool.get(g.id)
       const { chair, pier, stand } = path
       const phase = g.phase
+      root.userData.phase = phase
       const reservation = seatStatus(service, g.table, g.seat)
       const u = clamp((at - g.since) / Math.max(1, g.until - g.since), 0, 1)
       const elapsed = Math.max(0, (at - g.since) / 1000)
@@ -169,12 +178,11 @@ export function createGuests(parent, anchors, nav) {
         aboard = u <= 0.42
         const destination = path.land(s(u, 0.54, 1))
         pos = blend(
-          { ...pier, x: pier.x + sail * 5, z: pier.z + sail * 3 },
+          { ...pier, x: pier.x + sail * 5, z: pier.z + sail * 3, yaw: -0.83 },
           destination,
           s(u, 0.42, 0.54),
           0.354
         )
-        if (aboard) pos.yaw = -0.83
         walk = s(u, 0.52, 0.61) * (1 - s(u, 0.91, 1))
         wave = s(u, 0.17, 0.24) * (1 - s(u, 0.31, 0.39))
       } else if (phase === 'menu') {
@@ -192,14 +200,16 @@ export function createGuests(parent, anchors, nav) {
       } else if (phase === 'leave') {
         const resting = g.id === 'penguin' && anchors.foodBench.visible,
           bridge = g.id === 'bear'
-        const p = path.leave(s(u, 0.09, bridge ? 1 : resting ? 0.32 : 0.58))
-        sit = 1 - s(u, 0, 0.085)
+        // 坐着向小猫道别，等端走餐具的小猫先过，再从椅子上跳下来。
+        const p = path.leave(s(u, 0.19, bridge ? 1 : resting ? 0.36 : 0.58))
+        sit = 1 - s(u, 0.10, 0.185)
         pos = blend(chair, p, 1 - sit, 0.24)
         walk = 1 - sit
-        wave = 1 - s(u, 0.08, 0.19)
-        if (resting && u > 0.32) {
+        wave = 1 - s(u, 0.075, 0.16)
+        if (resting && u > 0.36) {
           const b = path.beach(s(u, 0.67, 0.8))
-          sit = s(u, 0.32, 0.39) * (1 - s(u, 0.61, 0.67))
+          if (u < 0.43) b.yaw = p.yaw
+          sit = s(u, 0.36, 0.43) * (1 - s(u, 0.61, 0.67))
           pos = blend(b, path.bench, sit, 0.17)
           walk = 1 - sit
         }
@@ -222,8 +232,11 @@ export function createGuests(parent, anchors, nav) {
         boat.rotation.set(0.026 * sin(t * 3), 1.01, 0.046 * cos(t * 3.7))
         wake.scale.y = 1.04 + 0.09 * sin(t * 3.8)
       }
+      root.userData.aboard = aboard
+      root.userData.seated = sit > 0.84
       root.position.set(pos.x, pos.y + (aboard ? 0.034 + bob : 0), pos.z)
-      root.rotation.y = turn(root.rotation.y, pos.yaw, still ? 1 : 1 - Math.exp(-dt * 11))
+      const yawGap = turn(root.rotation.y, pos.yaw, 1) - root.rotation.y
+      root.rotation.y += yawGap * (still ? 1 : 1 - Math.exp(-dt * 11))
       root.scale.setScalar(
         phase === 'leave'
           ? Math.max(0.001, 1 - s(u, 0.965, 1))
@@ -240,7 +253,35 @@ export function createGuests(parent, anchors, nav) {
         : ['pay', 'clean', 'leave'].includes(phase) && g.recipe
           ? 1
           : 0
-      avatar.pose(t, walk, sit, lift, happy, wave, phase === 'waiting' || phase === 'cook' ? 1 : 0)
+      const sip = (0.5 + 0.5 * sin(elapsed * (g.id === 'bear' ? 5 : 3))) * lift * s(elapsed, 2.4, 3.4)
+      const favorite = g.recipe === (friends?.[g.id]?.favorite || firstChoice[g.id])
+      const waiting = phase === 'waiting' || phase === 'cook' || (phase === 'leave' && u > 0.32 && sit > 0.5)
+      let neighbor
+      if (waiting && service.guests.length > 1) {
+        const other = pool.get(service.guests.find((guest) => guest.id !== g.id)?.id)?.root
+        if (other?.visible) {
+          const facing = atan2(other.position.x - pos.x, other.position.z - pos.z)
+          neighbor = turn(root.rotation.y, facing, 1) - root.rotation.y
+        }
+      }
+      avatar.pose(t, {
+        walk,
+        sit,
+        lift,
+        happy,
+        wave,
+        waiting: waiting ? 1 : 0,
+        dt,
+        phase,
+        still: still || !!service.pausedAt,
+        u,
+        turn: clamp(yawGap, -1, 1),
+        elapsed,
+        sip,
+        favorite,
+        neighbor,
+        bowl: eating || phase === 'pay' ? cup.bowl : null,
+      })
       meal.visible = reservation === 'occupied' || reservation === 'dirty'
       if (!meal.visible) continue
       meal.position.copy(path.table.position)
@@ -253,9 +294,6 @@ export function createGuests(parent, anchors, nav) {
       cup.bowl.visible = eating || (phase === 'pay' && u < 0.83)
       if (cup.bowl.visible) {
         cup.recipe?.(g.recipe)
-        const sip = (0.5 + 0.5 * sin(elapsed * (g.id === 'bear' ? 5 : 3))) * lift
-        cup.bowl.position.set(0, lift * 0.019 + 0.017 * sip, -lift * 0.048)
-        cup.bowl.rotation.x = -0.5 * sip
         cup.fill(eating ? 1 - s(elapsed, 2.8, 10.1) : 0, t, quality)
       }
     }

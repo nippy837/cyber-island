@@ -6,6 +6,24 @@ import { maxJoints, strandMaterial } from './furStrands.js'
 // 场景、衣橱和访客小猫共用同一个流程。画布时钟由调用者驱动，不自行注册动画或定时器。
 const frames = new WeakMap()
 const coats = new WeakMap()
+const buffer = new T.Vector2()
+
+// 正交投影下一个世界单位的实际像素数。跟随渲染倍率而非窗口的 CSS 宽度。
+function pixelDensity(renderer, camera) {
+  return Math.max(1, renderer.getDrawingBufferSize(buffer).y * camera.projectionMatrix.elements[5]) * 0.5
+}
+
+export function coatDetail(renderer, camera) {
+  const quality = frames.get(renderer)?.quality ?? 1
+  return pixelDensity(renderer, camera) * (0.55 + 0.45 * quality)
+}
+
+export function setCoatMotion(root, sway, bounce) {
+  const coat = coats.get(root)?.coat.value
+  if (!coat) return
+  coat.z = sway
+  coat.w = bounce
+}
 
 export function setFurFrame(renderer, seconds, quality = 1) {
   let frame = frames.get(renderer)
@@ -40,7 +58,6 @@ function visible(mesh, root) {
 // 所有部位共用一批纤维。部位矩阵直接取动画完成后的最终姿态，无须每帧重建几何。
 function bundle(root, parts, coat, compact) {
   const limit = compact ? 6144 : 49152
-  const buffer = new T.Vector2()
   const frame = new T.Vector4()
   const joints = Array.from({ length: maxJoints }, () => new T.Matrix4())
   const head = parts.find((p) => p.mesh.userData.furRegion === 'head')?.mesh ?? root
@@ -51,8 +68,7 @@ function bundle(root, parts, coat, compact) {
   fur.onBeforeRender = (renderer, scene, camera) => {
     const clock = frames.get(renderer)
     const quality = clock?.quality ?? 1
-    const h = renderer.getDrawingBufferSize(buffer).y
-    const unit = 2 / Math.max(1, h * camera.projectionMatrix.elements[5])
+    const unit = 1 / pixelDensity(renderer, camera)
     const diameter = (head.matrixWorld.getMaxScaleOnAxis() * 0.53) / unit
     const alpha = T.MathUtils.smoothstep(diameter, 48, 108) * T.MathUtils.smoothstep(quality, 0, 0.24)
     if (!alpha) {

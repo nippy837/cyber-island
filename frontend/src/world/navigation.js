@@ -57,11 +57,10 @@ export function createNavigation(radius = 0.216) {
   let blocks, dock, stamp
   function sync(state, incidental = []) {
     const life = state.life || {}
-    const { layout = {}, hidden, areas, treeTarget, tank, house } = life
+    const { layout = {}, hidden, treeTarget, tank, house } = life
     const key = JSON.stringify([
       layout,
       hidden,
-      areas,
       !!treeTarget,
       !!tank?.length,
       house,
@@ -251,6 +250,20 @@ export function createNavigation(radius = 0.216) {
     return findPath(start, end)
   }
 
+  // 只在规划这一次行程时给在座顾客让位，不把临时占位带进其他角色的格点缓存。
+  function around(seats, plan) {
+    if (!seats.length) return plan()
+    const length = blocks.length
+    try {
+      for (const { x, z } of seats) blocks.push({ ax: x, az: z, bx: x, bz: z, radius: 0.38 })
+      grid.fill(0)
+      return plan()
+    } finally {
+      blocks.length = length
+      grid.fill(0)
+    }
+  }
+
   // 改建可能恰好封住猫的初始位置。只在载入或布置变动时校验能否回到本岛通道。
   function landing(x, z) {
     const point = closest(x, z, 2.4)
@@ -261,5 +274,5 @@ export function createNavigation(radius = 0.216) {
     return fallback
   }
 
-  return { sync, walkable, line, route, closest, landing, clear, height, area }
+  return { sync, walkable, line, route, around, closest, landing, clear, height, area }
 }

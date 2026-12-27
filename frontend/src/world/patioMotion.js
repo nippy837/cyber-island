@@ -202,7 +202,12 @@ export function createPatioMotion(cat, shadow, actor, anchors, nav, settle) {
   function plan(id, index, action, recipe, job) {
     const target = destination(anchors, id, index, action)
     if (!target) return false
-    const path = pathOf(nav, cat.position, target)
+    const seated = (shift?.guests ?? [])
+      .filter((g) => !['arrive', 'menu'].includes(g.phase))
+      .map((g) => seat(anchors, 'foodTable' + g.table, g.seat))
+    // 狭窄的老布局可能只剩一条通道，先绕开椅背，再退回已校验的家具通道。
+    const path = nav.around(seated, () => pathOf(nav, cat.position, target)) ||
+      (seated.length && pathOf(nav, cat.position, target))
     if (!path) return false
     if (task?.action === 'pick') anchors[task.id].rotation.z = 0
     const walk = Math.max(0.14, path.total / 1.78)
@@ -404,6 +409,9 @@ export function createPatioMotion(cat, shadow, actor, anchors, nav, settle) {
     },
     get working() {
       return work
+    },
+    get serving() {
+      return task?.action === 'deliver'
     },
     get moving() {
       return !!task && task.age < task.duration

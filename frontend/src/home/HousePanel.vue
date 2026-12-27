@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import {
   ArrowUpCircle,
   Camera,
-  ChevronRight,
+  Check,
   Droplets,
   Fish,
   Heart,
@@ -17,7 +17,7 @@ import { isWorking } from '../kitchen/pantry.js'
 import { perks } from './perks.js'
 
 const props = defineProps({ island: Object, page: String, own: Boolean, busy: Boolean, loaded: Boolean })
-const emit = defineEmits(['open', 'interact', 'cook', 'upgrade'])
+const emit = defineEmits(['open', 'interact', 'cook', 'upgrade', 'choose'])
 const level = computed(() => props.island.life.houseLevel)
 const next = computed(() => props.island.rules.houses[level.value + 1])
 const funds = computed(() => {
@@ -61,7 +61,7 @@ const furniture = computed(() =>
       'scope',
       Telescope,
       props.island.life.wishDate === props.island.today ? '今天已许愿' : '观星许愿',
-      level.value >= 3,
+      level.value >= 3 || props.island.life.areas.includes('observatory'),
     ],
     ['radio', Music, '留声机', level.value >= 4],
     [
@@ -108,16 +108,30 @@ const furniture = computed(() =>
         <small v-else class="help">{{ help.label }}</small>
       </template>
     </template>
-    <button v-if="own" class="help" @click="emit('open', 'build')">
-      外观与扩建 <ChevronRight :size="16" />
-    </button>
+    <template v-if="own && level > 1">
+      <h3>小屋外观</h3>
+      <div class="skins">
+        <button
+          v-for="n in level"
+          :key="n"
+          :aria-pressed="island.life.house === n"
+          :disabled="busy"
+          @click="island.life.house !== n && emit('choose', n)"
+        >
+          <img :src="'/art/house-' + n + '.webp'" width="68" height="68" alt="" />
+          <Check v-if="island.life.house === n" :size="18" />
+          {{ island.rules.houses[n].name }}
+        </button>
+      </div>
+      <small>换外观会保留屋内设施和菜地。</small>
+    </template>
   </div>
   <template v-else>
     <div class="house-label">
       <img :src="'/art/house-' + island.life.house + '.webp'" alt="" width="56" height="56" />
       <strong>{{ level }} 阶 · {{ island.rules.houses[level].name }}</strong>
       <button class="pill" @click="emit('open', 'upgrade')">
-        <ArrowUpCircle v-if="next" :size="16" />{{ next ? '升级' : '查看' }}
+        <ArrowUpCircle v-if="next" :size="16" />{{ next ? '升级' : '外观' }}
       </button>
     </div>
     <div class="features">
@@ -128,9 +142,6 @@ const furniture = computed(() =>
         <img src="/art/hollyBow.svg" width="24" height="24" alt="" />衣橱
       </button>
     </div>
-    <button v-if="own" class="help" @click="emit('open', 'build')">
-      房屋外观与扩建 <ChevronRight :size="16" />
-    </button>
   </template>
 </template>
 <style scoped>
@@ -146,6 +157,14 @@ const furniture = computed(() =>
 .features { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
 .features button { background:var(--bg-cell); border-radius:20px; padding:15px 8px; font-size:.93rem; gap:9px; overflow-wrap:anywhere }
 .features button svg { color:var(--accent-text) }
+.skins { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(88px,1fr)); margin:12px 0 }
+.skins button {
+  position:relative; background:var(--bg-cell); border-radius:19px; flex-direction:column;
+  justify-content:flex-start; font-size:.83rem; padding:10px 4px; gap:4px;
+}
+.skins button[aria-pressed="true"] { box-shadow:inset 0 0 0 2px var(--accent-text); color:var(--accent-text) }
+.skins svg { position:absolute; top:6px; right:6px; background:var(--accent-text); color:var(--bg-cell);
+  border-radius:50%; padding:2px }
 @media (max-height: 400px) {
   .room-card .art, .room-card .cabin { display: none }
   .room-card strong { margin-top: 0 }

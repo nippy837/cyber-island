@@ -5,7 +5,7 @@ export const lifePages = {
   trees: '纪念树',
   fishing: '码头钓鱼',
   atlas: '自然图鉴',
-  build: '建设小岛',
+  scope: '观星许愿',
   explore: '出海探险',
   level: '成长之路',
 }
@@ -24,7 +24,7 @@ export const titles = {
   kitchen: '小屋厨房',
   pantry:'食材仓库', recipe:'餐车食谱', shots:'厨房取景',
   lens: '拉近看看',
-  upgrade: '小屋升级',
+  upgrade: '小屋升级与外观',
   shop: '小岛商店',
   bag: '我的背包',
   settings: '小岛设置',
@@ -33,6 +33,5 @@ export const titles = {
   diner: '海边餐厅', patio: '海风小憩', receipt: '营业手记',
   guide: '玩法说明',
   weather: '岛上天气',
-  port: '乘船出发',
   friends: '我的好友',
 }

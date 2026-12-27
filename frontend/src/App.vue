@@ -10,7 +10,6 @@ import {
   Sparkles,
   Flower2,
   Fish,
-  Sailboat,
   Hand,
   Crosshair,
   Plus,
@@ -55,7 +54,6 @@ import ProfilePanel from './account/ProfilePanel.vue'
 import AccountForm from './account/AccountForm.vue'
 import WeatherPanel from './weather/WeatherPanel.vue'
 import SailingPanel from './social/SailingPanel.vue'
-import PortPanel from './social/PortPanel.vue'
 import VisitPanel from './social/VisitPanel.vue'
 import LifePanel from './life/LifePanel.vue'
 import ArrangePanel from './decor/ArrangePanel.vue'
@@ -129,7 +127,6 @@ const {
   scene,
   canvas,
   marker,
-  boatPin,
   lootPin,
   fishPin,
   moved,
@@ -231,7 +228,8 @@ function look(id) {
   if (id === 'foodBench' || id.startsWith('guest:')) {
     close()
     if(id === 'foodBench') dining.rest(id,0)
-    return scene.value?.lookAtPart(id)
+    if (!scene.value?.lookAtPart(id)) scene.value?.focusArea('food')
+    return
   }
   if (!destination.value && (id === 'foodCart' || (['watch', 'cat'].includes(id) && isWorking(island.value))))
     return kitchen.enter()
@@ -302,6 +300,17 @@ function handleScene(part, point) {
   if (!destination.value) {
     if (part === 'house' || part === 'attic') return open('enter')
     if (part === 'cat') return home.pet(point)
+    if (part === 'windmill') return open('weather')
+    if (part === 'tent') return open('rest', 'tent')
+    if (part === 'balloons' && own.value) {
+      if (dining.shift.value || scene.value?.patioBusy()) return notify('小猫忙完就能布置了')
+      return startEdit(part)
+    }
+    if (part === 'towel') {
+      if (isWorking(island.value) || dining.shift.value) return notify('等小猫忙完再来午睡吧')
+      if (!scene.value?.catReact('towel')) return notify('给小猫留一条去沙滩垫的路吧')
+      return
+    }
     if (part === 'butterfly') scene.value?.catReact('chase')
     if (part === 'area:garden') return open('grow', island.value.plots.length)
     if (['grass', 'sand', 'soil', 'cloud', 'rock', 'path', 'sea', 'smoke', 'bush'].includes(part)) return
@@ -476,13 +485,14 @@ function exitFocus() {
 
 const giftFirst = ref(false)
 const visitPlot = ref(null)
+const editTab = ref('home')
 function crossBridge(id) {
   close()
   if (!scene.value?.travel(id)) notify('这边走不通，给小猫留一条路吧')
 }
 
 function open(id, plot = null) {
-  if (dining.shift.value && ['edit','explore','port','friends','cookTrip','enter','wardrobe'].includes(id)) id='diner'
+  if (dining.shift.value && ['edit','explore','friends','cookTrip','enter','wardrobe'].includes(id)) id='diner'
   if (id === 'wardrobe') giftFirst.value = plot === 'tree'
   if (!island.value && !offline.value) return
   if (offline.value) return request()
@@ -490,6 +500,7 @@ function open(id, plot = null) {
     id = 'account'
   if (id === 'cart' || (id === 'pet' && isWorking(island.value))) return kitchen.enter()
   if (id === 'cookTrip') return kitchen.walk('food')
+  if (inCart.value && ['edit', 'explore', 'friends'].includes(id)) kitchen.exit()
   if (id === 'aquarium') {
     clearFeedback()
     if (indoor.value) home.observe('aquarium', true)
@@ -500,7 +511,7 @@ function open(id, plot = null) {
   if (id === 'startGuide') return home.guide(true)
   if (
     indoor.value &&
-    ['grow', 'edit', 'friends', 'port', 'explore', 'fishing', 'trees', 'weather', 'life'].includes(id)
+    ['grow', 'edit', 'friends', 'explore', 'fishing', 'trees', 'weather', 'life'].includes(id)
   )
     home.leave()
   if (id === 'rest' || (id === 'album' && own.value)) {
@@ -509,7 +520,7 @@ function open(id, plot = null) {
     close()
     clearFeedback()
     mode.value = id
-    scene.value.focus(id)
+    scene.value.focus(id, plot)
     return
   }
   bubble.value = null
@@ -530,7 +541,6 @@ function open(id, plot = null) {
         'kitchen',
         'lens',
         'wardrobe',
-        'port',
         'explore',
         'aquarium',
       ].includes(id)
@@ -542,8 +552,9 @@ function open(id, plot = null) {
   if (id === 'friends') readFriends()
   if (id === 'grow') chosenPlot.value = plot
   if (id === 'host') visitPlot.value = plot
+  if (id === 'edit') editTab.value = ['food', 'saved'].includes(plot) ? plot : 'home'
 
-  show(id, own.value)
+  show(id, own.value && id !== 'scope')
 }
 
 function changeIsland(message) {
@@ -712,11 +723,6 @@ async function action(type, value, message, stay = false, extras) {
     >
       <button :disabled="busy || !fishReady" @click="fishAtPier">
         <span><Fish :size="18" />{{ fishReady ? '收竿' : '等鱼' }}</span>
-      </button>
-    </div>
-    <div ref="boatPin" hidden class="pin boat-pin" v-show="own && !indoor && !inCart && !transit && !moved">
-      <button @click="open('port')" aria-label="乘船出发" :disabled="busy">
-        <span><Sailboat :size="18" />出航</span>
       </button>
     </div>
     <div ref="lootPin" hidden class="pin loot-pin" v-show="own && !indoor && !inCart && !transit && !moved">
@@ -920,6 +926,7 @@ async function action(type, value, message, stay = false, extras) {
               @interact="home.interact"
               @cook="home.cook"
               @upgrade="upgrade"
+              @choose="runLife('HOUSE', String($event))"
             />
             <AquariumPanel
               v-else-if="panel === 'aquarium'"
@@ -947,13 +954,6 @@ async function action(type, value, message, stay = false, extras) {
               @open="open"
             />
             <MusicPanel v-else-if="panel === 'music' && username" :music="music" :sound="sound" />
-            <PortPanel
-              v-else-if="panel === 'port'"
-              :island="island"
-              :trial="!own"
-              :busy="busy"
-              @open="open"
-            />
             <VisitPanel
               v-else-if="panel === 'host' && visiting"
               :key="username + ':' + destination.username"
@@ -971,6 +971,7 @@ async function action(type, value, message, stay = false, extras) {
             />
             <ArrangePanel
               v-else-if="panel === 'edit' && own"
+              :initial-tab="editTab"
               :island="island"
               :now="now"
               :busy="busy"
@@ -1043,6 +1044,8 @@ async function action(type, value, message, stay = false, extras) {
             <GardenPanel
               v-else-if="panel === 'grow'"
               :initial-plot="chosenPlot"
+              :own="own"
+              :run="runLife"
               :plots="plots"
               :island="island"
               :now="now"
@@ -1065,9 +1068,7 @@ async function action(type, value, message, stay = false, extras) {
                 :busy="busy"
                 :in-bag="panel === 'bag'"
                 :gull-away="gullAway"
-                :fallback="fallback"
                 @item="useItem"
-                @move="startEdit"
                 @loot="pickLoot()"
                 @open="open"
               />

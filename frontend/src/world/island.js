@@ -308,16 +308,7 @@ export function makeIsland(scene) {
   umbrella(parasol)
 
   // 海面建筑初始不显示。小屋、菜园和生态模块各自根据当前岛屿建模并控制显隐。
-  for (const id of [
-    'garden',
-    'forest',
-    'spring',
-    'observatory',
-    'aquarium',
-    'archipelago',
-    'goalTree',
-    'tank',
-  ]) {
+  for (const id of ['garden', 'goalTree', 'tank']) {
     anchor(id, id === 'tank' ? 0.076 : 0).visible = false
   }
 

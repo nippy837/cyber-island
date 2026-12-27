@@ -32,16 +32,20 @@ export function nearestIsland(x, z) {
 
 // 从地形椭圆在屏幕平面上的投影计算构图。竖屏将两岛斜放，给顶部信息和底栏留出空间。
 export function areaShot(key, width, height, edit = false, level = 1) {
+  // 手机横屏把底栏移到了左侧。给两边的操作区留位，避免主岛菜园和美食岛长椅被挡。
+  const overview = key === 'world' && !edit
+  const sideDock = overview && height <= 490 && width > height
+  const rail = sideDock ? Math.min(width * 0.19, 140) : 0
   const wideEditor = edit && height < 560 && width > height
   const toolbarW = wideEditor ? Math.min(width * 0.35, 185) : 0
   const toolbarH = edit && !wideEditor ? Math.min(height * 0.4, 202) : 0
-  const usableW = width - toolbarW
+  const usableW = width - toolbarW - rail
   const usableH = height - toolbarH
   const aspect = usableW / usableH
   const island = islands[key]
   const bridge = bridges.find((link) => link.id === key)
   const group = island ? [island] : districts
-  let yaw = bridge ? -0.16 : (island?.view.yaw ?? (aspect < 0.84 ? 1.435 : 0.048))
+  let yaw = bridge ? -0.16 : (island?.view.yaw ?? (aspect < 0.84 ? 1.415 : 0.07))
   let pitch = bridge ? 0.43 : (island?.view.pitch ?? (aspect < 0.84 ? 0.81 : 0.6))
   if (edit) {
     yaw = !island && aspect < 0.84 ? 1.41 : 0
@@ -82,8 +86,10 @@ export function areaShot(key, width, height, edit = false, level = 1) {
       4.15 / usableH
     )
   }
-  const shiftX = (units * toolbarW) / 2
-  const shiftZ = (units * toolbarH * 0.48) / sin
+  const shiftX = units * (toolbarW / 2 - (sideDock ? 10 : 0))
+  // 投影中心在屏幕高度 46% 处。全景下只调镜头，不移动已保存的物件和桥端坐标。
+  const bias = overview ? (sideDock ? 0.085 : aspect < 0.84 ? 0.036 : 0.008) : 0
+  const shiftZ = (units * (toolbarH * 0.48 - height * bias)) / sin
   return {
     x: x + c * shiftX + s * shiftZ,
     y,

@@ -1,6 +1,5 @@
 package com.nippy.island.decoration;
 
-import com.nippy.island.construction.ConstructionService;
 import com.nippy.island.decoration.Placement.Footprint;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.home.model.LifeState;
@@ -25,6 +24,8 @@ import static com.nippy.island.goal.GoalArchiveService.isTree;
 public final class LayoutService {
 
     private static final int MAX_MOVES = 12;
+    // 兼容未迁移的旧布置。只处理这五类坐标和收纳记录，购买凭据由补偿事务处理。
+    private static final Set<String> LEGACY_FIXTURES = Set.of("spring", "forest", "aquarium", "observatory", "archipelago");
     // 平面坐标保留至多两位小数，朝向为 0 到 359 度。
     private static final Pattern POSE = Pattern.compile(
             "-?[0-9]{1,2}(?:[.][0-9]{1,2})?,-?[0-9]{1,2}(?:[.][0-9]{1,2})?,[0-9]{1,3}");
@@ -46,7 +47,12 @@ public final class LayoutService {
     // 旧的单岛存档没有桥和沿路保护带。读取时仅在内存中修正与新地形或其他物件相撞的坐标。
     // 先固定仍可用的全部位置，再为冲突项找最近空地。直到玩家主动保存布置前不回写旧数据。
     public static void align(IslandEntity island) {
-        Map<String, String> layout = island.getLife().getLayout();
+        LifeState life = island.getLife();
+        Map<String, String> layout = life.getLayout();
+        layout.keySet().removeAll(LEGACY_FIXTURES);
+        life.getHidden().removeAll(LEGACY_FIXTURES);
+        if (life.getPreviousLayout() != null) life.getPreviousLayout().keySet().removeAll(LEGACY_FIXTURES);
+        if (life.getPreviousHidden() != null) life.getPreviousHidden().removeAll(LEGACY_FIXTURES);
         if (layout.isEmpty()) return;
         Map<String, Footprint> taken = occupied(island);
         List<Placement> custom = new ArrayList<>();
@@ -128,7 +134,7 @@ public final class LayoutService {
         require(!visible(island.getLife(), island.getPlaced(), id), "这件物品已经放回了");
 
         snapshot(island);
-        place(island.getLife().getLayout(), occupied(island), id);
+        place(island.getLife().getLayout(), occupied(island), id, null);
         show(island, id);
     }
 
@@ -162,8 +168,7 @@ public final class LayoutService {
         return switch (id) {
             case "tank" -> !life.getTank().isEmpty();
             case "goalTree" -> life.getTreeTarget() > 0 || life.isTreeMatured();
-            case "garden" -> true;
-            default -> !ConstructionService.AREAS.containsKey(id) || life.getAreas().contains(id);
+            default -> !LEGACY_FIXTURES.contains(id);
         };
     }
 
@@ -184,16 +189,25 @@ public final class LayoutService {
         island.getPlaced().add(item);
     }
 
-    // 建造、买入或首次放鱼时不预占海面。为上一步快照也寻找可用位置，随后撤销不会撞上新建筑。
+    // 买入或首次放鱼时为上一步快照也寻找可用位置，随后撤销不会撞上新物件。
     public static void placeNew(IslandEntity island, String id) {
         LifeState life = island.getLife();
-        place(life.getLayout(), occupied(island), id);
+        // 新购时避开帐篷和信箱。老岛的默认位置、手动摆放及重置规则保持不变。
+        String suggestion = switch (id) {
+            case "throne" -> "-3.56,1.42,18";
+            case "balloons" -> "5.89,0.72,0";
+            default -> null;
+        };
+        place(life.getLayout(), occupied(island), id, suggestion);
         Map<String, String> previous = life.getPreviousLayout();
         List<String> hidden = life.getPreviousHidden();
         if (previous != null && hidden != null) {
             Map<String, Footprint> before = occupied(previous, key ->
                     available(life, key) && !hidden.contains(key) && (!isDecoration(key) || island.getOwned().contains(key)));
-            place(previous, before, id);
+            place(previous, before, id, suggestion);
+        } else if (previous != null && suggestion != null) {
+            // 最早的快照只有坐标，撤销时会沿用当前收纳状态。
+            place(previous, occupied(previous, key -> isTree(key) || visible(life, island.getPlaced(), key)), id, suggestion);
         }
     }
 
@@ -249,10 +263,18 @@ public final class LayoutService {
         return result;
     }
 
-    private static void place(Map<String, String> layout, Map<String, Footprint> occupied, String id) {
+    private static void place(Map<String, String> layout, Map<String, Footprint> occupied, String id, String suggestion) {
+        occupied.remove(id);
+        if (suggestion != null && !layout.containsKey(id)) {
+            Placement candidate = Placement.at(id, suggestion);
+            Footprint shape = candidate.footprint();
+            if (LayoutTerrain.accepts(candidate, shape) && occupied.values().stream().noneMatch(shape::overlaps)) {
+                layout.put(id, suggestion);
+                return;
+            }
+        }
         Placement preferred = Placement.at(id, layout.get(id));
         if (preferred == null) return;
-        occupied.remove(id);
         Footprint target = preferred.footprint();
         if (!LayoutTerrain.accepts(preferred, target) || occupied.values().stream().anyMatch(target::overlaps)) {
             Placement next = nearest(preferred, occupied.values());

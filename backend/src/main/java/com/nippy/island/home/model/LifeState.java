@@ -85,7 +85,7 @@ public class LifeState {
     // 当前选用的房屋外观
     private int house = 1;
 
-    // 已扩建的区域
+    // 永久解锁的升级，沿用旧扩建编号
     private List<String> areas = new ArrayList<>();
 
     // 自定义坐标、朝向。没有独立坐标的苹果随原树移动
@@ -174,7 +174,7 @@ public class LifeState {
             int bond,
             // 展示的房屋
             int house,
-            // 已建造的区域
+            // 已解锁的升级
             List<String> areas,
             // 鱼缸
             List<String> tank,

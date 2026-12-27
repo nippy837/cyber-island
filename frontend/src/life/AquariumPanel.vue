@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, ChevronRight, Fish, Heart, Maximize2, Minus, Plus, Sailboat, Sparkles } from '@lucide/vue'
 import { fishNames } from './catalog.js'
 import FishArt from './FishArt.vue'
+import UpgradeOffer from './UpgradeOffer.vue'
 
 const props = defineProps({ island: Object, run: Function, busy: Boolean, trial: Boolean })
 const emit = defineEmits(['open'])
@@ -113,6 +114,7 @@ onBeforeUnmount(() => view?.dispose())
       <button v-if="stock.length" :aria-expanded="manage" @click="manage = !manage">
         {{ manage ? '看小鱼' : '管理' }} · {{ ids.length }}/{{ capacity }}
       </button>
+      <small v-else role="status">可养 {{ capacity }} 条</small>
     </div>
     <div v-if="manage" class="stock">
       <div v-for="id in stock" :key="id">
@@ -171,6 +173,13 @@ onBeforeUnmount(() => view?.dispose())
     <button v-else-if="stock.length" class="primary" @click="manage = true">
       <Fish :size="18" />从鱼篓放入小鱼
     </button>
+    <UpgradeOffer
+      v-if="!trial"
+      project="aquarium"
+      :island="island"
+      :run="run"
+      :busy="busy"
+    >{{ capacity }} 条 → {{ island.rules.aquariumCapacity }} 条</UpgradeOffer>
     <button
       v-if="!manage"
       :class="ids.length || stock.length ? 'link' : 'primary'"
@@ -270,7 +279,8 @@ onBeforeUnmount(() => view?.dispose())
 .place button[aria-pressed='true'] {
   box-shadow: inset 0 0 0 1.5px currentColor;
 }
-.place button[aria-expanded] {
+.place button[aria-expanded],
+.place small {
   margin-left: auto;
 }
 .swim {

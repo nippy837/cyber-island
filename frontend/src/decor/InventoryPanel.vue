@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
-import { ChevronRight, Move, Paintbrush, Sailboat } from '@lucide/vue'
-import { items, treasures } from './furnishings.js'
+import { ChevronRight, Paintbrush } from '@lucide/vue'
+import { decorations, items, treasures } from './furnishings.js'
 import MovingNumber from '../shared/MovingNumber.vue'
 
 const props = defineProps({
@@ -9,23 +9,15 @@ const props = defineProps({
   busy: Boolean,
   inBag: Boolean,
   gullAway: Boolean,
-  fallback: Boolean,
 })
-const emit = defineEmits(['open', 'loot', 'item', 'move'])
-// 服饰集中在有实装预览的衣橱，商店和背包只展示岛上的实物。
-const objects = computed(() =>
-  Object.keys(items).filter((id) => !items[id].wear && (!props.inBag || props.island.owned.includes(id)))
-)
+const emit = defineEmits(['open', 'loot', 'item'])
+// 商店负责购买，已拥有的岛上物件统一在布置里移动、收起或放回。
+const offers = computed(() => decorations.filter((id) => !props.island.owned.includes(id)))
 </script>
 
 <template>
   <template v-if="inBag">
-    <button class="friends-link arrange-link" @click="emit('open', 'edit')">
-      <Paintbrush :size="19" />布置小岛<ChevronRight :size="18" />
-    </button>
-    <button class="friends-link" @click="emit('open', 'build')">
-      建设小岛 · 木材 {{ island.life.wood }} · 贝壳 {{ island.life.shells }}<ChevronRight :size="18" />
-    </button>
+    <p class="between"><b>木材 {{ island.life.wood }}</b><b>贝壳 {{ island.life.shells }}</b></p>
     <div class="collection">
       <div v-for="(name, key) in treasures" :key="key">
         <img :src="'/art/' + key + '.svg'" alt="" />
@@ -38,54 +30,37 @@ const objects = computed(() =>
       <button class="pill" :disabled="busy" @click="emit('loot')">拾取</button>
     </p>
   </template>
-  <button class="closet-link" @click="emit('open', 'wardrobe')">
+  <button v-if="inBag || offers.length < decorations.length" class="friends-link" @click="emit('open', 'edit')">
+    <Paintbrush :size="19" />布置小岛<small v-if="offers.length < decorations.length">已购 {{ decorations.length - offers.length }} 件</small>
+    <ChevronRight :size="18" />
+  </button>
+  <button v-if="!inBag" class="closet-link" @click="emit('open', 'wardrobe')">
     <img src="/art/hollyBow.svg" width="42" height="42" alt="" />
     猫咪衣橱
     <small v-if="!island.owned.includes('snowCape')">圣诞礼物</small>
     <ChevronRight :size="18" />
   </button>
-  <button v-if="inBag && !objects.length" class="primary" @click="emit('open', 'shop')">去挑选装饰</button>
-  <template v-else>
+  <template v-if="!inBag && offers.length">
     <p class="between">
-      {{ inBag ? '我的装饰' : '买下后自动摆放，可移动' }}
-      <b><img src="/art/coin.svg" alt="金币" /><MovingNumber :value="island.coins" /></b>
+      买下后自动摆放
+      <b><img src="/art/coin.svg" alt="金币"/><MovingNumber :value="island.coins" /></b>
     </p>
     <div class="catalog">
-      <div v-for="id in objects" :key="id">
+      <div v-for="id in offers" :key="id">
         <img :src="'/art/' + items[id].art" alt="" />
         <strong>{{ items[id].name }}</strong>
-        <div v-if="island.owned.includes(id)" class="item-actions">
-          <button
-            v-if="!fallback"
-            class="move"
-            :disabled="busy"
-            :aria-label="(island.placed.includes(id) ? '移动' : '选址') + items[id].name"
-            @click="emit('move', id)"
-          >
-            <Move :size="16" />{{ island.placed.includes(id) ? '移动' : '选址' }}
-          </button>
-          <button class="pill" :disabled="busy" @click="emit('item', id)">
-            {{ island.placed.includes(id) ? '收起' : '摆放' }}
-          </button>
-        </div>
         <button
-          v-else
           :disabled="busy || island.coins < island.rules.prices[id]"
           class="pill"
+          :aria-label="'购买' + items[id].name + '，' + island.rules.prices[id] + ' 金币'"
           @click="emit('item', id)"
         >
           <img src="/art/coin.svg" alt="金币" />{{ island.rules.prices[id] }} · 购买
         </button>
       </div>
     </div>
-    <button
-      v-if="fallback && island.placed.includes('boat')"
-      class="primary"
-      @click="emit('open', 'port')"
-    >
-      <Sailboat />乘船出海
-    </button>
   </template>
+  <p v-else-if="!inBag">所有摆件都已买齐，在「布置小岛」里给它们选个好位置吧。</p>
 </template>
 <style scoped>
 .closet-link {
@@ -104,14 +79,9 @@ const objects = computed(() =>
 .catalog > div { gap: 6px; padding-block: 11px }
 .catalog > div > img { width: 72px; height: 72px }
 .catalog > div:last-child:nth-child(odd) { grid-column: 1 / -1; flex-direction: row; gap: 12px; padding-inline: 12px }
-.catalog > div:last-child:nth-child(odd) > :is(.pill,.item-actions) { margin-left: auto }
-.item-actions { display: flex; align-items: center; gap: 3px }
-.item-actions .move { color: var(--accent-text); font-size: .9rem; gap: 3px; padding: 0 6px; white-space: nowrap }
-.item-actions .pill { padding: 0 12px }
+.catalog > div:last-child:nth-child(odd) > .pill { margin-left: auto }
 @media (max-width: 375px) {
   .catalog > div:last-child:nth-child(odd) { gap: 8px; font-size: .91rem }
   .catalog > div:last-child:nth-child(odd) > img { width: 54px; height: 54px }
-  .item-actions .move svg { display: none }
-  .item-actions .pill { padding: 0 9px }
 }
 </style>

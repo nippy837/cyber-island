@@ -150,7 +150,7 @@ public class IslandService {
                 || type == IslandActionDTO.Type.BUY || type == IslandActionDTO.Type.TOGGLE;
         boolean layout = life == null ? type == IslandActionDTO.Type.BUY || type == IslandActionDTO.Type.TOGGLE
                 : switch (life.type()) {
-                    case LAYOUT, STOW, RESTORE, RESET_ITEM, RESET_LAYOUT, UNDO_LAYOUT, BUILD, LAND, TANK -> true;
+                    case LAYOUT, STOW, RESTORE, RESET_ITEM, RESET_LAYOUT, UNDO_LAYOUT, LAND, TANK -> true;
                     default -> false;
                 };
         boolean includeLife = advanced || cooked || stock || type == IslandActionDTO.Type.PLANT || type == IslandActionDTO.Type.HARVEST;

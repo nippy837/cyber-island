@@ -1,5 +1,6 @@
 import { MathUtils } from 'three'
 import { poseWardrobe } from './wardrobe.js'
+import { setCoatMotion } from './fur.js'
 
 const { lerp, clamp, smoothstep, smootherstep } = MathUtils
 const { sin, cos, exp, max, min } = Math
@@ -432,6 +433,7 @@ export function createCatMotion(cat, inside = false) {
     options.tongue = tongue
     options.carrot = carrot
     options.sip = sip
+    setCoatMotion(cat, still ? 0 : .114 * lag + .081 * turn, still ? 0 : .092 * bounce + .067 * airy)
     poseWardrobe(rig, walk, max(airy, wave, pet * 0.293), prone, options)
     pose.jump = jump
     pose.joy = pet

@@ -2,8 +2,9 @@
 import { computed, ref } from 'vue'
 import { Apple, ChevronRight, Sprout, Clock3 } from '@lucide/vue'
 import { remaining, seedArt, isStarter } from './seeds.js'
+import UpgradeOffer from '../life/UpgradeOffer.vue'
 
-const props = defineProps({ island: Object, now: Number, plots: Array, initialPlot: Number, busy: Boolean })
+const props = defineProps({ island: Object, now: Number, plots: Array, initialPlot: Number, busy: Boolean, own: Boolean, run: Function })
 const emit = defineEmits(['harvest', 'plant', 'pick', 'focus'])
 const first = props.island.plots.length
 const defaultIndex = props.plots.findIndex((plot) => plot?.left === 0)
@@ -152,6 +153,14 @@ function switchTo(id) {
             ? '种子免费，收下的菜还能给小猫煮汤。'
             : '种子免费，开出的花能送给朋友。'
       }}</small>
+      <UpgradeOffer
+        v-if="own && tab === 'garden'"
+        project="garden"
+        :island="island"
+        :run="run"
+        :busy="busy"
+        @complete="selected = plots.length - 1"
+      >永久增加一块菜地</UpgradeOffer>
     </template>
   </div>
 </template>

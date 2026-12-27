@@ -103,9 +103,6 @@ public final class LifeService {
             default -> throw invalid("小岛还没有这种玩法");
         }
 
-        if (input.type() == LifeDTO.Type.BUILD && !"garden".equals(value)) {
-            LayoutService.placeNew(island, value);
-        }
         if (emptyTank && !life.getTank().isEmpty()) {
             LayoutService.placeNew(island, "tank");
         }

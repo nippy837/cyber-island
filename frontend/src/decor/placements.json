@@ -47,10 +47,5 @@
   "boat": { "x": 2.64, "z": 5.52, "angle": -0.38, "radius": 0.39, "span": 0.52, "zone": "sea" },
   "garden": { "x": -5.66, "z": -3.74, "angle": -0.18, "radius": 1.12, "span": 0.23, "zone": "islet", "essential": true },
   "goalTree": { "x": -5.74, "z": 0.3, "angle": 0, "radius": 0.69, "zone": "islet", "essential": true },
-  "tank": { "x": 5.62, "z": 3.78, "angle": -0.176, "radius": 0.36, "span": 0.25, "zone": "islet", "essential": true },
-  "forest": { "x": 5.22, "z": -4.71, "angle": 0, "radius": 1.12, "span": 0.17, "zone": "islet", "essential": true },
-  "spring": { "x": 6.55, "z": -1.94, "angle": 0, "radius": 0.8, "span": 0.15, "zone": "islet", "essential": true },
-  "observatory": { "x": -6.38, "z": 3.12, "angle": 0, "radius": 0.89, "span": 0.12, "zone": "islet", "essential": true },
-  "aquarium": { "x": 6.85, "z": 0.16, "angle": 0, "radius": 0.81, "span": 0.05, "zone": "islet", "essential": true },
-  "archipelago": { "x": -0.32, "z": -6.84, "angle": 0, "radius": 0.62, "span": 0.78, "zone": "islet", "essential": true }
+  "tank": { "x": 5.62, "z": 3.78, "angle": -0.176, "radius": 0.36, "span": 0.25, "zone": "islet", "essential": true }
 }

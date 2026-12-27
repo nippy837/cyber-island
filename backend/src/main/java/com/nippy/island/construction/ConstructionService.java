@@ -32,13 +32,12 @@ public final class ConstructionService {
             5, new Project("玻璃花房庄园", 12, 1200, 4, 0)
     );
 
+    // 保留原存档编号和 BUILD 协议。升级只授予永久权益，无需另找一块空地。
     public static final Map<String, Project> AREAS = Map.of(
             "garden", new Project("菜园扩建", 4, 180, 0, 0),
-            "aquarium", new Project("水下世界", 8, 300, 0, 0),
-            "forest", new Project("森林瀑布", 15, 450, 0, 0),
-            "spring", new Project("温泉", 15, 600, 0, 1),
-            "observatory", new Project("天文台", 20, 800, 0, 2),
-            "archipelago", new Project("私人群岛", 30, 1500, 0, 3)
+            "aquarium", new Project("鱼缸扩容", 8, 300, 0, 0),
+            "observatory", new Project("观星镜升级", 20, 800, 0, 2),
+            "archipelago", new Project("私人群岛航线", 30, 1500, 0, 3)
     );
 
     private ConstructionService() {
@@ -59,34 +58,36 @@ public final class ConstructionService {
         Project project = HOUSES.get(next);
         require(project != null, "小屋已升到最高等级");
 
-        pay(island, project, now);
+        pay(island, project);
+        life.addMemory(now, "岛上建好了「" + project.name() + "」。");
         life.setHouseLevel(next);
         life.setHouse(next);
         island.getFarm().unlock(life);
     }
 
     public static void build(IslandEntity island, String id, long now) {
-        require(AREAS.containsKey(id), "请选择可扩建区域");
-        require(!island.getLife().getAreas().contains(id), "这里已经建好了");
+        Project project = AREAS.get(id);
+        require(project != null, "这个项目已下线，请刷新小岛");
+        require(!island.getLife().getAreas().contains(id), "已经解锁了");
 
-        pay(island, AREAS.get(id), now);
+        pay(island, project);
         island.getLife().getAreas().add(id);
+        island.getLife().addMemory(now, "完成了「" + project.name() + "」。");
         island.getFarm().unlock(island.getLife());
     }
 
-    private static void pay(IslandEntity island, Project project, long now) {
+    private static void pay(IslandEntity island, Project project) {
         //1、用服务端工程目录统一核对等级和各项花费
         LifeState life = island.getLife();
         int diamonds = island.getCollection().getOrDefault("diamond", 0);
-        require(island.level() >= project.level(), "升到 " + project.level() + " 级后再来建设吧");
+        require(island.level() >= project.level(), "升到 " + project.level() + " 级后再来吧");
         require(island.getCoins() >= project.coins(), "金币还不够");
         require(life.getWood() >= project.wood(), "木材不足，试试去沙滩捡漂流木或出海探险");
         require(diamonds >= project.diamonds(), "钻石还不够，试试拾取海鸥的礼物或探索新海域");
 
-        //2、扣减材料并保存建设回忆
+        //2、检查全部通过后再扣减材料
         island.setCoins(island.getCoins() - project.coins());
         island.getCollection().put("diamond", diamonds - project.diamonds());
         life.setWood(life.getWood() - project.wood());
-        life.addMemory(now, "岛上建好了「" + project.name() + "」。");
     }
 }

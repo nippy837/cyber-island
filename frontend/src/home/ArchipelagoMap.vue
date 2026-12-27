@@ -4,7 +4,7 @@ import { PawPrint, Expand } from '@lucide/vue'
 import { districts, extent, bridges } from '../world/archipelago.js'
 import { coast } from '../decor/placement.js'
 
-const props = defineProps({ motion: Function, visiting: Boolean })
+const props = defineProps({ motion: Function, canWalk: Boolean })
 defineEmits(['look', 'walk'])
 const cat = shallowRef(props.motion?.())
 const target = computed(() => ((cat.value?.destination || cat.value?.region) === 'food' ? 'home' : 'food'))
@@ -66,7 +66,7 @@ const shores = districts.map((island) => {
   </div>
   <div class="across">
     <button @click="$emit('look', 'boardwalk')">木桥</button>
-    <button v-if="!visiting" class="primary" @click="$emit('walk', target)">
+    <button v-if="canWalk" class="primary" @click="$emit('walk', target)">
       <PawPrint :size="18" />{{ target === 'home' ? '带小猫回家' : '带小猫去美食岛' }}
     </button>
   </div>

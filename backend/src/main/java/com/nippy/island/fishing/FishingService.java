@@ -20,7 +20,7 @@ public final class FishingService {
     // 码头开放等级
     public static final int FISHING_LEVEL = 2;
 
-    // 扩建水下世界前后的展示容量
+    // 鱼缸升级前后的展示容量
     public static final int TANK_CAPACITY = 3;
     public static final int AQUARIUM_CAPACITY = 10;
 

@@ -158,7 +158,7 @@ function marker(callback) {
 
 export function createScene(
   canvas,
-  { reduced, onMove, onGarden, onTalk, onPick, onDrag, onLootMove, onBoatMove, onEdit, onFishMove },
+  { reduced, onMove, onGarden, onTalk, onPick, onDrag, onLootMove, onEdit, onFishMove },
 ) {
   const quality = createQuality(
     displayMode.value,
@@ -203,7 +203,6 @@ export function createScene(
   const { house, plots, jetty, lighthouse } = anchors
   const porch = new T.PointLight(0xffaf53, 0, 3.5, 1.7)
   scene.add(porch)
-  const focus = createFocus(scene, anchors, kitten)
   const growth = createGrowth(scene, apples, renderer, project)
   const ray = new T.Raycaster()
   const glow = nightLights(lighthouse, house, lamps)
@@ -214,6 +213,7 @@ export function createScene(
   const delivery = createDelivery(home, birds)
   const climate = createClimate(scene, hemi, sun, rim, glow, texture)
   const lifeScene = createLifeScene(scene, kitten, invalidate, anchors)
+  const focus = createFocus(scene, anchors, kitten, lifeScene.patio)
   const harbor = createHarbor(home, anchors)
   const editor = createEditor(home, entries, camera, canvas, onEdit, () => {
     invalidate()
@@ -221,7 +221,6 @@ export function createScene(
   })
   const moveFish = marker(onFishMove)
   const moveLoot = marker(onLootMove)
-  const moveBoat = marker(onBoatMove)
   const plantAt = createNursery(flower)
   const flowers = plotX.map((x, i) => plantAt(plots, [x, 0.186, 0], 'flower' + i))
   const clock = { window: 0, last: performance.now(), elapsed: 0, gust: 0, room: 0 }
@@ -359,7 +358,7 @@ export function createScene(
     lifeScene.tick(time, dt, still, outside.yaw, harvestAt != null, editor.active(),quality.quality,camera)
     if (harvestAt != null && !still && time - harvestAt > 4.48) endHarvest()
     harbor.tick(time, still)
-    focus.follow(outside)
+    focus.follow(outside, still ? 0 : dt)
     if (!inCart && (outside.tick(dt, still) || dirty)) {
       changed = outside.changed()
       const marker =
@@ -404,7 +403,6 @@ export function createScene(
       jetty.localToWorld(zone.set(0.126, 1.22, 1.34))
       moveFish(project(zone.x, zone.y, zone.z))
     } else moveFish(null)
-    moveBoat(pins ? voyage.marker(project) : null)
     setFurFrame(renderer, still ? 0 : clock.elapsed, quality.quality)
   }
 
@@ -452,16 +450,28 @@ export function createScene(
     { signal: events.signal },
   )
   // 拾取仅遍历当前画面。家具、隐藏的树木、编辑辅助线和雨雪不会穿透另一场景。
-  function hit(point) {
+  function hit(point, tapping = false) {
     const visible = []
     activeScene().traverseVisible((obj) => {
       if (obj.isMesh && (!obj.isInstancedMesh || obj.userData.part === 'area:garden')) visible.push(obj)
     })
     ray.setFromCamera({ x: (2 * point.x) / width - 1, y: 1 - (2 * point.y) / height }, activeView().camera)
+    let scenery
     for (const intersection of ray.intersectObjects(visible, false)) {
       const part = partOfHit(intersection)
-      if (part) return { part, point: intersection.point }
+      if (!part) continue
+      const result = { part, point: intersection.point }
+      // 草丛、栅栏等只在轻点时让出后方目标。长按、捏合和布置仍使用最前面的真实表面。
+      if (tapping && home.visible && !inRoom() && !inCart && (
+        /^(pine\d|fence\d|cloud|smoke|bush|wildflower|rock|balloons)$/.test(part)
+      )) {
+        scenery ??= result
+        continue
+      }
+      if (scenery && ['grass', 'path', 'soil', 'sand', 'sea', 'food'].includes(part)) return scenery
+      return result
     }
+    return scenery
   }
 
   const isArea = (id) =>
@@ -489,7 +499,7 @@ export function createScene(
   }
 
   function tap(point, pointerType) {
-    const contact = hit(point)
+    const contact = hit(point, true)
     let part = contact?.part || 'sea'
     if (inCart) {
       if (contact) onTalk('cart:' + part, point)
@@ -512,6 +522,10 @@ export function createScene(
         const to = bridge ? (start === bridge.to ? bridge.from : bridge.to) : part.slice(5)
         if (!travel(to)) onTalk('blocked', point)
         return
+      }
+      if (part.startsWith('guest:') && island?.rules) {
+        if (!focus.following(part) && focus.aim(part, outside)) invalidate()
+        return onTalk(part, point)
       }
       if(part.startsWith('stool:') && island?.rules){
         const id=part.split(':')[1]
@@ -644,7 +658,6 @@ export function createScene(
     waterTouch?.clear()
     cancelInput()
     interrupt()
-    moveBoat(null)
     moveFish(null)
     moveLoot(null)
     renderer.shadowMap.needsUpdate = true
@@ -763,6 +776,7 @@ export function createScene(
     },
     catReact(id) {
       if (previousView || island?.expedition) return
+      let result
       if (inRoom()) room.react(id)
       else {
         if (id === 'harvest' && (lifeScene.patio.working||lifeScene.patio.locked()))return
@@ -773,9 +787,10 @@ export function createScene(
           // 仅在静止模式使用实时时钟，动态模式跟随游戏帧。
           harvestTimeout = undefined
         }
-        lifeScene.catReact(id)
+        result = lifeScene.catReact(id)
       }
       invalidate()
+      return result
     },
     graphics(mode) {
       quality.choose(mode)
@@ -857,17 +872,22 @@ export function createScene(
       focus.burst(id, clock.elapsed, type)
       invalidate()
     },
-    focus(mode) {
+    focus(mode, subject) {
       if (mode) {
         previousView ??= outside.snapshot()
-        outside.reset(indoors || mode === 'album')
-        outside.move(
-          {
-            yaw: mode === 'rest' ? -0.12 : 0,
-            scale: 1 / (mode === 'rest' ? (width < height ? 0.96 : 1.045) : 0.94),
-          },
-          indoors || mode === 'album',
-        )
+        if (mode === 'rest' && subject === 'tent') {
+          const tent = anchors.tent
+          outside.focus(tent.localToWorld(zone.set(0, 0.62, 0)), 6.4, tent.rotation.y - 0.42, 0.49)
+        } else {
+          outside.reset(indoors || mode === 'album')
+          outside.move(
+            {
+              yaw: mode === 'rest' ? -0.12 : 0,
+              scale: 1 / (mode === 'rest' ? (width < height ? 0.96 : 1.045) : 0.94),
+            },
+            indoors || mode === 'album',
+          )
+        }
       } else if (previousView) {
         outside.move(previousView, indoors)
         previousView = null

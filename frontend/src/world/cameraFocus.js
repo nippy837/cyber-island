@@ -1,20 +1,43 @@
 import * as T from 'three'
+import regions from '../decor/regions.json' with { type: 'json' }
 import { bridgePoint } from './gardenBridge.js'
 import { plotX } from './island.js'
 
+const posts = regions.obstacles.filter((mark) => mark.tag === 'festoon:food').map(({ x, z, radius }) => {
+  const r = radius + 0.1
+  return new T.Box3(new T.Vector3(x - r, 0, z - r), new T.Vector3(x + r, regions.islands.food.y + 1.64, z + r))
+})
+
+function guestPhase(guest) {
+  const { phase, aboard, seated } = guest.userData
+  if (aboard) return 'boat'
+  if (phase === 'leave' && seated) return 'dining'
+  if (phase === 'arrive' || phase === 'seat' || phase === 'leave') return 'walk'
+  return phase === 'menu' ? 'menu' : 'dining'
+}
+
 // 小屋与果树都能移动，取景和收获粒子使用场景中的实际位置。
-export function createFocus(scene, anchors, kitten) {
+export function createFocus(scene, anchors, kitten, patio) {
   const { plots, garden } = anchors
   const point = new T.Vector3()
   const bounds = new T.Box3()
   const size = new T.Vector3()
-  let tracking
+  let tracking, phase, serving, transition = 0
   const center = new T.Vector3()
 
   function outdoor(id, aspect = 1) {
-    if(id.startsWith('guest:')) {
-      const o=scene.getObjectByName(id)
-      if(o?.visible)return {point:o.localToWorld(point.set(0,.4,0)),size:1.78,yaw:o.rotation.y-.32,pitch:.29}
+    if (id.startsWith('guest:')) {
+      const guest = scene.getObjectByName(id)
+      if (!guest?.visible) return
+      const rabbit = id === 'guest:rabbit'
+      const small = id === 'guest:penguin'
+      const moving = guestPhase(guest) === 'walk'
+      return {
+        point: guest.localToWorld(point.set(0, rabbit ? 0.46 : small ? 0.36 : 0.4, 0)),
+        size: moving ? 2.45 : rabbit ? 1.8 : small ? 1.55 : 1.69,
+        yaw: guest.rotation.y - 0.28,
+        pitch: moving ? 0.64 : 0.27,
+      }
     }
     if (id.startsWith('bed:')) {
       const bed = scene.getObjectByName(id)
@@ -47,6 +70,10 @@ export function createFocus(scene, anchors, kitten) {
         yaw: id === 'walk' ? 0.81 : -0.73,
         pitch: 0.39,
       }
+    if (id === 'cat' && patio?.serving) {
+      // 端汤时同时留出托盘和后排顾客的高度，避免竖耳被画面上沿裁掉。
+      return { point: kitten.localToWorld(point.set(0, 0.62, 0)), size: 2.12, yaw: -0.09, pitch: 0.285 }
+    }
     if (id === 'cat')
       return { point: kitten.localToWorld(point.set(0, 0.38, 0.02)), size: 1.68, yaw: -0.09, pitch: 0.32 }
     if (id === 'plots' || /^plot[0-2]$/.test(id))
@@ -88,10 +115,11 @@ export function createFocus(scene, anchors, kitten) {
     const harvest = key === 'harvest'
     const plot = key === 'plots' || /^plot[0-2]$/.test(key)
     const subject = plot ? plots : garden
-    if (!plot && !harvest && key !== 'garden' && !key.startsWith('bed:')) return
-    const blockers = []
+    const guest = key.startsWith('guest:')
+    if (!plot && !harvest && !guest && key !== 'garden' && !key.startsWith('bed:')) return
+    const blockers = guest ? [...posts] : []
     for (const obj of Object.values(anchors)) {
-      if (!obj.visible || obj === subject || obj.parent !== subject.parent) continue
+      if (!obj.visible || (!guest && obj === subject) || obj.parent !== subject.parent) continue
       obj.updateWorldMatrix(true, true)
       obj.traverseVisible((part) => {
         if (!part.isMesh || part.material.transparent || part.isInstancedMesh) return
@@ -104,14 +132,16 @@ export function createFocus(scene, anchors, kitten) {
     const points =
       key === 'plots'
         ? plotX.map((x) => plots.localToWorld(new T.Vector3(x * 1.19, 0.39, 0)))
-        : harvest
+        : harvest || guest
           ? [shot.point, shot.point.clone().setY(shot.point.y - 0.22)]
           : [shot.point]
     let best = Infinity,
       yaw = shot.yaw,
       pitch = shot.pitch
+    // 跟拍顾客只在正面选择视线，避开玩家移到桌旁的树冠与建筑。
+    const angles = guest ? [0, 0.56, -0.45, 1.01, -0.78, 1.34] : [0, 0.46, -0.46, Math.PI, 1.57, -1.57]
     for (const raise of [0, 0.22, 0.4]) {
-      for (const offset of [0, 0.46, -0.46, Math.PI, 1.57, -1.57]) {
+      for (const offset of angles) {
         const angle = shot.yaw + offset
         const tilt = Math.min(1.26, shot.pitch + raise)
         sightline.direction.set(
@@ -188,22 +218,36 @@ export function createFocus(scene, anchors, kitten) {
       const shot = room ? indoor(key, room, view) : outdoor(key, view.aspect)
       if (!shot) return false
       if (!room) avoidObstacles(key, shot)
-      tracking = key.startsWith('guest:') ? scene.getObjectByName(key) :
-        key === 'cat' || key === 'walk' || key === 'walkBack'
-          ? room
-            ? room.scene.getObjectByName('room:cat')
-            : kitten
-          : null
+      const guest = key.startsWith('guest:') && scene.getObjectByName(key)
+      tracking = guest || (['cat', 'walk', 'walkBack'].includes(key)
+        ? room ? room.scene.getObjectByName('room:cat') : kitten
+        : null)
+      phase = guest ? guestPhase(guest) : null
+      serving = !room && key === 'cat' ? patio?.serving : undefined
+      transition = 0
       if (tracking) tracking.worldToLocal(center.copy(shot.point))
-      view.focus(shot.point, shot.size, shot.yaw, shot.pitch)
+      view.focus(shot.point, shot.size, shot.yaw, shot.pitch, !!guest)
       return true
     },
     release() {
       tracking = null
+      phase = null
     },
-    follow(view) {
-      if (tracking && !tracking.visible) tracking=null
-      if (tracking) view.move(tracking.localToWorld(point.copy(center)))
+    following: (id) => tracking?.name === id,
+    follow(view, dt = 0) {
+      if (!tracking) return
+      if (!tracking.visible) {
+        if (phase) view.focusArea('food')
+        this.release()
+        return
+      }
+      if (serving !== undefined && serving !== patio.serving) return this.aim('cat', view)
+      // 过桥、转身时镜头仅平移。靠岸、看餐牌、落座后等朝向稳定再选一次视线。
+      if (phase) {
+        transition = phase === guestPhase(tracking) ? 0 : transition + dt
+        if (transition >= 0.26) return this.aim(tracking.name, view)
+      }
+      view.move(tracking.localToWorld(point.copy(center)), false, !!phase)
     },
     burst(id, time, type) {
       const shot = outdoor(id)

@@ -141,12 +141,14 @@ const vertex = `
   attribute float furJoin;
   varying vec4 vFiberRoot;
   varying vec4 vFiberFlow;
+  varying vec3 vFiberTangent;
 `
 const fragment = `
   uniform highp sampler3D fiberMap;
   uniform vec4 coat;
   varying vec4 vFiberRoot;
   varying vec4 vFiberFlow;
+  varying vec3 vFiberTangent;
 
   // 在物体表面顺着毛向积累密度，不借用屏幕空间的随机数。转头或推近时绒毛不会游动。
   float velvet(vec3 point, vec3 direction, float lod) {
@@ -186,7 +188,14 @@ const finish = `
   float sheen = pow(max(0., 1. - abs(normal.z)), 2.75) * (1. - vFiberRoot.w);
   float luminance = dot(diffuseColor.rgb, vec3(.266,.668,.066));
   float light = clamp(dot(outgoingLight, vec3(.266,.668,.066)) / max(.05,luminance), .25, 1.45);
-  float soft = .51 + .205 * normal.y;
+  // 背光沿弧面和梳向产生绒光，正面仍保留毛根的深浅。
+  float soft = .425 + .178 * normal.y;
+  #if NUM_DIR_LIGHTS > 0
+    vec3 rimLight = directionalLights[0].direction;
+    float backlight = smoothstep(-.3,.87,-rimLight.z);
+    float silk = 1. - abs(dot(normalize(vFiberTangent + vec3(.00001)), rimLight));
+    soft += (.098 + .193 * backlight) * silk * silk;
+  #endif
   vec3 fuzz = vec3(1.,.841,.73) * soft * light * sheen * (.74 + coat.y * .24) *
     (.35 + .65*smoothstep(.05,.48,luminance));
   #if NUM_HEMI_LIGHTS > 0
@@ -210,7 +219,8 @@ export function velvetSurface(original, coat) {
         '#include <begin_vertex>',
         `#include <begin_vertex>
       vFiberRoot = vec4(position, furJoin);
-      vFiberFlow = furFlow;`
+      vFiberFlow = furFlow;
+      vFiberTangent = mat3(modelViewMatrix) * furFlow.xyz;`
       )
     shader.fragmentShader = fragment + shader.fragmentShader.replace('#include <opaque_fragment>', finish)
   }

@@ -10,9 +10,9 @@ const paw = { slot: 'paw', wear: '拿起', remove: '放下', hint: '猫咪手持
 export const items = {
   throne: { name: '国王高背椅', art: 'throne.svg', hint: '点椅子邀请小猫入座' },
   boat: { name: '柠檬号帆船', art: 'boat.webp', hint: '点船去探索或拜访好友' },
-  tent: { name: '野餐帐篷', art: 'tent.webp' },
-  balloons: { name: '彩虹气球', art: 'balloons.webp' },
-  windmill: { name: '海风磨坊', art: 'windmill.webp' },
+  tent: { name: '野餐帐篷', art: 'tent.webp', hint: '点帐篷进入陪伴模式' },
+  balloons: { name: '彩虹气球', art: 'balloons.webp', hint: '点气球调整摆放位置' },
+  windmill: { name: '海风磨坊', art: 'windmill.webp', hint: '点风车看天气与四季' },
   hollyBow: { name: '圣诞蝴蝶结', art: 'hollyBow.svg', ...head },
   snowCape: { name: '圣诞小斗篷', art: 'snowCape.svg', ...cape },
   candyApple: { name: '苹果糖', art: 'candyApple.svg', ...paw },
@@ -51,7 +51,7 @@ export const apples = Array.from({ length: 12 }, (_, i) => 'apple' + i)
 export const decorations = Object.keys(items).filter((id) => !items[id].wear)
 export const buildings = ['house', 'garden', 'plots', 'lighthouse', 'mailbox', 'jetty']
 export const foodItems = ['foodCart', 'foodTree', 'foodBench', 'foodTable0', 'foodTable1']
-export const coastItems = ['umbrella', 'towel', 'tank', 'forest', 'spring', 'observatory', 'aquarium', 'archipelago']
+export const coastItems = ['umbrella', 'towel', 'tank']
 export const fences = Array.from({ length: 4 }, (_, i) => 'fence' + i)
 const labels = {
   foodCart: '小餐车',
@@ -71,11 +71,6 @@ const labels = {
   tree1: '小苹果树',
   goalTree: '初遇纪念树',
   tank: '海上鱼缸',
-  forest: '森林瀑布',
-  spring: '温泉',
-  observatory: '天文台',
-  aquarium: '水下世界',
-  archipelago: '私人群岛',
 }
 
 export const canStow = (id) => !definition(id)?.essential
@@ -84,7 +79,6 @@ export function unlocked(island, id) {
   if (decorations.includes(id)) return island.owned?.includes(id)
   if (id === 'tank') return !!island.life?.tank?.length
   if (id === 'goalTree') return island.life?.treeTarget > 0
-  if (id !== 'garden' && definition(id)?.zone === 'islet') return island.life?.areas?.includes(id)
   return true
 }
 

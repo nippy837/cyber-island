@@ -27,8 +27,9 @@ import {
 import { climateAt } from '../weather/weather.js'
 import { fishTypes, wildlife, wonders, keepsakes } from './catalog.js'
 import FishArt from './FishArt.vue'
+import UpgradeOffer from './UpgradeOffer.vue'
 
-const props = defineProps({ island: Object, life: Object, busy: Boolean, now: Number, act: Function })
+const props = defineProps({ island: Object, life: Object, busy: Boolean, now: Number, act: Function, stargazing: Boolean })
 const emit = defineEmits(['open'])
 const icons = {
   shell: Shell,
@@ -62,7 +63,7 @@ const icons = {
   moon: Moon,
 }
 const sections = { wildlife: '海岛', fish: '鱼类', wonders: '奇观', keepsakes: '四季' }
-const page = ref('wildlife')
+const page = ref(props.stargazing ? 'wonders' : 'wildlife')
 const albums = {
   keepsakes,
   wildlife,
@@ -87,22 +88,34 @@ const wish = computed(
     props.life.wonder === 'meteor' ||
     (night.value && (props.life.areas.includes('observatory') || (props.life.houseLevel >= 3 && sky.value === 'clear'))),
 )
+const observed = computed(() => props.life.areas.includes('observatory'))
+const forecast = computed(() => {
+  if (props.life.wishDate === props.island.today) return '明天再来许愿吧'
+  if (props.life.wonder === 'meteor') return '流星雨 · 许愿得 1 颗钻石'
+  if (wish.value) return '星空正好 · 许愿得 1 颗钻石'
+  if (observed.value) return '每晚 19 点到次日 6 点可许愿'
+  return props.life.houseLevel >= 3 ? '晴夜 19 点到次日 6 点可许愿' : '小屋升到三阶后，晴夜也能许愿'
+})
 </script>
 
 <template>
   <div class="atlas">
-    <div class="life-tabs" role="group" aria-label="图鉴分类">
+    <div v-if="!stargazing" class="life-tabs" role="group" aria-label="图鉴分类">
       <button v-for="(name, id) in sections" :key="id" :aria-pressed="page === id" @click="page = id">
         {{ name }}
       </button>
     </div>
-    <div v-if="life.wonder || snow || wish" class="life-cell weather-actions">
-      <div v-if="life.wonder" class="life-row">
+    <div v-if="page === 'wonders' || snow || wish || life.wonder" class="life-cell weather-actions">
+      <div v-if="page === 'wonders' || wish" class="life-row">
+        <Star :size="22" />
+        <span>{{ forecast }}</span>
+      </div>
+      <div v-else-if="life.wonder" class="life-row">
         <Sparkles :size="22" />
         <span>正在发生 · {{ wonders[life.wonder]?.[0] }}</span>
       </div>
-      <div v-else class="life-row">{{ snow ? '雪积得正好' : '天文台的星光好亮' }}</div>
-      <button v-if="snow" class="pill" :disabled="busy" @click="act('SNOWMAN', '', '雪人堆好了')">
+      <div v-else class="life-row">雪积得正好</div>
+      <button v-if="!stargazing && snow" class="pill" :disabled="busy" @click="act('SNOWMAN', '', '雪人堆好了')">
         <Snowflake :size="17" />
         堆雪人
       </button>
@@ -116,6 +129,13 @@ const wish = computed(
         {{ life.wishDate === island.today ? '今天已许愿' : '许愿' }}
       </button>
     </div>
+    <UpgradeOffer
+      v-if="page === 'wonders'"
+      project="observatory"
+      :island="island"
+      :busy="busy"
+      :run="act"
+    >每晚都能许愿，不受阴雨影响</UpgradeOffer>
     <div
       v-if="seasonal && (page === 'keepsakes' || (page === 'wildlife' && !found(seasonal)))"
       class="life-cell season life-row"
@@ -204,6 +224,7 @@ const wish = computed(
   border-radius: 16px;
 }
 .weather-actions {
+  margin-bottom: 10px;
   display: flex;
   align-items: center;
   gap: 7px;

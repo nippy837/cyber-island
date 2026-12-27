@@ -49,7 +49,6 @@ const dock = computed(() => {
     ['grow','种植','grow.svg'],
     ['diner', shift.pausedAt?'午休中':shift.closing?'收尾中':'营业中','shop.svg'],
     ['pantry','食材','carrot.svg'],
-    ['lens','取景','cat.svg'],
   ]
   return [
     ['grow', '种植', 'grow.svg'],

@@ -71,7 +71,6 @@ export function passage(anchors) {
 export function createVoyage(scene, anchors) {
   const berth = anchors.boat
   const boat = berth.getObjectByName('boatHull')
-  const mast = new T.Vector3()
   const wake = group(scene, 0, 0.025, 0)
   wake.visible = false
   const foam = new T.MeshBasicMaterial({ color: 0xe3ffff, transparent: true, depthWrite: false })
@@ -121,11 +120,6 @@ export function createVoyage(scene, anchors) {
           bubble.position.x = -0.54 - (i % 5) * 0.56 + 0.09 * sin(i + progress * 22)
         })
       }
-    },
-    marker(project) {
-      if (!berth.visible || !boat.visible || departure !== null || berth.scale.x < 0.99) return null
-      berth.localToWorld(mast.set(0.08, 2.02, 0.03))
-      return project(mast.x, mast.y, mast.z)
     },
   }
 }

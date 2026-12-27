@@ -7,31 +7,18 @@ import FishArt from './FishArt.vue'
 
 const props = defineProps({ island: Object, life: Object, busy: Boolean, now: Number, act: Function })
 const emit = defineEmits(['open'])
-const inTank = ref(false)
 const release = ref('')
 const rules = computed(() => props.island.rules)
 const capacity = computed(() =>
   props.life.areas.includes('aquarium') ? rules.value.aquariumCapacity : rules.value.tankCapacity,
 )
 const wait = computed(() => props.life.biteAt > props.now)
-const basket = computed(() => Object.values(props.life.fish).reduce((sum, n) => sum + n, 0))
-const rows = computed(() => {
-  if (!inTank.value) return Object.entries(props.life.fish).filter(([, n]) => n > 0)
-  return [...new Set(props.life.tank)].map((id) => [id, props.life.tank.filter((fish) => id === fish).length])
-})
-function showTank(open) {
-  inTank.value = open
-  release.value = ''
-}
-
-async function reel() {
-  if (await props.act('REEL')) showTank(false)
-}
+const rows = computed(() => Object.entries(props.life.fish).filter(([, n]) => n > 0))
+const basket = computed(() => rows.value.reduce((sum, [, n]) => sum + n, 0))
 
 async function handleFish(type, id) {
   const messages = {
     TANK: '已放进鱼缸',
-    UNTANK: '已放回鱼篓',
     SELL: '卖出一条' + fishNames[id],
     RELEASE: '小鱼游回大海了',
   }
@@ -72,7 +59,7 @@ async function handleFish(type, id) {
         </span>
       </div>
       <button v-if="island.level < rules.fishingLevel" class="primary" @click="emit('open', 'grow')">去种花摘果攒经验</button>
-      <button v-else-if="life.biteAt" class="primary" :disabled="busy || wait" @click="reel">
+      <button v-else-if="life.biteAt" class="primary" :disabled="busy || wait" @click="act('REEL')">
         <Fish :size="20" />
         {{ wait ? '等待咬钩…' : '收竿' }}
       </button>
@@ -85,20 +72,16 @@ async function handleFish(type, id) {
       <FishArt :id="life.lastFish" />
       上次钓到了{{ fishNames[life.lastFish] }}
     </div>
-    <div role="group" aria-label="鱼的去处" class="life-tabs">
-      <button :aria-pressed="!inTank" @click="showTank(false)">鱼篓 · <MovingNumber :value="basket" /></button>
-      <button :aria-pressed="inTank" @click="showTank(true)">
-        鱼缸 · <MovingNumber :value="life.tank.length" />/{{ capacity }}
+    <h3>鱼篓 · <MovingNumber :value="basket" />
+      <button class="life-link" @click="emit('open', 'aquarium')">
+        鱼缸 {{ life.tank.length }}/{{ capacity }}<ChevronRight :size="17" />
       </button>
-    </div>
-    <button v-if="inTank || life.tank.length" class="life-link" @click="emit('open', 'aquarium')">
-      近看与投喂 <ChevronRight :size="17"/>
-    </button>
-    <div :key="inTank" class="fish-list">
+    </h3>
+    <div class="fish-list">
       <div v-if="!rows.length" class="life-empty">
         <FishArt id="clown" />
-        <strong>{{ inTank ? '鱼缸里还没有小鱼' : '鱼篓空空的' }}</strong>
-        <small>{{ inTank ? '从鱼篓里挑一条，带它来小岛安家。' : '不同的天气和时间，会遇见不同的鱼。' }}</small>
+        <strong>鱼篓空空的</strong>
+        <small>不同的天气和时间，会遇见不同的鱼。</small>
       </div>
       <div v-for="[id, count] in rows" :key="id" class="life-cell">
         <div class="life-row">
@@ -107,17 +90,17 @@ async function handleFish(type, id) {
             <strong>{{ fishNames[id] }} × <MovingNumber :value="count" /></strong>
             <small>{{ fishTypes[id].hint }} · {{ life.caughtFish.includes(id) ? '已亲钓' : '首钓 +' + rules.catchXp + ' 经验' }}</small>
           </span>
-          <button v-if="inTank" class="pill" :disabled="busy" @click="handleFish('UNTANK', id)">放回鱼篓</button>
           <button
-            v-else
+            v-if="life.tank.length < capacity"
             class="pill"
-            :disabled="busy || life.tank.length >= capacity"
+            :disabled="busy"
             @click="handleFish('TANK', id)"
-          >
-            {{ life.tank.length >= capacity ? '鱼缸满了' : '放入鱼缸' }}
+          >放入鱼缸</button>
+          <button v-else class="life-link" @click="emit('open', 'aquarium')">
+            管理鱼缸
           </button>
         </div>
-        <div v-if="!inTank" class="life-row actions" :key="release === id">
+        <div class="life-row actions" :key="release === id">
           <template v-if="release === id">
             <small>放生后不能取回</small>
             <button class="life-link" @click="release = ''">取消</button>
@@ -132,9 +115,7 @@ async function handleFish(type, id) {
         </div>
       </div>
     </div>
-    <small class="life-note">
-      {{ inTank ? '建成水下世界后鱼缸能养 ' + rules.aquariumCapacity + ' 条鱼。' : '好友赠鱼也能点亮图鉴，不影响亲手钓到每种鱼时的首次奖励。' }}
-    </small>
+    <small class="life-note">好友赠鱼也能点亮图鉴，不影响亲手钓到每种鱼时的首次奖励。</small>
     <button class="life-link" @click="emit('open', 'atlas')">
       查看自然图鉴
       <ChevronRight :size="17" />
@@ -143,6 +124,7 @@ async function handleFish(type, id) {
 </template>
 
 <style scoped>
+.fishing h3 button { margin-left: auto }
 .recent {
   display: flex;
   align-items: center;

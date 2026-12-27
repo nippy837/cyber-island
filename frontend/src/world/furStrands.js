@@ -68,28 +68,32 @@ const vertexShader = `
     float inside = ear * (1.-smoothstep(.6,.84,mask));
     float earBase = max(-hairN.w,0.);
     float fluff = mix(coat.y, .69, trim);
-    float loose = pow(hairSeed.x, 22.);
+    float loose = pow(hairSeed.x, 24.);
     float scale = sqrt(scale2.x);
     float lengthWorld = mix(coat.x, .016, trim) * scale * mask
-      * (.65 + hairSeed.x * .49 + loose * (.27 + fluff * .32));
+      * (.70 + hairSeed.x * .43 + loose * (.21 + fluff * .25));
 
     // 毛根相邻的细丝有共同的旋向。只有外段响应风，光照与颜色始终取自同一根部。
     float cluster = dot(hairRoot, vec3(57., 74., -37.)) + 2.13 * sin(dot(hairRoot,vec3(37.,-69.,24.)));
     float breeze = sin(frame.x * 1.68 + cluster * .21) * (.035 + .054 * fluff);
-    float wave = sin(cluster) * .196 + (hairSeed.y - .5) * (.318 + .51 * fluff + .24 * ear);
-    float curl = (.019 + .061 * fluff + .026*ear) * (.48 + .75 * hairSeed.z);
-    float lift = .127 + fluff * .306 + hairSeed.z * .176 + loose * .184;
+    float tuft = sin(cluster * 2.73 + sin(cluster) + hairSeed.w * .93);
+    float wave = sin(cluster) * .235 + (hairSeed.y - .5) * (.29 + .415 * fluff + .2 * ear);
+    float curl = (.026 + .068 * fluff + .029*ear) * (.48 + .75 * hairSeed.z);
+    float lift = .11 + fluff * .27 + hairSeed.z * .158 + loose * .165;
     float phase = 6.28318 * hairSeed.w;
     float angle = phase + 6.28318 * t;
     float wiggle = (sin(angle) - sin(phase)) * curl;
     float turn = 6.28318 * cos(angle) * curl;
     vec3 flow = dir * (1. - .24 * lift) + side * wave;
-    vec3 delta = t * flow + side * (wiggle + breeze*t*t) + n * ((lift + .41 * (1. - t)) * t - .037);
+    // 一簇内的梢端弯向同侧，落脚和转弯的惯性只传至毛尖。
+    breeze += .133 * tuft + coat.z * (.53 + .29 * hairSeed.y);
+    float curve = .405 + coat.w + .067 * tuft;
+    vec3 delta = t * flow + side * (wiggle + breeze*t*t) + n * ((lift + curve * (1. - t)) * t - .037);
     vec4 mvPosition = mv * vec4(hairRoot, 1.);
     vec3 light = lightAt(n,mvPosition.xyz);
     mvPosition.xyz += delta * lengthWorld;
 
-    vec2 field = flow.xy + side.xy * (turn + 2. * breeze*t) + n.xy * (lift + .41 - .82 * t);
+    vec2 field = flow.xy + side.xy * (turn + 2. * breeze*t) + n.xy * (lift + curve * (1. - 2. * t));
     vec2 across = normalize(vec2(-field.y,field.x) + vec2(.000001));
     float edge = pow(max(0.,1. - abs(n.z)), 1.64);
     float diameter = clamp(scale * .00063 / frame.y, .59, 1.29);
@@ -102,8 +106,8 @@ const vertexShader = `
     vec3 base = hairDye.rgb * hairDye.rgb;
     base = mix(base, vec3(1.,.759,.524), inside * (.25 + .48 * hairSeed.z));
     float bright = smoothstep(.05,.51,dot(base,vec3(.266,.668,.066)));
-    float shadow = .66 + .11 * t + .57 * hairSeed.z;
-    float sheen = (.058 + hairSeed.w * .143 + contour * (.82 + n.y * .11)) * (.37 + .63 * t) * (.28 + .72*bright);
+    float shadow = .65 + .12 * t + .53 * hairSeed.z + .056 * tuft;
+    float sheen = (.061 + hairSeed.w * .128 + contour * (.68 + n.y * .102)) * (.38 + .62 * t) * (.28 + .72*bright);
     sheen += inside*.185;
     vec3 color = (base * shadow + vec3(1.,.892,.756) * sheen) * light;
 
@@ -113,7 +117,7 @@ const vertexShader = `
     // 投影不足几像素时向柔和的底绒过渡，防止俯视的脸颊和下巴闪白点。
     float span = length(flow.xy + n.xy * lift) * lengthWorld / frame.y;
     alpha *= mix(.16 + .47 * edge,1.,smoothstep(1.3,6.,span));
-    alpha *= (1. - .42 * t * t) * (.77 + .23 * hairSeed.w) * (1. - .19 * loose);
+    alpha *= (1. - .54 * t * t) * (.77 + .23 * hairSeed.w) * (1. - .22 * loose);
     vStrand = vec4(color, alpha);
     vStroke = vec3(position.xy,edge);
   }

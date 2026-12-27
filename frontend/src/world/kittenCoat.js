@@ -58,7 +58,7 @@ export function palette(look) {
 }
 
 // 每个部位只有一张封闭曲面。色彩、底绒覆盖率和生长方向在建模时一次写入，独立于关节动作。
-function skin(cols, rows, sample, paint) {
+export function skin(cols, rows, sample, paint) {
   const count = (cols + 1) * (rows + 1)
   const position = new T.BufferAttribute(new Float32Array(3 * count), 3)
   const color = new T.BufferAttribute(new Float32Array(3 * count), 3)
@@ -81,6 +81,7 @@ function skin(cols, rows, sample, paint) {
     }
   }
   const geo = new T.BufferGeometry()
+  geo.userData.grid = [cols, rows]
   geo.setAttribute('position', position)
   geo.setAttribute('color', color)
   geo.setAttribute('furMask', mask)

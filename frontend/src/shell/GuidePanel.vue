@@ -31,8 +31,13 @@ defineEmits(['open'])
     <template v-if="own">
       <details>
         <summary>怎样移动建筑？</summary>
-        <p>长按建筑、树木或商店摆件，移动或旋转后保存。帆船和海上扩建也能挪。新买的摆件可从商店或背包选址。</p>
+        <p>长按建筑、树木或摆件，移动或旋转后保存。在「生活 → 布置」里可收起、放回或重新选址。</p>
         <button class="primary" @click="$emit('open', 'edit')">布置小岛</button>
+      </details>
+      <details>
+        <summary>怎样扩建和解锁航线？</summary>
+        <p>菜园可增加一块地，鱼缸可扩容。点小屋二楼的望远镜或「图鉴 → 奇观」升级观星镜。点帆船或「生活 → 出海」解锁私人群岛。</p>
+        <button class="primary" @click="$emit('open', 'level')">查看成长之路</button>
       </details>
       <details>
         <summary>怎样去好友岛偷菜？</summary>

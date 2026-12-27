@@ -22,7 +22,6 @@ export function useScene({
   let flashTimer
   const canvas = ref(null)
   const marker = ref(null)
-  const boatPin = ref(null)
   const lootPin = ref(null)
   const fishPin = ref(null)
   const editing = ref(null)
@@ -92,7 +91,6 @@ export function useScene({
         },
         onFishMove: (point) => placePin(fishPin.value, point),
         onLootMove: (point) => placePin(lootPin.value, point),
-        onBoatMove: (point) => placePin(boatPin.value, point),
         onGarden,
         onTalk,
         onPick,
@@ -143,7 +141,6 @@ export function useScene({
     scene,
     canvas,
     marker,
-    boatPin,
     lootPin,
     fishPin,
     moved,

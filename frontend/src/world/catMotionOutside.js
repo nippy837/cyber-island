@@ -310,6 +310,7 @@ export function createOutdoorCat(scene, cat, spots, applyLook, anchors = {}) {
     return true
   }
   function react(id, direction) {
+    if (id === 'towel' && towel?.visible) return go(id, dark ? 'sleep' : 'nap')
     if (id === 'stroke') return actor.react(id, direction)
     if (id === 'harvestEnd') return endHarvest()
     if (id === 'harvest') {

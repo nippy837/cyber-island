@@ -42,14 +42,14 @@ public final class ExplorationService {
     }
 
     public static Route checkAccess(IslandEntity island, String id) {
-        //1、按目的地核验船、等级和区域建设
+        //1、按目的地核验船、等级和航线资格
         Route route = ROUTES.get(id);
         require(route != null, "这条航线暂未开放");
         require(island.level() >= route.level(), "等级还不够，先继续经营小岛吧");
         require(island.getOwned().contains("boat") && island.getPlaced().contains("boat"), "出发前请先买好并摆放帆船");
 
         LifeState life = island.getLife();
-        require(!"archipelago".equals(id) || life.getAreas().contains(id), "请先建设自己的私人群岛");
+        require(!"archipelago".equals(id) || life.getAreas().contains(id), "请先解锁私人群岛航线");
         return route;
     }
 

@@ -35,7 +35,7 @@ public record LifeDTO(
         COLLECT,
         // 雪天堆雪人
         SNOWMAN,
-        // 对流星或晴夜星空许愿
+        // 流星、晴夜阁楼或已升级的观星镜
         WISH,
         // 在码头抛竿
         CAST,
@@ -57,7 +57,7 @@ public record LifeDTO(
         UPGRADE,
         // 切换已解锁的外观
         HOUSE,
-        // 扩建一片区域
+        // 解锁菜园、鱼缸、观星镜或航线的永久升级
         BUILD,
         // 当日首次前往指定海域
         EXPLORE,

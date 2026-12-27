@@ -1,12 +1,10 @@
-import * as T from 'three'
 import { createResidence, floorRise } from './additions.js'
 import { crown } from './orchard.js'
 import { decorateHouse } from './houseTrim.js'
 import { treeStage } from '../life/goalTree.js'
-import { box, cylinder, group, mesh, oval, ring, tau } from './shapes.js'
+import { box, cylinder, group, oval, ring } from './shapes.js'
 import {
   cocoa,
-  evergreen,
   flame,
   gold,
   grassTuft,
@@ -151,138 +149,22 @@ function createTrophies(root, house) {
   }
 }
 
-function waterfall(p) {
-  for (let i = 0; i < 9; i++) {
-    const x = Math.cos(i * 2.41) * 0.789
-    const z = -0.478 + Math.sin(i * 4.75) * 0.399
-    evergreen(p, x, 0.33, z, 0.567 + (0.563 * (i % 3)) / 2)
-  }
-  oval(p, 0x728e98, 0, 0.684, -0.236, 0.8, 0.579, 0.475, true)
-  oval(p, pool, 0, 0.333, 0.327, 0.628, 0.047, 0.453)
-  for (let i = 0; i < 5; i++) {
-    const x = (i - 2) * 0.086
-    rod(p, i % 2 ? pool : 0x99efff, [x, 1.145, 0.032], [x, 0.362, 0.429], 0.074)
-    oval(p, ivory, x, 0.39, 0.454, 0.092)
-  }
-}
-function spring(p) {
-  oval(p, 0x24b9c0, 0, 0.357, 0, 0.68, 0.078, 0.503)
-  for (let i = 0; i < 14; i++) {
-    const a = (i * tau) / 14
-    oval(
-      p,
-      i % 2 ? 0x96a8ad : 0x607c82,
-      0.633 * Math.cos(a),
-      0.421,
-      0.48 * Math.sin(a),
-      0.173,
-      0.173,
-      0.192,
-      true
-    )
-  }
-  for (const x of [-0.46, 0, 0.46]) rod(p, cocoa, [x, 0.33, -0.48], [x, 1, -0.48], 0.038)
-  box(p, oak, 0, 0.978, -0.48, 1.19, 0.096, 0.162)
-  for (let i = -1; i < 2; i++) box(p, 0x3755a7, i * 0.283, 0.775, -0.479, 0.25, 0.304, 0.05)
-}
-function observatory(p) {
-  cylinder(p, ivory, 0, 0.658, 0, 0.626, 0.652, 0.659, 24)
-  cylinder(p, ink, 0, 1, 0, 0.676, 0.676, 0.117, 24)
-  mesh(p, new T.SphereGeometry(0.63, 24, 12, 0, tau, 0, Math.PI / 2), 0x4569ae, 0, 1.023, 0)
-  box(p, ink, 0, 1.285, 0.341, 0.28, 0.52, 0.531)
-  const lens = group(p, 0, 1.389, 0.412, 0.38)
-  lens.rotation.x = -0.6
-  for (const [z, r, h, c] of [
-    [0.312, 0.153, 0.619, ivory],
-    [0.664, 0.181, 0.151, gold],
-    [0.744, 0.15, 0.032, ink],
-  ])
-    cylinder(lens, c, 0, 0, z, r, r, h, 20).rotation.x = Math.PI / 2
-  for (let i = -1; i < 2; i++) oval(p, 0x267a9a, i * 0.231, 0.703, 0.607, 0.059, 0.122, 0.067)
-}
-function reefGate(p) {
-  cylinder(p, pool, 0, 0.382, 0, 0.593, 0.678, 0.139)
-  ring(p, ivory, 0, 0.454, 0, 0.569, 0.036)
-  for (let i = 0; i < 3; i++) {
-    const arc = mesh(p, new T.TorusGeometry(0.53, 0.038, 6, 18, Math.PI), teal, 0, 0.459, 0)
-    arc.rotation.y = (i * Math.PI) / 3
-  }
-  for (const s of sides) {
-    rod(p, flame, [0, 0.455, 0], [0, 0.76, 0], 0.043)
-    rod(p, flame, [0, 0.577, 0], [s * 0.14, 0.733, 0], 0.035)
-  }
-}
-function privateIslands(p) {
-  for (const side of sides) {
-    const island = group(p, side * 0.913, -0.057, side * 0.143)
-    island.scale.setScalar(0.661)
-    islet(island, 0.702, 0.654)
-    evergreen(island, 0, 0.33, 0, 0.686)
-  }
-  box(p, ivory, 0, 0.593, 0, 0.676, 0.531, 0.592)
-  cylinder(p, flame, 0, 0.983, 0, 0, 0.64, 0.321, 4).rotation.y = Math.PI / 4
-  box(p, teal, 0, 0.513, 0.301, 0.181, 0.351, 0.03)
-}
-const expansion = {
-  forest: [1.32, 1.15, waterfall],
-  spring: [0.981, 0.82, spring],
-  observatory: [1.042, 0.961, observatory],
-  aquarium: [0.89, 0.84, reefGate],
-  archipelago: [0.791, 0.659, privateIslands],
-}
-
 export function createHomestead(root, anchors) {
   const anchor = anchors.house
   const house = createResidence(anchor)
   const trim = decorateHouse(anchor, anchor.getObjectByName('cottageRoof'))
   const tree = createTree(anchors.goalTree)
   const trophies = createTrophies(root, anchor)
-  const built = new Set()
-  const steam = Array.from({ length: 5 }, () => oval(anchors.spring, ivory, 0, 0, 0, 0.18, 0.151, 0.129))
-  const vapour = new T.MeshBasicMaterial({
-    color: 0xe7ffff,
-    transparent: true,
-    opacity: 0.48,
-    depthWrite: false,
-  })
-  for (const puff of steam) {
-    puff.material = vapour
-    puff.raycast = () => {}
-    puff.visible = false
-  }
   return {
     sync(life, now, sites) {
       house.sync(life.house)
       trim.sync(life.house || 1, now)
       tree(life)
       trophies(life.trophies, life.house, sites)
-      for (const id of Object.keys(expansion)) {
-        const area = anchors[id]
-        area.visible = life.areas?.includes(id) ?? false
-        if (!area.visible || built.has(id)) continue
-        const [w, h, build] = expansion[id]
-        model(area, 'area:' + id, 0, 0, 0, (p) => {
-          islet(p, w, h)
-          build(p)
-        })
-        built.add(id)
-      }
     },
     tick(t) {
       house.tick()
       trim.tick(t)
-      const active = anchors.spring.visible
-      steam.forEach((puff, i) => {
-        puff.visible = active
-        if (!active) return
-        const u = (t * 0.406 + i / 5) % 1
-        puff.position.set(
-          Math.cos(i * 4.67) * 0.27 + u * 0.172,
-          0.446 + u * 0.782,
-          Math.sin(i * 4.67) * 0.228
-        )
-        puff.scale.setScalar(0.13 * Math.sin(Math.PI * u))
-      })
     },
   }
 }

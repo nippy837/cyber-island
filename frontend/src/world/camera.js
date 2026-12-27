@@ -74,11 +74,13 @@ export function createCamera(indoor = false, studio = null) {
 
   // 正交投影沿视线移动焦点不改变画面。优先沿视线找落在岛内的点，
   // 到达最外沿才限制平移，避免高倍率时在树梢、屋顶处撞上地面边界。
-  function constrain(pose) {
+  function constrain(pose, followingGuest = false) {
     const low = archipelago() ? worldMin : localMin
     const high = archipelago() ? worldMax : localMax
     pose.pitch = clamp(pose.pitch, minPitch, 1.28)
     pose.scale = clamp(pose.scale, minScale, maxScale)
+    // 顾客的小船会驶出常规观察边界。跟拍中心取自场景坐标，手动操作仍受地图边界约束。
+    if (followingGuest && archipelago()) return
     if (indoor && !studio) pose.yaw = clamp(pose.yaw, 0.04, 1.4)
     axes(pose)
     let near = -Infinity,
@@ -181,10 +183,10 @@ export function createCamera(indoor = false, studio = null) {
     return true
   }
 
-  function move(next, immediate = false) {
+  function move(next, immediate = false, followingGuest = false) {
     area = undefined
     Object.assign(goal, next)
-    constrain(goal)
+    constrain(goal, followingGuest)
     goal.yaw = view.yaw + wrap(goal.yaw - view.yaw)
     if (immediate) settle()
     else moving = true
@@ -213,10 +215,10 @@ export function createCamera(indoor = false, studio = null) {
     area = { id, edit }
   }
 
-  function focus(point, size, yaw, pitch) {
+  function focus(point, size, yaw, pitch, followingGuest = false) {
     startFlight(point.x, point.z)
     const scale = Math.max(size, (size * width) / height) / span
-    move({ ...point, scale, yaw, pitch })
+    move({ ...point, scale, yaw, pitch }, false, followingGuest)
   }
 
   // 触摸移动以帧上最新姿态开始，打断尚未结束的复位或追踪。

@@ -342,7 +342,7 @@ public final class IslandNature {
         LifeState life = island.getLife();
         boolean stargazing = SeaWeather.night(now) && (life.getAreas().contains("observatory")
                 || life.getHouseLevel() >= 3 && "clear".equals(SeaWeather.at(now).sky()));
-        require("meteor".equals(life.getWonder()) || stargazing, "晴夜来阁楼许愿，天文台在阴雨夜也能观星");
+        require("meteor".equals(life.getWonder()) || stargazing, "晴夜来阁楼许愿，升级观星镜后阴雨夜也可以");
         require(!today.equals(life.getWishDate()), "今天许下的心愿已经被星空收好了");
 
         life.setWishDate(today);

@@ -205,11 +205,8 @@ export function useHome(store, ui) {
     }
     if (id === 'stove') return open('kitchen')
     if (id === 'scope') {
-      close()
-      react(id)
-      if (island.value.life.wishDate === island.value.today) return notify('今天的心愿已经被星空收下了')
-      if (await runLife('WISH')) notify('星光钻石 +1')
-      return
+      if (island.value.life.houseLevel >= 3) react(id)
+      return open('scope')
     }
     if (id === 'greenhouse') {
       close()

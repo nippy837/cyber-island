@@ -1,7 +1,8 @@
 <script setup>
 import { computed } from 'vue'
-import { ChevronRight, Fish, Mountain, Shell, TreePine, Waves } from '@lucide/vue'
+import { ChevronRight, Fish, Mountain, Shell, TreePine, UsersRound, Waves } from '@lucide/vue'
 import FishArt from './FishArt.vue'
+import UpgradeOffer from './UpgradeOffer.vue'
 
 const props = defineProps({ life: Object, island: Object, busy: Boolean, act: Function, trial: Boolean })
 const emit = defineEmits(['open'])
@@ -9,6 +10,7 @@ const icons = { wild: TreePine, reef: Waves, archipelago: Mountain }
 const routes = computed(() => Object.entries(props.island.routes).sort(([, a], [, b]) => a.level - b.level))
 const hasBoat = computed(() => props.island.owned.includes('boat'))
 const ready = computed(() => props.island.placed.includes('boat'))
+const locked = computed(() => !props.life.areas.includes('archipelago'))
 const voyage = computed(() => props.life.voyage)
 const run = computed(() => voyage.value?.run)
 const count = (id) => (voyage.value?.sailedOn === props.island.today ? voyage.value.trips[id] || 0 : 0)
@@ -40,36 +42,43 @@ const reward = {
         <b>{{ run ? '继续航程' : '去找小鱼' }} <ChevronRight :size="16" /></b>
       </span>
     </button>
-    <button class="tank" @click="emit('open', 'aquarium')">
-      <Fish :size="20" /> 我的鱼缸 <small>{{ life.tank.length }} 条</small><ChevronRight :size="17" />
-    </button>
+    <div class="shortcuts">
+      <button @click="emit('open', 'aquarium')">
+        <Fish :size="20" /> 我的鱼缸 <ChevronRight :size="16" />
+      </button>
+      <button v-if="!trial" @click="emit('open', 'friends')">
+        <UsersRound :size="20" /> 拜访好友 <ChevronRight :size="16" />
+      </button>
+    </div>
     <template v-if="!run">
       <template v-if="!trial">
         <h3>远航</h3>
         <div class="life-list">
-          <div v-for="[id, route] in routes" :key="id" class="life-row">
-            <component :is="icons[id]" :size="24" />
-            <span>
-              <strong>{{ route.name }}</strong>
-              <small>{{ reward[id] }}</small>
-            </span>
-            <button v-if="island.level < route.level" class="life-link" @click="emit('open', 'level')">
-              {{ route.level }} 级 <ChevronRight :size="14" />
-            </button>
-            <button
-              v-else-if="id === 'archipelago' && !life.areas.includes(id)"
-              class="life-link"
-              @click="emit('open', 'build')"
-            >
-              先扩建
-            </button>
-            <button v-else-if="!ready" class="life-link" @click="emit('open', hasBoat ? 'bag' : 'shop')">
-              {{ hasBoat ? '去摆船' : '去买船' }}
-            </button>
-            <button v-else class="pill" :disabled="busy" @click="act('VOYAGE', id)">
-              {{ count(id) ? '畅游' : '出发' }}
-            </button>
-          </div>
+          <template v-for="[id, route] in routes" :key="id">
+            <UpgradeOffer
+              v-if="id === 'archipelago' && locked"
+              project="archipelago"
+              :island="island"
+              :run="act"
+              :busy="busy"
+            >{{ reward[id] }} · 需帆船</UpgradeOffer>
+            <div v-else class="life-row">
+              <component :is="icons[id]" :size="24" />
+              <span>
+                <strong>{{ route.name }}</strong>
+                <small>{{ reward[id] }}</small>
+              </span>
+              <button v-if="island.level < route.level" class="life-link" @click="emit('open', 'level')">
+                {{ route.level }} 级 <ChevronRight :size="14" />
+              </button>
+              <button v-else-if="!ready" class="life-link" @click="emit('open', hasBoat ? 'edit' : 'shop', 'saved')">
+                {{ hasBoat ? '去摆船' : '去买船' }}
+              </button>
+              <button v-else class="pill" :disabled="busy" @click="act('VOYAGE', id)">
+                {{ count(id) ? '畅游' : '出发' }}
+              </button>
+            </div>
+          </template>
         </div>
         <p><Shell :size="15" /> 每条远航每天首次可带回收获。畅游时可找纪念物。</p>
       </template>
@@ -87,9 +96,10 @@ const reward = {
 .bay small { font-size:.8125rem; color:white }
 .bay b { display:flex; align-items:center; background:#fff; color:#126458; padding:8px 9px 8px 15px; gap:5px; font-size:.875rem; border-radius:20px }
 .bay .fish-art { width:36%; height:auto; position:absolute; right:6%; top:21%; z-index:-1; filter:drop-shadow(0 8px 6px #00375933); animation:float 4s ease-in-out infinite }
-.tank { display:flex; width:100%; background:var(--bg-cell); padding:10px 14px; gap:10px; border-radius:16px }
-.tank small { margin-left:auto }
-.life-list svg, .tank svg { color:var(--accent-text) }
+.shortcuts { display:flex; gap:8px }
+.shortcuts button { flex:1; background:var(--bg-cell); padding:10px 4px; gap:4px; border-radius:16px; font-size:.9rem }
+.life-list svg, .shortcuts svg { color:var(--accent-text) }
+.life-list .offer { border-top:1px solid var(--fill-2); border-radius:0; padding-inline:0 }
 .life-link { font-size:.875rem; gap:2px }
 .explore h3 { font-size:1rem; margin:8px 0 0 6px }
 .explore p { margin:0 5px; font-size:.8125rem; color:var(--label-2); line-height:1.6 }
