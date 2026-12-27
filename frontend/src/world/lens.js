@@ -10,6 +10,7 @@ export function createLens(renderer) {
     aperture: { value: 0 },
     focus: { value: 0 },
     cameraRange: { value: 1 },
+    perspectiveNear: { value: 0 },
     stepSize: { value: new T.Vector2() },
     maxRadius: { value: 0 },
     plane: { value: 0 },
@@ -30,10 +31,14 @@ export function createLens(renderer) {
       fragmentShader: `
       varying vec2 coord;
       uniform sampler2D picture, depths;
-      uniform float aperture, focus, cameraRange, maxRadius, plane;
+      uniform float aperture, focus, cameraRange, maxRadius, plane, perspectiveNear;
       uniform vec2 stepSize;
 
-      float depthAt(vec2 uv){return texture2D(depths,uv).r*cameraRange;}
+      float depthAt(vec2 uv){
+        float z=texture2D(depths,uv).r;
+        if(perspectiveNear<=0.)return z*cameraRange;
+        return (perspectiveNear*z*cameraRange)/(perspectiveNear+(1.-z)*cameraRange);
+      }
 
       void main(){
         float d=depthAt(coord);
@@ -82,7 +87,7 @@ export function createLens(renderer) {
         gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>
       }`,
-    }),
+    })
   )
   quad.frustumCulled = false
   scene.add(quad)
@@ -96,7 +101,7 @@ export function createLens(renderer) {
   }
   function render(world, view, quality, blurScale = 1) {
     const camera = view.camera
-    const span = Math.min(camera.right - camera.left, camera.top - camera.bottom)
+    const span = Math.min(view.span, view.span / view.aspect)
     const amount =
       (1 - T.MathUtils.smoothstep(span, 1.89, 3.68)) * T.MathUtils.smoothstep(quality, 0.39, 0.88)
     if (amount < 0.014) {
@@ -118,6 +123,7 @@ export function createLens(renderer) {
     }
     target.setSize(size.x, size.y)
     uniforms.aperture.value = amount
+    uniforms.perspectiveNear.value = camera.isPerspectiveCamera ? camera.near : 0
     uniforms.focus.value = view.distance - camera.near
     uniforms.cameraRange.value = camera.far - camera.near
     uniforms.stepSize.value.set(1 / size.x, 1 / size.y)

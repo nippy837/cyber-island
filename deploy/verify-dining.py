@@ -257,9 +257,24 @@ def service(restart, auto, auto_login, opening):
             assert {g['id']: g['ready'] for g in guests} == {'rabbit': True, 'bear': False}
             snap = a('/album', {})['scene']
             assert not {'restaurant', 'kitchen', 'farm', 'budget'} & snap.keys() and job['id'] not in json.dumps(snap)
+            time.sleep(max(0, job['startedAt'] + 3150 - state['serverTime']) / 1000)
+            state = once('HELP', 'bear:wash')
+            assert kitchen(state)['job'] == job and dining(state)['shift']['hearts'] == 0
+            begin = dict(id=job['id'], kind='wash', begin=True)
+            held = once('WORK', work=begin)
+            frozen = kitchen(held)['job']
+            assert frozen['work']['at'] == held['serverTime'] + 4000
+            assert frozen['readyAt'] == job['readyAt'] + 4000
+            assert kitchen(once('WORK', work=begin))['job'] == frozen
+            wipe = dict(id=job['id'], kind='wash', path=[
+                [.05, .1, 0], [.55, .1, 180], [.94, .1, 330], [.94, .68, 470], [.52, .68, 640], [.08, .68, 840]])
+            time.sleep(.33)
+            partial = once('WORK', work={**wipe, 'path': wipe['path'][:3]})
+            assert kitchen(partial)['job']['work']['washMask'] == 63
             paused = once('PAUSE')
             call(a, 'TICK', allowed=(400,))
             call(a, 'HELP', 'bear:wash', (400,))
+            call(a, 'WORK', allowed=(400,), work=wipe)
             cur.execute('SELECT farm FROM cyber_island WHERE island_id=%s', (key,))
             assert json.loads(cur.fetchone()[0])['kitchen'] == kitchen(paused)
             for browser in (a, b):
@@ -272,19 +287,24 @@ def service(restart, auto, auto_login, opening):
             for browser in (a, b):
                 fresh = browser('/login', login)
                 assert kitchen(fresh) == kitchen(paused)
-            state = once('RESUME_SHIFT')
-            elapsed = state['serverTime'] - paused['serverTime']
-            assert kitchen(state)['job']['readyAt'] == job['readyAt'] + elapsed
-            events.add('paused')
-            print('备餐优先、现做预留、暂停和恢复通过，' + ('已重启 JVM' if args.jar else '仅重新登录'))
-            continue
-        if 'paused' in events and 'helped' not in events:
-            duration = kitchen(state)['job']['readyAt']
-            washed = once('HELP', 'bear:wash')
-            state = once('HELP', 'bear:wash')
-            assert kitchen(state)['job'] == kitchen(washed)['job']
-            assert duration - kitchen(state)['job']['readyAt'] == 2000 and dining(state)['shift']['hearts'] == 1
-            events.add('helped')
+            resumed = once('RESUME_SHIFT')
+            elapsed = resumed['serverTime'] - paused['serverTime']
+            assert kitchen(resumed)['job']['readyAt'] == frozen['readyAt'] + elapsed
+            assert kitchen(resumed)['job']['work']['at'] == frozen['work']['at'] + elapsed
+            assert kitchen(resumed)['job']['work']['washMask'] == 63
+            time.sleep(.84)
+            washed = once('WORK', work=wipe)
+            state = once('WORK', work=wipe)
+            finished = kitchen(state)['job']
+            assert finished == kitchen(washed)['job']
+            used = washed['serverTime'] - held['serverTime'] - elapsed
+            assert 0 < used < 4000 and finished['readyAt'] == job['readyAt'] + elapsed + used - 650
+            assert finished['work']['at'] == washed['serverTime']
+            assert finished['work']['helped'] == ['wash'] and dining(state)['shift']['hearts'] == 1
+            bear, = [g for g in dining(state)['shift']['guests'] if g['id'] == 'bear']
+            assert bear['waitCredit'] == used and bear['until'] == finished['readyAt']
+            events.update(('paused', 'helped'))
+            print('备餐优先、现做预留、暂停、接续擦洗和恢复通过，' + ('已重启 JVM' if args.jar else '仅重新登录'))
             continue
         if 'pay' in events and 'closed' not in events:
             state = once('CLOSE')

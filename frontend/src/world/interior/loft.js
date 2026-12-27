@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { contactShadows, cylinder, group, mesh, oval, place, randomSequence, ring, tau } from '../shapes.js'
+import { contactShadows, cylinder, group, mesh, oval, place, ring, tau } from '../shapes.js'
 import { model, rod, sides } from '../lifeShapes.js'
 import { board } from '../miniature.js'
 import {
@@ -9,7 +9,6 @@ import {
   emissive,
   gilt,
   honey,
-  paint,
   pine,
   plant,
   star,
@@ -17,7 +16,7 @@ import {
   walnut,
   wood,
 } from './craft.js'
-import { finish, smudge } from './finish.js'
+import { finish } from './finish.js'
 import { cushion, piping } from './textiles.js'
 import { observatory, phonograph } from './upgrades.js'
 import { stairway } from './stairs.js'
@@ -73,96 +72,7 @@ function gable(p) {
   }
 }
 
-function sky(night) {
-  return paint(512, 512, (c) => {
-    const rnd = randomSequence(85)
-    const bg = c.createLinearGradient(0, 0, 0, 512)
-    bg.addColorStop(0, night ? '#081333' : '#328ab9')
-    bg.addColorStop(0.625, night ? '#50519b' : '#83d1f4')
-    bg.addColorStop(0.856, night ? '#df928f' : '#ffedb9')
-    bg.addColorStop(1, night ? '#142741' : '#437f99')
-    c.fillStyle = bg
-    c.fillRect(0, 0, 512, 512)
-    for (let i = 0; i < 159; i++) {
-      const x = rnd() * 512,
-        y = rnd() * 395,
-        r = 0.43 + rnd() ** 4 * 2.27
-      c.fillStyle = '#f7faffac'
-      if (night) {
-        c.beginPath()
-        c.arc(x, y, r, 0, tau)
-        c.fill()
-        if (i % 12 === 1) smudge(c, x, y, 14, 14, '#a8f2ff9e')
-      } else {
-        if (i % 9 === 0) {
-          c.beginPath()
-          c.ellipse(x, y, 16 + rnd() * 44, 3 + rnd() * 6, 0, 0, tau)
-          c.fill()
-        }
-      }
-    }
-    smudge(c, 314, 168, 139, 139, '#ffdb95bf')
-    c.fillStyle = '#fff6cb'
-    c.beginPath()
-    c.arc(314, 168, 57, 0, tau)
-    c.fill()
-    if (night) {
-      c.beginPath()
-      c.arc(339, 142, 52, 0, tau)
-      c.fillStyle = bg
-      c.fill()
-      const points = [
-        [104, 249],
-        [162, 267],
-        [184, 206],
-        [138, 184],
-        [104, 249],
-        [84, 315],
-        [124, 343],
-      ]
-      c.strokeStyle = '#b0c7ff8d'
-      c.lineWidth = 2
-      c.beginPath()
-      for (const [x, y] of points) c.lineTo(x, y)
-      c.stroke()
-      for (const [x, y] of points) {
-        smudge(c, x, y, 24, 24, '#fce8b1ca')
-        c.beginPath()
-        c.arc(x, y, 4, 0, tau)
-        c.fillStyle = '#fffcde'
-        c.fill()
-      }
-    }
-    for (let i = 0; i < 14; i++) {
-      const x = i * 43,
-        top = 297 + rnd() * 105
-      c.fillStyle = night ? '#313b6c' : '#456d95'
-      c.beginPath()
-      c.moveTo(x - 93, 496)
-      c.lineTo(x, top)
-      c.lineTo(x + 86, 496)
-      c.fill()
-      c.fillStyle = '#e7edfdda'
-      c.beginPath()
-      c.moveTo(x - 23, top + (496 - top) * 0.25)
-      c.lineTo(x, top)
-      c.lineTo(x + 21, top + (496 - top) * 0.25)
-      c.lineTo(x - 1, top + 19)
-      c.fill()
-    }
-    for (let i = 0; i < 36; i++) {
-      const x = i * 15
-      c.fillStyle = night ? '#182b4e' : '#236d73'
-      c.beginPath()
-      c.moveTo(x - 42, 512)
-      c.lineTo(x, 345 + rnd() * 91)
-      c.lineTo(x + 40, 512)
-      c.fill()
-    }
-  })
-}
-
-function observatoryWindow(root) {
+function observatoryWindow(root, coast) {
   const frame = station(root, 'window', 0.097, -2.158, 0, (p) => {
     for (const [r, d, z, color] of [
       [1.033, 0.097, -0.086, walnut],
@@ -179,15 +89,14 @@ function observatoryWindow(root) {
     board(p, honey, 0, 2.066, 0.065, 1.978, 0.042, 0.06)
     board(p, honey, 0, 1.164, -0.036, 2.506, 0.104, 0.352, 0.03)
   })
-  const day = sky(false),
-    night = sky(true)
   const glass = place(
     frame,
-    new T.Mesh(new T.CircleGeometry(1.019, 64), new T.MeshBasicMaterial({ map: day })),
+    new T.Mesh(new T.CircleGeometry(1.019, 64), new T.MeshBasicMaterial()),
     0,
     2.22,
     0.008
   )
+  coast.attach(2, glass)
   const meteor = emissive(
     model(frame, null, 0, 0, 0.023, (p) => {
       rod(p, cream, [-0.23, 0.119, 0], [0, 0, 0], 0.001, 0.017)
@@ -197,17 +106,10 @@ function observatoryWindow(root) {
     1.32
   )
   return {
-    sync(dark) {
-      glass.material.map = dark ? night : day
-    },
     tick(n) {
       meteor.visible = n > 0
       meteor.position.set(-0.502 + 1.142 * n, 2.732 - 0.722 * n, 0.022)
       meteor.scale.setScalar(Math.sin(n * Math.PI))
-    },
-    dispose() {
-      const hidden = glass.material.map === day ? night : day
-      hidden.dispose()
     },
   }
 }
@@ -312,16 +214,16 @@ function balcony(root) {
   })
 }
 
-export function loft(root) {
+export function loft(root, coast) {
   finish(root, model(root, null, 0, 0, 0, gable))
-  const port = observatoryWindow(root)
+  const port = observatoryWindow(root, coast)
   bed(root)
   shelves(root)
   const scope = observatory(root)
   scope.root.position.set(2.024, 0, -0.351)
   let radio, balustrade, stairs
   return {
-    sync(state, dark) {
+    sync(state) {
       const level = state.life.houseLevel
       if (level >= 4) {
         radio ??= phonograph(root)
@@ -331,13 +233,11 @@ export function loft(root) {
       if (stairs) stairs.visible = level >= 5
       if (radio) radio.root.visible = level >= 4
       if (balustrade) balustrade.visible = level >= 4
-      port.sync(dark)
     },
     tick(time, progress) {
       scope.tick(time, progress)
       if (radio?.root.visible) radio.tick(time, progress)
       port.tick(progress('window', 2.217))
     },
-    dispose: port.dispose,
   }
 }

@@ -8,9 +8,15 @@ const frames = new WeakMap()
 const coats = new WeakMap()
 const buffer = new T.Vector2()
 
-// 正交投影下一个世界单位的实际像素数。跟随渲染倍率而非窗口的 CSS 宽度。
+// 焦平面上一个世界单位的实际像素数。跟随渲染倍率而非窗口的 CSS 宽度。
 function pixelDensity(renderer, camera) {
-  return Math.max(1, renderer.getDrawingBufferSize(buffer).y * camera.projectionMatrix.elements[5]) * 0.5
+  return (
+    Math.max(
+      1,
+      (renderer.getDrawingBufferSize(buffer).y * camera.projectionMatrix.elements[5]) /
+        (camera.isPerspectiveCamera ? camera.focus : 1)
+    ) * 0.5
+  )
 }
 
 export function coatDetail(renderer, camera) {

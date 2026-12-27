@@ -1,22 +1,37 @@
 <script setup>
 import { cooking, recipeOf, vegetable, ingredientName } from './recipe.js'
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ChevronLeft, BookOpen, ShoppingBasket, ArrowRight, Heart } from '@lucide/vue'
 import { taskOf, shiftOf, defaultRecipe, hasIngredients, bowlsOf, recipes } from './pantry.js'
 const props = defineProps({
   island: Object,
-  now: Number,
+  clock: Function,
   offline: Boolean,
   busy: Boolean,
   transit: String,
   eating: Boolean,
   notice: String,
+  hint: String,
   chosen: String,
 })
 defineEmits(['open', 'act', 'exit', 'finish', 'refresh'])
 const job = computed(() => taskOf(props.island))
 const shift = computed(() => shiftOf(props.island))
-const status = computed(() => cooking(job.value, shift.value, props.now))
+// 只有做菜时需要更细的计时，不让整座岛随之重绘。
+const local = ref(props.clock())
+watch(
+  [job, () => shift.value?.pausedAt],
+  ([order], _, clean) => {
+    local.value = props.clock()
+    if (!order || shift.value?.pausedAt) return
+    const timer = setInterval(() => {
+      local.value = props.clock()
+    }, 100)
+    clean(() => clearInterval(timer))
+  },
+  { immediate: true }
+)
+const status = computed(() => cooking(job.value, shift.value, local.value))
 const selected = computed(() => props.chosen || defaultRecipe(props.island))
 const recipe = computed(() => recipeOf(props.island, selected.value))
 </script>
@@ -73,14 +88,17 @@ const recipe = computed(() => recipeOf(props.island, selected.value))
       </button>
     </div>
     <div v-if="status.help && !offline" class="assist glass">
-      <span>{{ recipe.name }}</span>
-      <button :disabled="busy || status.helped" @click="$emit('act', status.help)">
-        <Heart :size="16" :fill="status.helped ? 'currentColor' : 'none'" />{{
-          status.helped ? '已帮忙' : status.prompt
-        }}
+      <button @click="$emit('act', status.help)" :class="{ done: status.helped }">
+        <Heart :size="15" :fill="status.helped ? 'currentColor' : 'none'" />{{ status.prompt }}
+      </button>
+      <button v-if="status.help === 'stir'" :class="{ done: status.heated }" @click="$emit('act', 'heat')">
+        <Heart :size="15" :fill="status.heated ? 'currentColor' : 'none'" />调火
       </button>
     </div>
-    <div v-if="notice" class="glass message" :class="{ raised: status.help }" role="status">{{ notice }}</div>
+    <div v-if="hint" class="guide glass" role="status">{{ hint }}</div>
+    <div v-else-if="notice" class="glass message" :class="{ raised: status.help }" role="status">
+      {{ notice }}
+    </div>
   </template>
 </template>
 <style scoped>
@@ -125,7 +143,7 @@ const recipe = computed(() => recipeOf(props.island, selected.value))
   gap: 10px;
   z-index: 2;
   white-space: nowrap;
-  padding: 3px 4px 3px 14px;
+  padding: 3px 4px;
   color: #59351f;
   background: rgba(255, 248, 230, 0.93);
   font-size: 0.9rem;
@@ -136,8 +154,8 @@ const recipe = computed(() => recipeOf(props.island, selected.value))
   padding: 0 14px;
   border-radius: 23px;
 }
-.assist button:disabled {
-  background: #6a7767;
+.assist button.done {
+  background: #517243;
 }
 .message.raised {
   bottom: calc(max(18px, env(safe-area-inset-bottom)) + 119px);
@@ -173,17 +191,20 @@ i {
     bottom: max(6px, env(safe-area-inset-bottom));
     padding: 2px 4px;
   }
-  .assist, .message.raised {
+  .assist,
+  .message.raised {
     left: max(12px, env(safe-area-inset-left));
     translate: none;
   }
   .assist {
-    bottom: max(7px,env(safe-area-inset-bottom));
+    bottom: max(7px, env(safe-area-inset-bottom));
     padding: 2px;
   }
-  .assist span { display: none }
+  .assist span {
+    display: none;
+  }
   .message.raised {
-    bottom: max(62px,calc(env(safe-area-inset-bottom) + 55px));
+    bottom: max(62px, calc(env(safe-area-inset-bottom) + 55px));
     font-size: 12px;
     flex-direction: column;
     max-width: 128px;
@@ -194,7 +215,47 @@ i {
   }
 }
 @media (max-height: 510px) and (max-width: 534px) {
-  .assist { bottom: 63px }
-  .message.raised { bottom: 122px }
+  .assist {
+    bottom: 63px;
+  }
+  .message.raised {
+    bottom: 122px;
+  }
+}
+
+.guide {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  left: 50%;
+  translate: -50%;
+  padding: 9px 15px;
+  font-size: 14px;
+  color: #56321b;
+  background: #fff8e6ed;
+  width: max-content;
+  max-width: 60vw;
+  pointer-events: none;
+  text-align: center;
+}
+@media (max-width: 720px) {
+  .guide {
+    font-size: 12px;
+    top: max(70px, calc(env(safe-area-inset-top) + 60px));
+    padding: 7px 12px;
+    max-width: 88vw;
+  }
+}
+@media (max-height: 510px) {
+  .guide {
+    top: max(6px, env(safe-area-inset-top));
+    max-width: 50vw;
+    font-size: 12px;
+  }
+  .assist {
+    gap: 3px;
+  }
+  .assist button {
+    padding: 0 10px;
+  }
 }
 </style>

@@ -2,6 +2,7 @@ import * as T from 'three'
 import regions from '../decor/regions.json' with { type: 'json' }
 import { bridgePoint } from './gardenBridge.js'
 import { plotX } from './island.js'
+import { indoorShot } from './interior/framing.js'
 
 const posts = regions.obstacles.filter((mark) => mark.tag === 'festoon:food').map(({ x, z, radius }) => {
   const r = radius + 0.1
@@ -20,8 +21,6 @@ function guestPhase(guest) {
 export function createFocus(scene, anchors, kitten, patio) {
   const { plots, garden } = anchors
   const point = new T.Vector3()
-  const bounds = new T.Box3()
-  const size = new T.Vector3()
   let tracking, phase, serving, transition = 0
   const center = new T.Vector3()
 
@@ -167,39 +166,6 @@ export function createFocus(scene, anchors, kitten, patio) {
     if (harvest) garden.userData.bridge.face = yaw
   }
 
-  function indoor(id, room, view) {
-    if (id === 'table') return { point: point.set(0.2, 1.06, -1.22), size: 2.11, yaw: 0.32, pitch: 0.31 }
-    if (id === 'watch') {
-      const tank = room.scene.getObjectByName('room:aquarium')
-      if (!tank?.visible) return
-      tank.getWorldPosition(point)
-      const { cat, yaw, pitch } = tank.userData.spot
-      point.x = (point.x + cat[0]) / 2
-      point.y += 0.039
-      point.z = (point.z + cat[2]) / 2
-      return { point, size: 2.83, yaw, pitch }
-    }
-    const object = room.scene.getObjectByName('room:' + id)
-    if (!object?.visible) return
-    if (id === 'grow' || id === 'greenhouse')
-      return { point: object.localToWorld(point.set(0, 0.56, 0)), size: 2.35, yaw: 0.45, pitch: 0.44 }
-    if (id === 'aquarium')
-      return { point: object.localToWorld(point.set(0, 0.38, 0)), size: 1.5, yaw: 0.34, pitch: 0.2 }
-    if (id === 'cat') {
-      // 宽屏底部的任务提示会盖住猫爪和汤碗，让它们在提示上方完整入镜。
-      const wide = T.MathUtils.smoothstep(view.aspect, 0.58, 0.95)
-      return {
-        point: object.localToWorld(point.set(0, 0.56 - 0.27 * wide, 0.02)),
-        size: 1.88 + 0.41 * wide,
-        yaw: 0.22,
-        pitch: 0.45,
-      }
-    }
-    bounds.setFromObject(object).getSize(size)
-    const frame = T.MathUtils.clamp(Math.max(size.x, size.y, size.z) * 1.8, 1.65, 5)
-    return { point: bounds.getCenter(point), size: frame, yaw: id === 'stove' ? 0.82 : 0.5, pitch: 0.53 }
-  }
-
   // 一次绘制完成的小金星。跳跃和收束都只由场景时间驱动，不增加定时器。
   const stars = new T.InstancedMesh(new T.OctahedronGeometry(1), new T.MeshBasicMaterial(), 18)
   const dummy = new T.Object3D()
@@ -215,18 +181,19 @@ export function createFocus(scene, anchors, kitten, patio) {
   return {
     aim(id, view, room) {
       const key = id.replace(/^room:/, '')
-      const shot = room ? indoor(key, room, view) : outdoor(key, view.aspect)
+      const shot = room ? indoorShot(key, room, view) : outdoor(key, view.aspect)
       if (!shot) return false
       if (!room) avoidObstacles(key, shot)
       const guest = key.startsWith('guest:') && scene.getObjectByName(key)
-      tracking = guest || (['cat', 'walk', 'walkBack'].includes(key)
+      tracking = guest || shot.tracking || (['cat', 'walk', 'walkBack'].includes(key)
         ? room ? room.scene.getObjectByName('room:cat') : kitten
         : null)
       phase = guest ? guestPhase(guest) : null
       serving = !room && key === 'cat' ? patio?.serving : undefined
       transition = 0
       if (tracking) tracking.worldToLocal(center.copy(shot.point))
-      view.focus(shot.point, shot.size, shot.yaw, shot.pitch, !!guest)
+      if (room) view.inspect(key, room, shot)
+      else view.focus(shot.point, shot.size, shot.yaw, shot.pitch, !!guest)
       return true
     },
     release() {

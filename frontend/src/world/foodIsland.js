@@ -8,7 +8,7 @@ import { createBoardwalk } from './bridge.js'
 import { foodGround } from './foodGround.js'
 import { createServiceSign } from "./serviceSign.js"
 import { streetCart, stallLights, kettle, cartMotion } from './foodCart.js'
-import { seasideBench, teaTable, tablecloth, festoon } from './foodPatio.js'
+import { seasideBench, teaTable, tableVase, tablecloth, festoon } from './foodPatio.js'
 import { warmLights } from './foodLights.js'
 
 // 用顶点透明度画出柔和的接触阴影，避免太阳换向或低画质关闭动态阴影时物件悬空。
@@ -96,8 +96,10 @@ export function createFoodIsland(home, apples = Array(12)) {
   const bridge = bridges.find((b) => b.to === 'food')
   const terrain = partGroup(home, 'food')
   const grass = foodGround(terrain, food, bridge)
+  const garland=group(terrain,0,0,0)
+  garland.name='patio:festoon'
   const festival = festoon(
-    terrain,
+    garland,
     obstacles.filter((mark) => mark.tag === 'festoon:food'),
     food.y
   )
@@ -132,7 +134,12 @@ export function createFoodIsland(home, apples = Array(12)) {
   fixture('foodBench', seasideBench, 0.98, 0.54)
   const linen = tablecloth()
   for (const [i, accent] of [0xff675f, 0xffb230].entries()) {
-    const table = fixture('foodTable' + i, (p) => teaTable(p, accent), 0.93, 0.93)
+    const table = fixture('foodTable' + i, teaTable, 0.93, 0.93)
+    const flowers=new T.Group()
+    tableVase(flowers,accent)
+    const vase=batch(flowers)
+    vase.name='patio:vase'
+    table.add(vase)
     table.add(i ? linen.clone() : linen)
   }
 

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { box, contactShadows, cylinder, group, mesh, oval, ring, tau } from '../shapes.js'
+import { board } from '../miniature.js'
 import { model, rod, sides } from '../lifeShapes.js'
 import {
   bead,
@@ -21,19 +22,47 @@ import {
 } from './craft.js'
 
 function crock(p) {
-  cylinder(p, cider, 0, 0.129, 0, 0.298, 0.264, 0.254, 22)
+  cylinder(p, cider, 0, 0.129, 0, 0.298, 0.264, 0.254, 36)
+  ring(p, 0x862728, 0, 0.041, 0, 0.266, 0.009)
+  ring(p, 0xe9483b, 0, 0.213, 0, 0.29, 0.006)
+  // 釉面的小雏菊和黄铜铆钉分别贴合弧形锅壁。
+  for (let i = -1; i <= 1; ++i) {
+    const motif = group(p, 0, 0.132, 0, 0.241 + i * 0.713)
+    motif.rotation.x = 0.129
+    const stamp = group(motif, 0, 0.037, 0.279)
+    for (let j = 0; j < 6; j++) {
+      const angle = j * tau / 6
+      const x = 0.023 * Math.cos(angle), y = 0.023 * Math.sin(angle)
+      bead(stamp, cream, x, y, -0.001, 0.014, 0.009, 0.006).rotation.z = angle
+    }
+    bead(stamp, gilt, 0, 0, 0, 0.014, 0.014, 0.008)
+  }
   ring(p, red, 0, 0.276, 0, 0.295, 0.031)
   ring(p, cream, 0, 0.239, 0, 0.293, 0.012)
-  cylinder(p, 0xf89426, 0, 0.265, 0, 0.274, 0.272, 0.012, 22)
+  cylinder(p, 0xf89321, 0, 0.265, 0, 0.274, 0.272, 0.012, 40)
+  for (let i = 0; i < 22; i++) {
+    const r = 0.053 + 0.045 * (i % 5)
+    const a = 2.091 * i
+    oval(p, 0xffbd42, r * Math.cos(a), 0.271, r * Math.sin(a), 0.011, 0.0015, 0.008)
+  }
   for (const s of sides) {
     box(p, red, s * 0.323, 0.208, 0, 0.176, 0.067, 0.094, 0.027)
     box(p, walnut, s * 0.417, 0.208, 0, 0.091, 0.081, 0.194, 0.04)
+    bead(p, gilt, s * 0.345, 0.241, 0, 0.016, 0.007, 0.016)
+    cylinder(p, gilt, s * 0.419, 0.247, 0, 0.012, 0.012, 0.008)
   }
   for (let i = 0; i < 13; i++) {
     const r = 0.084 + 0.056 * (i % 3)
     const food = group(p, r * Math.cos(i * 2.38), 0.267, r * Math.sin(i * 2.38), i)
-    if (i % 2) bead(food, i % 3 ? mint : cream, 0, 0, 0, 0.033, 0.018, 0.056)
-    else box(food, i % 3 ? 0xff5719 : 0xffd865, 0, 0, 0, 0.061, 0.047, 0.065, 0.018)
+    if (i % 3 === 1) {
+      bead(food, 0x69a940, 0, 0.011, 0, 0.03, 0.014, 0.05)
+      rod(food, 0xb4ce63, [0, 0.024, -0.035], [0, 0.024, 0.027], 0.003)
+    } else if (i % 3 === 2) {
+      cylinder(food, 0xf55a1c, 0, 0.01, 0, 0.037, 0.038, 0.035, 12)
+      cylinder(food, 0xffab45, 0, 0.028, 0, 0.017, 0.017, 0.003, 8)
+    } else {
+      box(food, i % 2 ? cream : 0xffdf7b, 0, 0.008, 0, 0.061, 0.044, 0.065, 0.014)
+    }
   }
   rod(p, honey, [-0.068, 0.212, -0.085], [-0.293, 0.534, -0.094], 0.018, 0.027)
   oval(p, wood, -0.293, 0.534, -0.094, 0.03, 0.03, 0.022)
@@ -55,6 +84,16 @@ export function kitchen(scene) {
     for (const s of sides) oval(p, honey, s * 0.302, 0.73, 0.357, 0.057, 0.057, 0.042)
     ring(p, 0xfc7829, 0, 0.881, 0, 0.272, 0.021)
     crock(group(p, 0, 0.886, 0))
+    // 灶台后沿的木托盘和软木塞香料罐，不遮挡汤面。
+    board(p, honey, 0.32, 0.898, -0.295, 0.386, 0.035, 0.174, 0.011)
+    for (let i = 0; i < 3; i++) {
+      const jar = group(p, 0.208 + 0.113 * i, 0.915, -0.301)
+      const height = 0.137 + i * 0.026
+      cylinder(jar, [cream, mint, 0xac5141][i], 0, height / 2, 0, 0.047, 0.049, height)
+      cylinder(jar, 0xd89357, 0, height + 0.018, 0, 0.047, 0.045, 0.036)
+      ring(jar, gilt, 0, height - 0.012, 0, 0.047, 0.004)
+      bead(jar, i ? cream : 0xe0865f, 0, height * 0.49, 0.044, 0.029, 0.022, 0.006)
+    }
     const rail = group(p, -0.106, 1.879, -0.448, 0)
     for (const s of sides) rod(rail, walnut, [s * 0.39, 0, -0.192], [s * 0.39, 0, 0], 0.038)
     rod(rail, wood, [-0.512, 0, 0], [0.43, 0, 0], 0.033)
@@ -76,6 +115,14 @@ export function kitchen(scene) {
     [0, 0.013, 0, 0.544, 0.405],
     ...sides.flatMap((s) => sides.map((z) => [0.424 * s, 0.011, 0.242 * z, 0.127, 0.13])),
   ])
+  // 沸泡在汤面上起落，整组共用一个批次。蒸汽用独立粒子保留渐隐。
+  const simmer = model(root, null, 0, 1.153, 0, (p) => {
+    for (let i = 0; i < 8; i++) {
+      const r = 0.196 + 0.032 * Math.cos(i * 1.75)
+      bead(p, 0xffd57e, r * Math.sin(i * 2.08), 0, r * Math.cos(i * 2.08), 0.013, 0.014, 0.013)
+    }
+  })
+  simmer.castShadow = false
   const steam = Array.from({ length: 5 }, () => {
     const puff = model(root, null, 0, 0, 0, (p) => bead(p, cream, 0, 0, 0, 0.071, 0.113, 0.09))
     puff.castShadow = false
@@ -89,6 +136,8 @@ export function kitchen(scene) {
     root,
     tick(t, progress) {
       const cook = Math.sin(progress('stove', 2.43) * Math.PI)
+      simmer.rotation.y = t * 0.16
+      simmer.scale.y = 0.761 + (0.39 + cook) * Math.sin(t * 5.7) ** 2
       for (const [i, puff] of steam.entries()) {
         const f = (t * 0.57 + i / steam.length) % 1
         puff.position.set(Math.sin(i * 1.35) * 0.104 + 0.173 * f, 1.169 + f * 0.612, 0.12 * Math.cos(i * 1.7))

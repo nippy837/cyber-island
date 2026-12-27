@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Cat, Check, Gift, Maximize2, Minimize2, Rotate3D, Shirt, X } from '@lucide/vue'
+import './inspector.css'
 import CatLookEditor from './CatLookEditor.vue'
 import { catOptions, catParts, normalizeCatLook, sameLook, rebaseLook } from './catLooks.js'
 import { clothes, items, gifts, festive, tryOn, wardrobeHint } from '../decor/furnishings.js'
@@ -112,11 +113,13 @@ watch(saved, (next, old) => {
   if (!sameLook(next, old)) draft.value = rebaseLook(next, old, draft.value)
 })
 watch([shown, draft, undressed], draw)
+watch(holiday, visible => portrait?.holiday(visible))
 onMounted(async () => {
   try {
     const { createPortrait } = await import('../world/portrait.js')
     if (!canvas.value) return
-    portrait = createPortrait(canvas.value)
+    portrait = createPortrait(canvas.value, true)
+    portrait.holiday(holiday.value)
     draw()
     if (styling.value) editor.value?.pose()
     else pose(subject, happy)
@@ -131,9 +134,9 @@ onBeforeUnmount(() => portrait?.dispose())
 </script>
 
 <template>
-  <div class="wardrobe" :class="{ enlarged }" @keydown.esc="shrink">
+  <div class="wardrobe" :class="{ enlarged, 'inspector-full': enlarged }" @keydown.esc="shrink">
     <div class="studio" :class="{ holiday, styling }">
-      <svg class="landscape" viewBox="0 0 400 220" preserveAspectRatio="none" aria-hidden="true">
+      <svg v-if="!ready" class="landscape" viewBox="0 0 400 220" preserveAspectRatio="none" aria-hidden="true">
         <g fill="#fff7d7">
           <circle
             v-for="i in 33"
@@ -420,8 +423,17 @@ onBeforeUnmount(() => portrait?.dispose())
   .garments svg { width: 15px; height: 15px }
   .primary { min-height: 44px }
 }
-@media (orientation: landscape) and (min-width: 621px) and (max-height: 520px) {
-  :global(dialog:has(.body:not(.page-leave-active) .wardrobe)) { width: min(612px, 94vw) }
+@media (min-width:740px) {
+  :global(dialog:has(.body:not(.page-leave-active) .wardrobe)) { width:min(1090px, 95vw) }
+}
+@media (min-width:740px) and (min-height:521px) {
+  .wardrobe { grid-template-columns:minmax(0,1.2fr) minmax(313px,1fr); grid-template-rows:auto 1fr auto; column-gap:18px }
+  .studio, .studio.styling { grid-row:1 / 4; height:100%; min-height:min(545px,61dvh) }
+  .wardrobe :deep(.editor) { align-content:center; gap:16px }
+  .wardrobe :deep(.presets img) { width:min(90%, 111px) }
+  .wardrobe :deep(.presets button) { gap:15px }
+  .wardrobe :deep(.parts button) { min-height:44px }
+  .garments { align-content:center }
 }
 @media (orientation: landscape) and (max-height: 520px) {
   .wardrobe { grid-template-columns: minmax(0,.91fr) minmax(0,1.09fr) }
@@ -439,8 +451,10 @@ onBeforeUnmount(() => portrait?.dispose())
 }
 .expand { position:absolute; top:6px; right:6px; color:#234b59; background:#fff9; border-radius:50%; min-height:38px; width:38px; padding:0 }
 .wardrobe.enlarged { display:block }
-.enlarged .studio { height: min(650px,calc(88dvh - 114px - var(--safe-bottom))); min-height:140px; animation:life-reveal var(--motion-panel) var(--ease-out) }
-:global(dialog:has(.body:not(.page-leave-active) .wardrobe.enlarged)) { width:min(860px, 100vw) }
+.enlarged .studio { height:100dvh; border-radius:0; animation:life-reveal var(--motion-panel) var(--ease-out) }
+.enlarged .expand { right:calc(var(--preview-right) + 51px); top:var(--preview-top); width:44px; height:44px }
+.enlarged .hide-outfit { left:max(12px,env(safe-area-inset-left)); top:var(--preview-top) }
+.enlarged .rotate { bottom:max(12px,var(--safe-bottom)) }
 @media (max-height: 720px) {
   .rotate { font-size:0; bottom:8px; gap:0 }
   .hide-outfit { font-size:.72rem }
@@ -450,7 +464,6 @@ onBeforeUnmount(() => portrait?.dispose())
   :global(dialog:has(.body:not(.page-leave-active) .wardrobe) > section) { max-height: 99dvh }
   :global(dialog:has(.body:not(.page-leave-active) .wardrobe) .title) { padding-block: 10px 0 }
   :global(.body:has(.wardrobe)) { padding-bottom: max(8px, var(--safe-bottom)) }
-  .enlarged .studio { height:calc(99dvh - 58px - max(8px, var(--safe-bottom))) }
 }
 @media (max-width:350px) and (max-height:650px) {
   .hide-outfit { width:37px; font-size:0; padding:0; gap:0 }

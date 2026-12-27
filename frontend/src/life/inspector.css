@@ -1,0 +1,29 @@
+/* 衣橱与鱼缸的放大预览。保留原画布及手势状态，不重复申请 WebGL 上下文。 */
+dialog[open]:has(.body:not(.page-leave-active) .inspector-full) {
+  --preview-top: max(12px, env(safe-area-inset-top));
+  --preview-right: max(12px, env(safe-area-inset-right));
+  margin: 0;
+  border-radius: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  translate: none !important;
+}
+dialog[open]:has(.body:not(.page-leave-active) .inspector-full)::after { display: none }
+dialog[open]:has(.body:not(.page-leave-active) .inspector-full) > section { max-height: 100dvh }
+dialog[open]:has(.body:not(.page-leave-active) .inspector-full) .body { padding: 0; overflow: hidden }
+dialog[open]:has(.body:not(.page-leave-active) .inspector-full) .title {
+  position: absolute;
+  top: var(--preview-top);
+  right: var(--preview-right);
+  z-index: 1;
+  padding: 0;
+}
+dialog[open]:has(.body:not(.page-leave-active) .inspector-full) .title::before,
+dialog[open]:has(.body:not(.page-leave-active) .inspector-full) .title :is(h2,.back) { display: none }
+dialog[open]:has(.body:not(.page-leave-active) .inspector-full) .title button {
+  color:#234b59;
+  background:#fffd;
+}

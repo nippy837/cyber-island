@@ -15,6 +15,8 @@ export function useScene({
   bubble,
   notify,
   onTalk,
+  onWork,
+  onInstruction,
   onGarden,
   onPick,
 }) {
@@ -93,6 +95,8 @@ export function useScene({
         onLootMove: (point) => placePin(lootPin.value, point),
         onGarden,
         onTalk,
+        onWork,
+        onInstruction,
         onPick,
         onDrag: () => {
           bubble.value = null

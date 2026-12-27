@@ -19,10 +19,11 @@ export function windowTable(scene) {
           0.575 + z * 0.06,
           0.061,
           0.009,
-          0.061,
+          0.061
         )
   })
   const cup = makeCup(table)
+  let decor
   cup.bowl.traverse((o) => {
     if (o.userData.part) o.userData.part = 'room:table'
     if (o.userData.parts) o.userData.parts.fill('room:table')
@@ -30,14 +31,17 @@ export function windowTable(scene) {
   })
   return {
     table,
-    recipe: cup.recipe,
+    recipe(id, items = decor) {
+      cup.recipe(id)
+      decor = items
+    },
     tick(time, progress) {
       const lift =
         MathUtils.smootherstep(progress, 0.43, 1.45) * (1 - MathUtils.smootherstep(progress, 4.95, 5.8))
       const sip = lift * (0.5 + 0.5 * Math.sin(progress * 4.6))
       cup.bowl.position.set(0, 0.808 + 0.203 * lift + 0.026 * sip, 0.575 - 0.145 * lift)
       cup.bowl.rotation.x = -0.37 * sip
-      cup.fill(1 - MathUtils.smoothstep(progress, 1.43, 4.99), time, 0.75)
+      cup.fill(1 - MathUtils.smoothstep(progress, 1.43, 4.99), time, 0.75, 1, decor)
       return lift
     },
   }

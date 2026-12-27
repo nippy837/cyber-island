@@ -1,37 +1,13 @@
 import * as T from 'three'
-import { stepAt, duration } from '../../kitchen/recipe.js'
+import { duration, jobProgress } from '../../kitchen/recipe.js'
 import { createKitchenRoom } from './room.js'
 import { createChef } from './chef.js'
 import { createCamera } from '../camera.js'
 import { pantryOf } from '../../kitchen/pantry.js'
 import placements from '../../decor/placements.json' with { type: 'json' }
 
-// 尺寸使用屏幕短边对应的世界长度，横竖屏共用操作台坐标。
-const shots = {
-  shelf: [-1.32, 1.07, 0.12, 2.2, 0.28, 0.29],
-  welcome: [-1.39, 1.08, 0.18, 1.82, -0.14, 0.28],
-  sink: [-1.23, 1.01, 0.31, 1.93, -0.41, 0.31],
-  board: [-0.44, 1.06, 0.31, 1.93, 0.24, 0.43],
-  slice: [-0.412, 0.93, 0.59, 1.17, 0.16, 0.54],
-  pour: [0.29, 1.14, 0.34, 2.14, 0.17, 0.38],
-  stove: [0.39, 1.04, 0.26, 1.78, 0.14, 0.21],
-  pot: [0.68, 0.94, 0.54, 0.92, 0.35, 0.6],
-  serve: [1.25, 1.15, 0.28, 1.91, -0.19, 0.29],
-  dish: [1.42, 0.88, 0.6, 0.8, 0.14, 0.54],
-  table: [-1.43, 0.83, 1.55, 1.79, 0.25, 0.26],
-  window: [0.85, 1.56, -1.21, 1.65, 0.02, 0.2],
-}
-function subject(phase, t) {
-  if (phase === 'cooking') {
-    if (t >= 7.25 && t < 10.5) return 'slice'
-    if (t >= 17.4 && t < 21.6) return 'pot'
-    if (t >= 27.42 && t < 29.47) return 'dish'
-    return stepAt(t, true)[2]
-  }
-  if (phase === 'ready') return 'serve'
-  if (phase === 'eating') return t < 2.3 ? 'wide' : 'table'
-  return 'welcome'
-}
+import { kitchenWork } from './work.js'
+import { kitchenCamera, composition, followShot } from './framing.js'
 
 // 第二台相机从餐车朝主岛取景。仅重画小窗，不复制岛、天气或角色。
 // 车身移动改变观察基点，转向和室内视线改变视野。低画质下缩小窗口采样预算。
@@ -41,7 +17,7 @@ function createWindow(scene, renderer, view) {
   pane.userData.part = 'window'
   pane.position.set(0.85, 1.62, -1.25)
   scene.add(pane)
-  const eye = new T.OrthographicCamera(-8.65, 8.65, 6.055, -6.055, 0.1, 100)
+  const eye = new T.OrthographicCamera(-8.15, 8.15, 5.705, -5.705, 0.1, 100)
   let last = -Infinity
   return {
     due(now, quality, dirty) {
@@ -54,9 +30,14 @@ function createWindow(scene, renderer, view) {
       const rotation = cart.rotation.y - placements.foodCart.angle
       const yaw = Math.atan2(x, z) + rotation + view.yaw * 0.5 - 0.58
       const angle = rotation + (view.yaw - 0.12) * 0.39
-      const cx = x - placements.foodCart.x + 1.7 + 13 * (1 - Math.cos(angle))
-      const cz = z - placements.foodCart.z + 0.44 + 13 * Math.sin(angle)
-      const cy = 4.94 + 1.8 * (view.center.pitch - 0.22)
+      // 竖屏斜看只露出半扇窗。沿窗外相机的横轴偏移，保留桥头和灯塔。
+      const edge =
+        (1 - T.MathUtils.smoothstep(view.aspect, 0.62, 1.24)) *
+        T.MathUtils.smoothstep(Math.sin(view.yaw), 0.08, 0.34) *
+        4.14
+      const cx = x - placements.foodCart.x + 1.7 + 13 * (1 - Math.cos(angle)) + Math.cos(yaw) * edge
+      const cz = z - placements.foodCart.z + 0.44 + 13 * Math.sin(angle) - Math.sin(yaw) * edge
+      const cy = 4.57 + 0.7 * (view.center.pitch - 0.22)
       const up = cy + 6.35
       eye.position.set(cx + 23 * Math.sin(yaw), up, cz + 23 * Math.cos(yaw))
       eye.lookAt(cx, cy, cz)
@@ -84,29 +65,27 @@ function createWindow(scene, renderer, view) {
   }
 }
 
-export function createStage(renderer) {
+export function createStage(renderer, handlers) {
   const scene = new T.Scene()
-  const view = createCamera(true, {
-    pose: { x: 0, y: 1.06, z: 0.08, yaw: 0.13, pitch: 0.34 },
-    span: (w, h) => Math.max(5.2, (3.34 * w) / h),
-  })
+  const view = createCamera(true, kitchenCamera)
+  const hands = kitchenWork(view, handlers)
   const room = createKitchenRoom(scene)
   const sea = createWindow(scene, renderer, view)
   let chef,
     signature,
     order,
-    origin = 0,
+    frozen = null,
     paused = null,
     serving = false,
     readyRecipe,
-    tableRecipe,
     dinnerRecipe,
+    dinnerDecor,
     dinner = null,
     auto = true,
     shot,
     phase,
     elapsed = 0
-  function sync(state, enter = false, serverTime = state.serverTime) {
+  function sync(state, enter = false) {
     const look = state.life.catLook
     const key = JSON.stringify(look)
     if (!chef || signature !== key) {
@@ -121,52 +100,67 @@ export function createStage(renderer) {
     if (enter || shift) dinner = null
     if (job && (enter || order?.id !== job.id)) {
       dinner = null
-      auto = true
+      if (enter) auto = true
       shot = null
-      origin = -Infinity
     }
     const pausedAt = shift?.pausedAt
-    const clock = pausedAt && paused != null ? paused : performance.now()
-    if (job) {
-      // 系统休眠时有些浏览器暂停单调时钟，重新同步后校正时间轴。
-      const expected = clock - Math.max(0, (pausedAt || serverTime) - job.startedAt)
-      if (paused != null || pausedAt || Math.abs(expected - origin) > 650) origin = expected
-    }
-    paused = pausedAt ? clock : null
+    frozen = pausedAt || null
+    paused = frozen ? (paused ?? performance.now()) : null
     order = job
-    tableRecipe = pantry.tableRecipe
     readyRecipe =
       pantry.dishes?.[pantry.lastRecipe] > 0
         ? pantry.lastRecipe
         : Object.keys(pantry.dishes || {}).find((id) => pantry.dishes[id] > 0)
+    hands.sync(job, !!pausedAt, readyRecipe === pantry.lastGarnishRecipe ? pantry.lastGarnish : null)
   }
   function aim(name, instant = false) {
     shot = name
     if (name === 'dish' && !readyRecipe && !order) name = 'serve'
-    if (!shots[name]) return view.reset(instant)
-    let [x, y, z, size, yaw, pitch] = shots[name]
-    if (view.aspect < 0.85 && name === 'stove') {
-      // 让锅把避开竖屏右侧的镜头按钮。
-      x += 0.055
-      size = 1.94
-    }
-    view.focus({ x, y, z }, size, yaw, pitch)
-    if (instant) view.tick(0, true)
+    if (name === 'dish' && phase === 'ready') name = 'heldDish'
+    const resting = phase === 'idle' && !serving
+    const frame = composition(name === 'board' && resting ? 'ingredients' : name, view.aspect)
+    if (resting && name === 'sink') frame.x += 0.382
+    if (name === 'chef') chef?.frameFace(frame)
+    view.compose(frame, instant, auto ? 7.7 : 9.6)
   }
   function frame(now) {
     if (dinner != null && now - dinner >= 9000) dinner = null
     phase = order ? 'cooking' : dinner != null ? 'eating' : readyRecipe && !serving ? 'ready' : 'idle'
     elapsed = order
-      ? T.MathUtils.clamp(((paused ?? now) - origin) / (order.readyAt - order.startedAt), 0, 0.99999) *
-        duration
+      ? jobProgress(order, frozen ?? handlers.serverNow()) * duration
       : dinner != null
         ? Math.max(0, (now - dinner) / 1000)
         : 0
-    const next = serving ? 'wide' : subject(phase, elapsed)
-    return next === 'welcome' && view.aspect > 0.85 ? 'wide' : next
+    return serving ? 'wide' : followShot(phase, elapsed)
+  }
+  function engage(kind) {
+    // 转屏、节能模式或刚重新入场时，按钮可能先于动画帧更新。
+    const now = performance.now()
+    frame(now)
+    hands.tick(now, elapsed, 0, false)
+    if (hands.select(kind)) {
+      auto = true
+      shot = null
+    }
   }
   return {
     scene,
+    engage,
+    release: hands.release,
+    get following() {
+      return auto
+    },
+    get changed() {
+      return !auto || !!hands.selected
+    },
+    beginTool(point, pointerType, hit) {
+      if (paused != null || serving) return
+      let contact
+      const pick = () => (contact ??= hit(point))
+      return (
+        hands.begin(point, pointerType, pick, engage) ?? chef?.petTool(view, point, pick(), handlers.onChef)
+      )
+    },
     view,
     sea,
     sync,
@@ -175,29 +169,37 @@ export function createStage(renderer) {
       if (shot && auto) aim(frame(performance.now()), true)
     },
     reset(instant) {
+      hands.release()
       auto = true
       aim(frame(performance.now()), instant)
     },
     manual() {
+      hands.quiet()
       auto = false
     },
     focus(place) {
-      if (place === 'chef') {
-        chef?.pet?.()
-        place = 'auto'
-      }
+      hands.release()
+      if (place === 'chef') chef?.pet?.()
       auto = place === 'auto'
       aim(auto ? frame(performance.now()) : place)
     },
-    eat(recipe) {
-      dinnerRecipe = recipe === 'table' ? tableRecipe : recipe || readyRecipe
+    eat(meal) {
+      dinnerDecor = meal.garnish
+      dinnerRecipe = meal.recipe
       dinner = performance.now()
       auto = true
       shot = null
     },
     tick(now, dt, still, quality, night, climate) {
-      const next = frame(now)
-      if (auto && shot !== next) aim(next)
+      const follow = frame(now)
+      const hand = hands.tick(now, elapsed, dt, still)
+      const next = hand.shot || follow
+      if (auto && !hand.dragging && shot !== next) aim(next)
+      if (auto && shot === 'shelf') {
+        const framing = composition('shelf', view.aspect)
+        framing.x = T.MathUtils.lerp(0.18, framing.x, T.MathUtils.smoothstep(elapsed, 0, 1.42))
+        view.compose(framing, false, 9.4)
+      }
       const moved = view.tick(dt, still)
       const env = {
         time: still ? 0 : (paused ?? now) / 1000,
@@ -209,7 +211,9 @@ export function createStage(renderer) {
         night: Number(night),
         camera: view.camera,
         phase,
-        elapsed,
+        work: hand.work,
+        dinnerDecor,
+        elapsed: hand.elapsed,
       }
       env.sunset = climate.solar.y * (1 - 0.83 * climate.sky.x)
       room.tick(env)
@@ -217,6 +221,7 @@ export function createStage(renderer) {
       return moved
     },
     dispose() {
+      hands.release()
       sea.dispose()
       chef?.dispose()
       room.dispose()

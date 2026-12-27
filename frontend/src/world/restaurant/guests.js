@@ -248,7 +248,11 @@ export function createGuests(parent, anchors, nav) {
       shadow.position.copy(root.position)
       const eating = phase === 'eat'
       const lift = eating ? s(elapsed, 0.87, 2.44) * (1 - s(elapsed, 9.8, 11.51)) : 0
-      const happy = eating
+      const obj=pool.get(g.id)
+      if(!obj.waterGiven && g.helped.includes('water'))obj.thanks=t
+      obj.waterGiven=g.helped.includes('water')
+      const thankful=t-(obj.thanks??-3)
+      const happy = thankful<1.55 ? 1-s(thankful,.91,1.55) : eating
         ? s(elapsed, 4.1, 5.8)
         : ['pay', 'clean', 'leave'].includes(phase) && g.recipe
           ? 1
@@ -294,7 +298,7 @@ export function createGuests(parent, anchors, nav) {
       cup.bowl.visible = eating || (phase === 'pay' && u < 0.83)
       if (cup.bowl.visible) {
         cup.recipe?.(g.recipe)
-        cup.fill(eating ? 1 - s(elapsed, 2.8, 10.1) : 0, t, quality)
+        cup.fill(eating ? 1 - s(elapsed, 2.8, 10.1) : 0, t, quality, 1, g.garnish)
       }
     }
   }

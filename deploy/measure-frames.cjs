@@ -14,6 +14,7 @@ const allowed = [
   '--world',
   '--unlocked',
   '--kitchen',
+  '--gpu',
   '--repeat',
   '--baseline',
 ]
@@ -33,9 +34,71 @@ const mode = args.includes('--soft') ? 'soft' : args.includes('--fine') ? 'fine'
 assert(!(args.includes('--fine') && args.includes('--soft')))
 assert(cpu === 1 || !useWebKit, 'CPU 降速仅限 Chromium')
 const viewport = phone ? { width: 390, height: 844 } : { width: 1440, height: 900 }
-function instrument(mode) {
+function instrument({ mode, gpuTime }) {
   localStorage.setItem('island-graphics', mode)
   const C = WebGL2RenderingContext.prototype
+  // 可选的独立 GPU 计时。一个 RAF 内从主画布第一次清屏（含离屏目标）测到提交结束。
+  // 只提取异步就绪的查询，不阻塞等结果。驱动复位或计时不连续时丢弃未读样本。
+  let timer,
+    clock,
+    collecting = false
+  const pending = [],
+    samples = []
+  if (gpuTime) {
+    const raf = window.requestAnimationFrame.bind(window)
+    const clear = C.clear
+    let drawing = false,
+      query
+    const drain = () => {
+      if (!timer || !pending.length) return
+      const gl = clock
+      const invalid = gl.getParameter(timer.GPU_DISJOINT_EXT)
+      while (pending.length && (invalid || gl.getQueryParameter(pending[0], gl.QUERY_RESULT_AVAILABLE))) {
+        const token = pending.shift()
+        if (!invalid) samples.push(gl.getQueryParameter(token, gl.QUERY_RESULT) / 1e6)
+        gl.deleteQuery(token)
+      }
+    }
+    C.clear = function () {
+      if (collecting && drawing && !query && this.canvas.parentElement?.tagName === 'MAIN') {
+        if (clock !== this) {
+          clock = this
+          timer = this.getExtension('EXT_disjoint_timer_query_webgl2')
+        }
+        if (timer) {
+          drain()
+          if (pending.length < 12) {
+            query = this.createQuery()
+            this.beginQuery(timer.TIME_ELAPSED_EXT, query)
+          }
+        }
+      }
+      return clear.apply(this, arguments)
+    }
+    window.requestAnimationFrame = (callback) =>
+      raf((timestamp) => {
+        drawing = true
+        try {
+          return callback(timestamp)
+        } finally {
+          if (query) {
+            clock.endQuery(timer.TIME_ELAPSED_EXT)
+            pending.push(query)
+            query = null
+          }
+          drawing = false
+        }
+      })
+    window.measuredTime = () => {
+      collecting = false
+      drain()
+      for (const token of pending) clock.deleteQuery(token)
+      pending.length = 0
+      samples.sort((a, b) => a - b)
+      const value = (p) => (samples.length ? +samples[Math.ceil(samples.length * p) - 1].toFixed(3) : null)
+      return { samples: samples.length, p50ms: value(0.5), p95ms: value(0.95) }
+    }
+  }
   const offscreen = new WeakMap()
   const frames = new Map()
   const resources = new Map()
@@ -92,6 +155,8 @@ function instrument(mode) {
     return clear.apply(this, arguments)
   }
   window.beginSceneSample = () => {
+    samples.length = 0
+    collecting = true
     for (const samples of frames.values()) samples.length = 0
     calls = triangles = 0
     start = performance.now()
@@ -124,6 +189,7 @@ function instrument(mode) {
       ms: Math.round(ms),
       canvases,
       live: window.liveObjects(),
+      gpuTime: window.measuredTime?.(),
       drawsPerFrame: n ? +(calls / n).toFixed(1) : null,
       trianglesPerFrame: n ? Math.round(triangles / n) : null,
     }
@@ -182,7 +248,7 @@ async function measure(browser) {
     if (cpu !== 1) {
       await dev.send('Emulation.setCPUThrottlingRate', { rate: cpu })
     }
-    await page.addInitScript(instrument, mode)
+    await page.addInitScript(instrument, { mode, gpuTime: args.includes('--gpu') })
     const url = baseline ? 'http://127.0.0.1:18089/' : 'http://127.0.0.1:8080/'
     if (unlocked) {
       const { execFileSync } = require('node:child_process')

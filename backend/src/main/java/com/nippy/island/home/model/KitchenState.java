@@ -1,5 +1,8 @@
 package com.nippy.island.home.model;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.nippy.island.kitchen.KitchenWork;
+import com.nippy.island.kitchen.KitchenWork.Garnish;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -30,7 +33,30 @@ public class KitchenState {
     private Long firstAt;
     private String bestQuality;
 
-    public record Job(String id, String recipe, long startedAt, long readyAt) {}
+    // 限量保留最近一碗自做菜和桌上的点缀。装饰不参与计价或计数。
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    private List<Garnish> lastGarnish = List.of();
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String lastGarnishRecipe;
+
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    private List<Garnish> tableGarnish = List.of();
+
+    public record Job(String id, String recipe, long startedAt, long readyAt,
+                      @JsonInclude(JsonInclude.Include.NON_NULL) KitchenWork work) {
+        public Job(String id, String recipe, long startedAt, long readyAt) {
+            this(id, recipe, startedAt, readyAt, null);
+        }
+    }
+
+    public List<Garnish> takeGarnish(String recipe) {
+        if (!recipe.equals(lastGarnishRecipe)) return List.of();
+        List<Garnish> result = lastGarnish;
+        lastGarnish = List.of();
+        lastGarnishRecipe = null;
+        return result;
+    }
 
     public int vegetables() {
         return VEGETABLES.stream().mapToInt(key -> ingredients.getOrDefault(key, 0)).sum();

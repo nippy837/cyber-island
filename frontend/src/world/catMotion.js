@@ -94,6 +94,9 @@ export function createCatMotion(cat, inside = false) {
     age = 0,
     wait = 3.6,
     idleIndex = 0,
+    touchZone = 'head',
+    touchSide = 1,
+    brushDown = 0,
     stroke = 10,
     finger = 0,
     nuzzle = 0,
@@ -126,7 +129,10 @@ export function createCatMotion(cat, inside = false) {
   function react(id, direction) {
     if (id === 'stroke') {
       // 头和身体以不同幅度追随指尖，松手或两指接管后自然回正。
-      finger = direction
+      touchZone = direction?.zone ?? 'head'
+      touchSide = direction?.side ?? 1
+      brushDown = direction?.down ?? 0
+      finger = direction?.direction ?? direction
       stroke = 0
       rubbing = 0.86
       wait = 3
@@ -206,7 +212,7 @@ export function createCatMotion(cat, inside = false) {
     if (stroke > 0.11) finger *= exp(-delta * 6)
     const rubWave = (sin(t * 5.13) * (1 - 0.78 * Math.abs(nuzzle)) - nuzzle) * rub
     const calm = 1 - max(pet, lively, sip)
-    const atRest = !moving && !still
+    const atRest = !moving && (!still || !!d.seatedPose)
     const doze = max(mix.sleep, Number(atRest && d.rest === 'sleep'))
     const lie = max(
       mix.nap,
@@ -341,6 +347,17 @@ export function createCatMotion(cat, inside = false) {
         0.118 * welcome,
       'YXZ'
     )
+    const brush = still ? 0 : pet * exp(-max(0, stroke - 0.18) * 5.2)
+    if (brush) {
+      head.rotation.x += brush * (brushDown * 0.085 - (touchZone === 'head' ? 0.084 : 0))
+      if (touchZone === 'cheek') {
+        head.rotation.z -= brush * touchSide * 0.159
+        head.position.x += brush * touchSide * 0.018
+      } else if (touchZone === 'back') {
+        spine.rotation.z += brush * 0.105 * nuzzle
+        body.scale.y *= 1 + 0.036 * brush
+      }
+    }
     const close = max(
       still ? 0 : expressionState.blink,
       smoothstep(curl, 0, 0.78),
@@ -355,6 +372,7 @@ export function createCatMotion(cat, inside = false) {
       const ear = ears[i]
       const twitch = still ? 0 : expressionState.ears[i]
       ear.rotation.z = side * (twitch - 0.12 * pet - 0.12 * curl + 0.033 * breath + 0.044 * turn * side)
+      if (touchZone === 'ear' && touchSide === side) ear.rotation.z += brush * (0.39 * side + 0.153 * nuzzle)
       ear.rotation.x = -0.27 * running - 0.096 * lag - 0.12 * airy + 0.134 * load + 0.087 * twitch
     }
     const tailWave = sin(t * 1.83 + sin(t * 0.973) * 0.41)
@@ -363,6 +381,7 @@ export function createCatMotion(cat, inside = false) {
       -pitch * 0.975 - 0.194 * airy - 0.084 * lag,
       -0.317 * tailWave * (1 - prone) - 0.605 * turn + 0.217 * lag - 1.097 * curl + 2.487 * carrot,
       -0.059 +
+        (touchZone === 'back' ? brush * 0.43 : 0) +
         0.169 * sin(t * 2.12 - 0.5) * (1 - prone) +
         0.081 * lag -
         0.669 * curl +
@@ -433,7 +452,11 @@ export function createCatMotion(cat, inside = false) {
     options.tongue = tongue
     options.carrot = carrot
     options.sip = sip
-    setCoatMotion(cat, still ? 0 : .114 * lag + .081 * turn, still ? 0 : .092 * bounce + .067 * airy)
+    setCoatMotion(
+      cat,
+      still ? 0 : 0.114 * lag + 0.081 * turn + 0.34 * brush * nuzzle,
+      still ? 0 : 0.092 * bounce + 0.067 * airy + 0.18 * brush * brushDown
+    )
     poseWardrobe(rig, walk, max(airy, wave, pet * 0.293), prone, options)
     pose.jump = jump
     pose.joy = pet

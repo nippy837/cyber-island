@@ -12,6 +12,7 @@ import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.home.model.LifeState;
 import com.nippy.island.home.model.TravelAvatar;
 import com.nippy.island.kitchen.KitchenService;
+import com.nippy.island.kitchen.KitchenWork;
 import com.nippy.island.nature.IslandNature;
 import com.nippy.island.pet.PetService;
 
@@ -59,6 +60,7 @@ public final class LifeService {
             case PET -> PetService.pet(life, today, now);
             case FEED -> PetService.feed(island, now);
             case OPEN, PAUSE, RESUME_SHIFT, CLOSE, TICK, HELP -> dining.handle(island,input.type().name(),value,now);
+            case WORK -> KitchenWork.apply(island, input.work(), now);
             case SOUP -> KitchenService.vegetableSoup(island);
             case COOK -> KitchenService.cook(island.getFarm(), value, now);
             case SERVE -> KitchenService.serve(island.getFarm().getKitchen(), value);

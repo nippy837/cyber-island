@@ -1,4 +1,4 @@
-import { MathUtils, OrthographicCamera, Vector3 } from 'three'
+import { MathUtils, OrthographicCamera, PerspectiveCamera, Vector3 } from 'three'
 import { areaShot, extent, worldSize, islands } from './archipelago.js'
 
 const { clamp } = MathUtils
@@ -8,10 +8,14 @@ const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle))
 // 以相框在世界中的尺寸（倍率的倒数）插值。中心和尺寸使用同一个弹簧，
 // 滚轮连续缩放时，光标下那一点在每一帧都留在原位置。
 export function createCamera(indoor = false, studio = null) {
-  const camera = new OrthographicCamera(-10, 10, 6, -6, 0.1, 150)
-  const home = studio ? { ...studio.pose, scale: 1 } : indoor
-    ? { x: 0, y: 1.37, z: 0, yaw: 0.52, pitch: 0.53, scale: 1 }
-    : { x: 0, y: 0.94, z: 0, yaw: 0, pitch: 0.59, scale: 1 }
+  const camera = studio?.distance
+    ? new PerspectiveCamera(30, 1, 0.045, 32)
+    : new OrthographicCamera(-10, 10, 6, -6, 0.1, 150)
+  const home = studio
+    ? { ...studio.pose, scale: 1 }
+    : indoor
+      ? { x: 0, y: 1.37, z: 0, yaw: 0.52, pitch: 0.53, scale: 1 }
+      : { x: 0, y: 0.94, z: 0, yaw: 0, pitch: 0.59, scale: 1 }
   const view = { ...home }
   const goal = { ...home }
   const speed = Object.fromEntries(keys.map((key) => [key, 0]))
@@ -98,22 +102,34 @@ export function createCamera(indoor = false, studio = null) {
     pose.x = clamp(pose.x + normal.x * t, low[0], high[0])
     pose.y = clamp(pose.y + normal.y * t, low[1], high[1])
     pose.z = clamp(pose.z + normal.z * t, low[2], high[2])
+    studio?.constrain?.(pose, width, height, span)
   }
 
   function layout() {
+    // 弧形转场的两端都合法，途中仍可能越过墙角。用同一组室内边界裁定每帧。
+    studio?.constrain?.(view, width, height, span)
     const w = span * view.scale
     const h = (w * height) / width
     // 贴近时缩短视线穿过雾气的距离，同时保证低俯角下近裁面不切断海面。
-    const distance = Math.max(
-      24 - 13 * MathUtils.smoothstep(1 / view.scale, 1.45, 4.8),
-      (h * (1 - top)) / Math.tan(view.pitch) + 2
-    )
+    const distance =
+      studio?.distance?.(w, h) ??
+      Math.max(
+        24 - 13 * MathUtils.smoothstep(1 / view.scale, 1.45, 4.8),
+        (h * (1 - top)) / Math.tan(view.pitch) + 2
+      )
     axes(view)
     target.set(view.x, view.y, view.z)
     camera.position.copy(target).addScaledVector(normal, distance)
     camera.lookAt(target)
-    camera.far = Math.max(150, distance + h / Math.sin(view.pitch) + worldSize)
-    Object.assign(camera, { left: -w / 2, right: w / 2, top: h * top, bottom: h * (top - 1) })
+    if (camera.isPerspectiveCamera) {
+      // span 定义在焦平面上，取景时同时求出视角。平移、手势和操作都有同一个度量。
+      camera.aspect = width / height
+      camera.fov = MathUtils.radToDeg(2 * Math.atan(h / (2 * distance)))
+      camera.focus = distance
+    } else {
+      camera.far = Math.max(150, distance + h / Math.sin(view.pitch) + worldSize)
+      Object.assign(camera, { left: -w / 2, right: w / 2, top: h * top, bottom: h * (top - 1) })
+    }
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
   }
@@ -121,14 +137,17 @@ export function createCamera(indoor = false, studio = null) {
   function resize(w, h) {
     width = Math.max(1, w)
     height = Math.max(1, h)
-    span = studio ? studio.span(width, height) : indoor
-      ? Math.max(9.15, (8.25 * width) / height)
-      : remote
-        ? Math.max(13.05, ((height < 780 ? 11.45 : 11.1) * width) / height)
-        : Math.max(islands.home.rx * 2.44, ((height < 700 ? 12.92 : 12.38) * width) / height)
+    span = studio
+      ? studio.span(width, height)
+      : indoor
+        ? Math.max(9.15, (8.25 * width) / height)
+        : remote
+          ? Math.max(13.05, ((height < 780 ? 11.45 : 11.1) * width) / height)
+          : Math.max(islands.home.rx * 2.44, ((height < 700 ? 12.92 : 12.38) * width) / height)
     maxScale = archipelago()
       ? Math.max(1.3, (worldSize * 1.2) / span, areaShot('world', width, height, true).span / span)
-      : 1.2
+      : (studio?.maxScale ?? 1.2)
+    if (studio) constrain(goal)
     if (!indoor) {
       const pitch = home.pitch
       const scale = home.scale
@@ -221,11 +240,18 @@ export function createCamera(indoor = false, studio = null) {
     move({ ...point, scale, yaw, pitch }, false, followingGuest)
   }
 
+  // 室内镜头给出投影后的横向尺寸，避免窄屏按短边取景时丢掉操作物。
+  // 跟拍移动目标只更新终点，保留上一帧的速度。
+  function compose({ x, y, z, yaw, pitch, span: size }, immediate = false, damping = 7.5) {
+    frequency = damping
+    move({ x, y, z, yaw, pitch, scale: size / span }, immediate)
+  }
+
   // 触摸移动以帧上最新姿态开始，打断尚未结束的复位或追踪。
   function grab(pivot) {
     stop()
     Object.assign(goal, view)
-    if (!pivot) return
+    if (!pivot || camera.isPerspectiveCamera) return
     axes(goal)
     const depth = target.copy(pivot).sub(view).dot(normal)
     goal.x += normal.x * depth
@@ -282,6 +308,7 @@ export function createCamera(indoor = false, studio = null) {
     gesture,
     grab,
     focus,
+    compose,
     reset,
     changed,
     tick,

@@ -21,10 +21,10 @@ function toque(p) {
       const r =
         0.125 *
         sin(t) *
-        (1 - 0.109 * v - 0.131 * (0.5 + 0.5 * cos(12 * a + 0.25 * sin(5 * a) + v)) ** 2 * v)
+        (1 - 0.109 * v - 0.196 * (0.5 + 0.5 * cos(12 * a + 0.25 * sin(5 * a) + v)) ** 2 * v)
       return [r * sin(a), 0.081 + 0.071 * cos(t), r * 0.846 * cos(a)]
     },
-    (ink, u, v) => ink.setScalar(1.045 - 0.24 * v - 0.17 * v * cos(u * tau * 12 + v))
+    (ink, u, v) => ink.setScalar(1.24 - 0.23 * v - 0.26 * v * cos(u * tau * 12 + v))
   )
   fabric(p, 0xfff9ea, 54, 10, (u, v) => {
     const r = 0.081 + 0.004 * sin(v * PI) + 0.001 * cos(7 * u * tau)
@@ -125,7 +125,7 @@ function apron(p) {
 export function dressChef(cat, look) {
   const rig = cat.userData.rig
   const hat = finish(cat, model(rig.head, 'chef', -0.008, 0.183, 0.034, toque), true, 4.4)
-  hat.scale.setScalar(look.ears === 'round' ? 0.89 : 0.95)
+  hat.scale.setScalar(look.ears === 'round' ? 0.94 : 1.01)
   const dress = finish(cat, model(rig.body, 'chef', 0, 0, 0, apron), true, 4.7)
   const wool = look.fur === 'fluffy' ? (0.055 * look.length) / 100 : 0
   dress.scale.set(

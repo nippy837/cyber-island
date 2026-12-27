@@ -103,12 +103,15 @@ function stool(root, angle) {
   cylinder(p, 0xffc476, 0, 0.324, 0, 0.129, 0.142, 0.014)
 }
 
-export function teaTable(p, accent) {
+export function teaTable(p) {
   cylinder(p, oak, 0, 0.043, 0, 0.151, 0.204, 0.07, 12)
   cylinder(p, cocoa, 0, 0.295, 0, 0.052, 0.078, 0.469)
   cylinder(p, oak, 0, 0.508, 0, 0.394, 0.382, 0.114, 26)
   for (const angle of angles) stool(p, angle)
-  // 把低矮花器放到桌侧，给捧碗的双手与相机留出视线。
+}
+
+// 花瓶单独合批，倒水和收桌时给水壶、抹布让出位置。
+export function tableVase(p, accent) {
   p=group(p,0.226,0.11,0.102)
   p.scale.setScalar(0.81)
   const vase = turned(

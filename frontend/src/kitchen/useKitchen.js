@@ -77,6 +77,13 @@ export function useKitchen(store, ui) {
       retryAt = 0
       if (transit.value === 'food' || transit.value === 'home') stop()
     }
+    if (previous && !next && shift.value && inCart.value && scene.value?.kitchenFollow()) {
+      const diner = shift.value.guests.find((g) => g.phase === 'deliver')
+      if (diner) {
+        exit()
+        nextTick(() => scene.value?.tableTool('deliver', diner.id, true))
+      }
+    }
     if (previous && !next && !shift.value && bowlsOf(island.value, previous.recipe)) {
       choice.value = previous.recipe
       if (!destination.value && !inCart.value && !ui.mode.value)
@@ -97,7 +104,7 @@ export function useKitchen(store, ui) {
     const token = ++serial
     if (!busy.value && !shift.value) request()
     try {
-      const ok = await scene.value.enterCart()
+      const ok = await scene.value.enterCart(store.serverNow)
       if (token === serial) inCart.value = ok
     } catch (e) {
       console.warn('厨房加载失败', e)
@@ -145,13 +152,18 @@ export function useKitchen(store, ui) {
     if (part === 'cart') return enter()
     if (!inCart.value) return
     const key = part.slice(5)
-    if (shift.value) {
-      if (!task.value || shift.value.pausedAt) return open('diner')
-      const { help, helped } = cooking(task.value, shift.value, now.value)
-      if (help && !helped && { sink: 'wash', stove: 'stir', serve: 'garnish' }[key] === help) return act(help)
-      if (['chef', 'stove', 'serve', 'sink', 'board', 'window'].includes(key))
-        return focus(key === 'chef' ? 'auto' : key)
-      return open(key === 'shelf' ? 'pantry' : 'diner')
+    if (shift.value?.pausedAt || (shift.value && !task.value)) return open('diner')
+    if (task.value) {
+      const { help } = cooking(task.value, shift.value, store.serverNow())
+      const work = {
+        sink: ['wash'],
+        board: ['cut', 'pour'],
+        stove: ['stir', 'pour', 'ladle'],
+        serve: ['garnish', 'ladle'],
+      }
+      if (help && work[key]?.includes(help)) return act(help)
+      if (['chef', 'stove', 'serve', 'sink', 'board', 'window'].includes(key)) return focus(key)
+      return open(key === 'shelf' ? 'pantry' : shift.value ? 'diner' : 'recipe')
     }
     if (key === 'chef') {
       focus('chef')
@@ -161,18 +173,15 @@ export function useKitchen(store, ui) {
     else if (['sink', 'board', 'window'].includes(key)) focus(key)
   }
   async function act(action, recipe = selected.value) {
-    if (busy.value || destination.value || transit.value || legacy.value) return
+    if (destination.value || transit.value || legacy.value) return
+    if (['wash', 'cut', 'pour', 'stir', 'heat', 'ladle', 'garnish'].includes(action)) {
+      return scene.value?.kitchenTool(action)
+    }
+    if (busy.value) return
     if (eating.value || !recipes.includes(recipe)) return
     if (action === 'watch') return focus('auto')
     if (action === 'visit' && task.value) return enter()
-    if (shift.value) {
-      const { help, helped } = cooking(task.value, shift.value, now.value)
-      if (['wash', 'stir', 'garnish'].includes(action)) {
-        if (action === help && !helped) return ui.help(action)
-        return
-      }
-      return open('diner')
-    }
+    if (shift.value) return open('diner')
     if (action === 'drink' || action === 'store') recipe = pantryOf(island.value).tableRecipe || 'carrotSoup'
     choice.value = recipe
     if (action === 'select') return
@@ -189,6 +198,17 @@ export function useKitchen(store, ui) {
     if (action === 'home' && inCart.value) return walk('home', recipe)
     const command = { start: 'COOK', eat: 'EAT', drink: 'EAT', home: 'SERVE', store: 'STORE' }[action]
     if (!command) return
+    // 吃掉最后一碗后，成功回包里已没有这份摆盘。只给用餐动画保留消费前的外观。
+    const pantry = pantryOf(island.value)
+    const supper = command === 'EAT' && {
+      recipe: recipe === 'table' ? pantry.tableRecipe : recipe,
+      garnish:
+        recipe === 'table'
+          ? pantry.tableGarnish
+          : recipe === pantry.lastGarnishRecipe
+            ? pantry.lastGarnish
+            : [],
+    }
     const token = serial
     if (!(await runLife(command, action === 'drink' ? 'table' : recipe)) || token !== serial) return
     close()
@@ -205,7 +225,7 @@ export function useKitchen(store, ui) {
       }
       if (command === 'EAT') {
         eating.value = true
-        scene.value?.serveMeal(recipe)
+        scene.value?.serveMeal(supper)
         meal = setTimeout(() => {
           eating.value = false
           choice.value = ''

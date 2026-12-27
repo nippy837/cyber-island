@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { box, contactShadows, cylinder, group, mesh, oval, randomSequence, ring, tau } from '../shapes.js'
 import { model, sides } from '../lifeShapes.js'
-import { bay } from './coast.js'
+import { shell } from './shell.js'
 import { finish, smudge } from './finish.js'
 import {
   bead,
@@ -10,7 +10,6 @@ import {
   cream,
   gilt,
   honey,
-  halo,
   paint,
   pine,
   station,
@@ -19,25 +18,7 @@ import {
   wood,
 } from './craft.js'
 
-function backdrop(night) {
-  return paint(768, 768, (ctx, w, h) => {
-    const random = randomSequence(832)
-    const sky = ctx.createRadialGradient(w * 0.45, h * 0.5, 0, w * 0.5, h * 0.5, w * 0.72)
-    sky.addColorStop(0, night ? '#446466' : '#d6e6df')
-    sky.addColorStop(0.58, night ? '#213e4a' : '#97c5c5')
-    sky.addColorStop(1, night ? '#102338' : '#5b9fae')
-    ctx.fillStyle = sky
-    ctx.fillRect(0, 0, w, h)
-    for (let i = 0; i < 85; i++) {
-      ctx.fillStyle = i % 4 ? '#f0ffff40' : '#ffe6a88f'
-      ctx.beginPath()
-      ctx.arc(random() * w, random() * h, 0.4 + random() ** 4 * 1.4, 0, tau)
-      ctx.fill()
-    }
-  })
-}
-
-function floorboards() {
+function floorboards(shadows = true) {
   return paint(1024, 768, (ctx, w, h) => {
     const rng = randomSequence(46)
     const height = h / 14
@@ -70,6 +51,7 @@ function floorboards() {
         x += length
       }
     }
+    if (!shadows) return
     // 墙脚柔和的环境遮蔽。
     for (const axis of [
       [0, 0, 0, 72],
@@ -160,31 +142,8 @@ function wall(p, width) {
   }
 }
 
-export function room(scene, ground) {
-  const day = backdrop(false)
-  const night = backdrop(true)
-  // 正交画面旋转时裁切同一片星空，横竖屏都保留星点的圆形。
-  scene.onBeforeRender = (_, __, camera) => {
-    const map = scene.background
-    if (!map || !camera.isOrthographicCamera) return
-    const aspect = (camera.right - camera.left) / (camera.top - camera.bottom)
-    map.center.set(0.5, 0.5)
-    map.repeat.set(Math.min(aspect, 1), Math.min(1 / aspect, 1))
-  }
-  const frame = model(scene, null, 0, 0, 0, (p) => {
-    box(p, walnut, 0, -0.26, 0, 6.91, 0.257, 5.24, 0.097)
-    box(p, honey, 0, -0.146, 0, 6.89, 0.041, 5.23, 0.018)
-    box(p, wood, 0, -0.078, 0, 6.93, 0.164, 5.26, 0.045)
-    box(p, honey, 0, 0.003, 2.502, 6.86, 0.044, 0.201, 0.02)
-    box(p, honey, 3.338, 0.003, 0, 0.215, 0.044, 4.99, 0.02)
-    for (const x of sides)
-      for (const z of sides) {
-        const foot = group(p, x * 3.074, -0.4, z * 2.202)
-        cylinder(foot, walnut, 0, -0.03, 0, 0.168, 0.11, 0.217)
-        ring(foot, honey, 0, -0.083, 0, 0.123, 0.012)
-      }
-  })
-  finish(scene, frame)
+export function room(ground) {
+  shell(ground, 1, floorboards(false))
   const walls = model(ground, null, 0, 0, 0, (p) => {
     wall(group(p, 0, 0, -2.42), 6.62)
     wall(group(p, -3.27, 0, 0, Math.PI / 2), 4.91)
@@ -193,10 +152,6 @@ export function room(scene, ground) {
   surface(ground, floorboards(), 0, 0.009, 0, 6.57, 4.86).rotation.x = -Math.PI / 2
   surface(ground, paper(6.54), 0, 1.99, -2.413, 6.54, 2.13)
   surface(ground, paper(4.84), -3.263, 1.99, 0, 4.84, 2.13).rotation.y = Math.PI / 2
-  contactShadows(scene, [
-    [0.28, -0.565, -0.17, 5.6, 4.35],
-    [0.11, -0.553, 0.04, 4.62, 3.6],
-  ])
   contactShadows(ground, [
     [-2.7, 0.013, 1.3, 0.94, 1.02],
     [-2.72, 0.013, -1.014, 1.07, 1.2],
@@ -207,15 +162,6 @@ export function room(scene, ground) {
     [2.33, 0.011, -1.47, 0.724, 0.631],
     ...sides.flatMap((s) => sides.map((z) => [0.148 + s * 1.003, 0.01, -1.57 + 0.332 * z, 0.174, 0.168])),
   ])
-  return {
-    sync(dark) {
-      scene.background = dark ? night : day
-    },
-    dispose() {
-      day.dispose()
-      night.dispose()
-    },
-  }
 }
 
 function drape(p, side) {
@@ -270,12 +216,12 @@ function frame(p) {
   }
 }
 
-export function windowBay(scene) {
+export function windowBay(scene, coast) {
   const root = station(scene, 'window', 0.12, -2.39, 0, frame)
-  const day = bay(false)
-  const night = bay(true)
-  const glass = surface(root, day, 0, 1.963, 0.185, 2.34, 1.519, false)
-  const beacon = halo(root, 0xffc565, -0.452, 2.096, 0.194, 0.45, 0.6)
+  const glass = new T.Mesh(new T.PlaneGeometry(2.34, 1.519), new T.MeshBasicMaterial())
+  glass.position.set(0, 1.963, 0.185)
+  root.add(glass)
+  coast.attach(1, glass)
   const snow = model(root, null, 0, 0, 0.202, (p) => {
     const random = randomSequence(410)
     for (let i = 0; i < 44; i++) {
@@ -289,21 +235,11 @@ export function windowBay(scene) {
   snow.material.side = T.FrontSide
   snow.castShadow = false
   return {
-    sync(dark) {
-      glass.material.map = dark ? night : day
-      beacon.visible = dark
-    },
     tick(time, progress) {
-      beacon.material.opacity = 0.35 + 0.31 * Math.sin(time * 0.55) ** 6
       snow.visible = progress > 0
       snow.material.opacity = Math.sin(Math.PI * progress)
       snow.position.y = -0.21 * progress
       snow.position.x = 0.043 * Math.sin(time * 2.1)
-    },
-    dispose() {
-      // 正在显示的那张贴图已随玻璃材质一起释放。
-      const other = glass.material.map === day ? night : day
-      other.dispose()
     },
   }
 }

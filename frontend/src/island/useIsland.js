@@ -50,7 +50,13 @@ export function useIsland() {
   }
 
   function life(type, value = '') {
-    const details = type === 'AVATAR' ? { avatar: value } : ['CAT_LOOK', 'CAT_PIN'].includes(type) ? { catLook: value } : { value }
+    if (type === 'WORK') return play('life', { type, work: value })
+    const details =
+      type === 'AVATAR'
+        ? { avatar: value }
+        : ['CAT_LOOK', 'CAT_PIN'].includes(type)
+          ? { catLook: value }
+          : { value }
     return play('life', { type, ...details })
   }
 
@@ -181,6 +187,8 @@ export function useIsland() {
   })
   return {
     capture,
+    // 操作按钮与三维厨房共用同一服务端校时。每秒更新的 now 只驱动普通倒计时。
+    serverNow: () => Date.now() + skew,
     island,
     now,
     busy,

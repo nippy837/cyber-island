@@ -35,15 +35,37 @@ export function recipeOf(island, key) {
   if (rule) return rule
   // 老存档离线时仅显示已有名称，售价和奖励均以在线规则为准。
   if (key === 'tomatoSoup' || key === 'pumpkinSoup')
-    return { name: key === 'tomatoSoup' ? '阳光番茄汤' : '奶香南瓜浓汤', method: '炖煮', seconds: '—', bond: '—' }
+    return {
+      name: key === 'tomatoSoup' ? '阳光番茄汤' : '奶香南瓜浓汤',
+      method: '炖煮',
+      seconds: '—',
+      bond: '—',
+    }
   return { name: '暖心胡萝卜汤', seconds: 32, bond: 3, method: '炖煮' }
 }
 
-// 镜头沿用同一套动作，协作窗口则按服务端当前订单的实际起止时间计算。
+// 接手和计时奖励只改变剩余时间，已走过的演出不会倒放。
+export function jobProgress(job, now) {
+  const at = job.work?.at ?? job.startedAt
+  const start = job.work?.progress ?? 0
+  const elapsed = Math.max(0, now - at)
+  return Math.min(1, start + ((1 - start) * elapsed) / Math.max(1, job.readyAt - at))
+}
+
+const tasks = [
+  [3, 7, 'wash', '搓洗'],
+  [7, 12, 'cut', '切菜'],
+  [12, 15, 'pour', '下锅'],
+  [15, 23, 'stir', '搅拌'],
+  [26, 28.5, 'ladle', '盛汤'],
+  [28.5, 30.5, 'garnish', '摆盘'],
+]
+export const actionAt = (t) => tasks.find(([start, end]) => start <= t && t < end)
+
 export function cooking(job, shift, now) {
   if (!job) return {}
   const at = shift?.pausedAt || now
-  const progress = Math.max(0, Math.min(1, (at - job.startedAt) / (job.readyAt - job.startedAt)))
+  const progress = jobProgress(job, at)
   const [start, label] = stepAt(progress * duration)
   const step =
     start === 3
@@ -52,17 +74,16 @@ export function cooking(job, shift, now) {
         ? '切小块'
         : label
   const left = Math.max(0, Math.ceil((job.readyAt - at) / 1000))
-  const guest = shift?.guests?.find((g) => g.phase === 'cook')
-  if (!guest || shift.pausedAt || at >= guest.until) return { left, step, progress }
-  const part = (at - guest.since) / (guest.until - guest.since)
-  const help = part < 0.34 ? 'wash' : part < 0.82 ? 'stir' : 'garnish'
-  const prompt =
-    help === 'wash'
-      ? '帮忙洗菜'
-      : help === 'stir'
-        ? '搅一搅'
-        : job.recipe === 'pumpkinSoup'
-          ? '点缀奶油'
-          : '点缀香草'
-  return { left, step, progress, help, prompt, helped: guest.helped?.includes(help) }
+  const task = !shift?.pausedAt && actionAt(progress * duration)
+  if (!task) return { left, step, progress }
+  const [, , help, prompt] = task
+  return {
+    left,
+    step: help === 'ladle' ? '舀起热汤' : step,
+    progress,
+    help,
+    prompt,
+    helped: job.work?.helped?.includes(help),
+    heated: job.work?.helped?.includes('heat'),
+  }
 }

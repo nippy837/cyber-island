@@ -6,7 +6,7 @@ const middle = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
 export function cameraInput(
   canvas,
   signal,
-  { view, invalidate, onDrag, hit, tap, editor, project, beginEdit, beginStroke, reduced }
+  { view, invalidate, onDrag, hit, tap, editor, project, beginEdit, beginStroke, beginTool, reduced }
 ) {
   const contacts = new Map()
   let hold, drag, pinch, safariScale
@@ -14,23 +14,25 @@ export function cameraInput(
     canvas.addEventListener(type, handler, { signal, passive: false })
   }
 
-  function point(e) {
-    const rect = canvas.getBoundingClientRect()
+  function point(e, rect = canvas.getBoundingClientRect()) {
     // 部分触控板的 GestureEvent 没有坐标，此时围绕当前画面中心缩放。
     return {
       x: Number.isFinite(e.clientX) ? e.clientX - rect.left : canvas.clientWidth * 0.5,
       y: Number.isFinite(e.clientY) ? e.clientY - rect.top : view().centerY,
+      at: e.timeStamp,
     }
   }
 
   function cancel() {
     clearTimeout(hold)
+    drag?.tool?.end(null, true)
     contacts.clear()
     drag = pinch = safariScale = null
   }
 
   function startPinch() {
     clearTimeout(hold)
+    drag?.tool?.end(null, true)
     drag = pinch = null
     if (contacts.size !== 2) return
     const [a, b] = contacts.values()
@@ -63,6 +65,15 @@ export function cameraInput(
     if (mode === 'edit') {
       if (editor.current().id === editor.target(hit(start)?.part)) drag.offset = editOffset(start)
     } else if (drag.tap) {
+      if (!e.altKey && !e.shiftKey && !e.ctrlKey) {
+        // 工具独占第一根手指。从第二指落下到最后一指松开，全程只操作镜头。
+        const tool = beginTool?.(start, e.pointerType)
+        if (tool) {
+          drag.tool = tool
+          invalidate()
+          return
+        }
+      }
       // 普通触摸不需要在按下时遍历整个场景。真正开始长按时才拾取物件。
       hold = setTimeout(() => {
         if (!drag || drag.moved) return
@@ -116,14 +127,25 @@ export function cameraInput(
   listen('pointermove', (e) => {
     const previous = contacts.get(e.pointerId)
     if (!previous) return
-    const next = point(e)
+    const rect = canvas.getBoundingClientRect()
+    const next = point(e, rect)
     contacts.set(e.pointerId, next)
     if (pinch) return movePinch()
     if (!drag) return
+    if (drag.tool) {
+      const samples = e.getCoalescedEvents?.()
+      if (samples?.length) for (const sample of samples) drag.tool.move(point(sample, rect))
+      else drag.tool.move(next)
+      invalidate()
+      return
+    }
     if (drag.mode === 'stroke') {
       const span = Math.min(105, canvas.clientWidth * 0.23)
       const direction = (next.x - drag.start.x) / span
-      drag.stroke(Math.max(-1, Math.min(1, direction)))
+      drag.stroke(
+        Math.max(-1, Math.min(1, direction)),
+        Math.max(-1, Math.min(1, (next.y - drag.start.y) / span))
+      )
       return
     }
     let from = previous
@@ -173,6 +195,11 @@ export function cameraInput(
     }
     const end = drag
     drag = null
+    if (end?.tool) {
+      end.tool.end(canceled ? null : point(e), canceled)
+      invalidate()
+      return
+    }
     if (!end || canceled) return
     const last = point(e)
     if (end.moved) {
@@ -186,7 +213,7 @@ export function cameraInput(
     }
     if (!end.tap || distance(last, end.start) >= 5) return
     if (editor.active()) editor.move(e)
-    else tap(last, e.pointerType)
+    else tap({ x: last.x, y: last.y }, e.pointerType)
   }
   listen('pointerup', (e) => release(e, false))
   listen('pointercancel', (e) => release(e, true))
@@ -222,5 +249,6 @@ export function cameraInput(
     safariScale = null
   })
   window.addEventListener('blur', cancel, { signal })
+  signal.addEventListener('abort', cancel, { once: true })
   return cancel
 }

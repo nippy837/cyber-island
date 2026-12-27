@@ -75,7 +75,7 @@ const furniture = computed(() =>
 </script>
 
 <template>
-  <div class="room-card" v-if="page === 'kitchen'">
+  <div class="room-card home-kitchen" v-if="page === 'kitchen'">
     <div class="art"><Soup :size="46" /></div>
     <strong>{{ level < 2 ? '花园小屋有一间厨房' : '给' + island.life.catName + '煮碗蔬菜汤' }}</strong>
     <small>1 份菜 · 亲密 +2　现有 {{ island.farm.produce }} 份菜</small>
@@ -170,5 +170,25 @@ const furniture = computed(() =>
   .room-card strong { margin-top: 0 }
   .budget, .room-card .primary { margin-top: 10px }
   .room-card .help { margin-top: 0 }
+}
+/* 炉前顺手操作，面板贴近屏幕边缘，给汤锅留出视线。 */
+:global(main.indoor dialog:has(.body:not(.page-leave-active) .home-kitchen)::backdrop) { background:#471d090e }
+:global(main.indoor .home-kitchen .art) { display:none }
+.home-kitchen .between { margin-top:9px }
+@media (orientation:landscape) and (min-width:550px) {
+  :global(main.indoor dialog:has(.body:not(.page-leave-active) .home-kitchen)) {
+    margin:auto max(12px,env(safe-area-inset-right)) auto auto;
+    width:clamp(212px,32vw,334px);
+    border-radius:26px;
+    background:color-mix(in srgb,var(--bg-grouped) 95%,transparent);
+  }
+  :global(main.indoor dialog:has(.body:not(.page-leave-active) .home-kitchen)::after) { display:none }
+  :global(main.indoor dialog:has(.body:not(.page-leave-active) .home-kitchen) .body) { padding:0 13px 14px }
+  .home-kitchen .pill { padding:0 9px; font-size:.85rem }
+}
+@media (max-height:660px) {
+  .home-kitchen strong { font-size:1.01rem; margin:0 0 3px }
+  .home-kitchen .primary { margin:8px 0 0; min-height:44px }
+  .home-kitchen .between { margin-top:5px }
 }
 </style>

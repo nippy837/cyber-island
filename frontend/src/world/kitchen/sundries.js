@@ -292,6 +292,33 @@ function copper(room) {
   }
 }
 
+// 长短不同的枝条垂在铜锅前方，合并到置物架已有的批次中。
+function hangingMint(root) {
+  herbs(root, -0.42, 2.087, -0.951, 0.85)
+  for (const [x, n] of [
+    [-0.52, 5],
+    [-0.41, 8],
+    [-0.303, 4],
+  ]) {
+    const vine = group(root, x, 2.074, -0.724)
+    const path = [
+      [0, 0.091, -0.183],
+      [0, 0.046, -0.04],
+    ]
+    for (let i = 0; i <= n; i++) {
+      const dx = 0.028 * Math.cos(i * 1.33),
+        y = -0.059 * i,
+        z = 0.019 * i
+      path.push([dx, y, z])
+      const size = 0.111 - 0.005 * i
+      const angle = (i % 2 ? -1 : 1) * (2.34 + 0.25 * Math.cos(x * 7 + i))
+      leaf(vine, [0x94ae32, 0x4d841d, 0x86a01b, 0x54891c][i % 4], dx, y, z, size, size * 0.394, angle, 0.27)
+      leaf(vine, 0xb8c544, dx, y, z + 0.001, size * 0.7, size * 0.034, angle, 0.29)
+    }
+    pipe(vine, 0x639122, path, 0.004)
+  }
+}
+
 export function kitchenShelves(room, back) {
   const { timber, details, glaze } = room
   board(timber, 0x56371e, 0, 0.244, -0.934, 4.527, 0.474, 0.448)
@@ -320,6 +347,7 @@ export function kitchenShelves(room, back) {
   vessel(glaze, -1.134, 2.087, -0.918, 1.335, true)
   vessel(glaze, -0.829, 2.087, -0.914, 1.169)
   herbs(details, -1.726, 2.087, -0.944, 1.2)
+  hangingMint(details)
   const vase = at(glaze, -0.914, 0.689, -0.909)
   mesh(
     vase,
@@ -420,7 +448,7 @@ export function produceBasket(room, x, y, z) {
   ring(basket, 0xcc762c, 0, 0.198, 0, 0.196, 0.013)
   // 中央留给当次取出的整果，篮口的矮叶不挡住猫爪。
   for (let i = 0; i < 8; i++) {
-    const root = group(basket, 0, 0.194, 0, i * tau / 8)
+    const root = group(basket, 0, 0.194, 0, (i * tau) / 8)
     const tomato = i % 2 === 0
     const veg = group(root, 0, 0, 0.132)
     veg.rotation.x = 0.63

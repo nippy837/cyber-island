@@ -1,4 +1,5 @@
 <script setup>
+import { ref } from 'vue'
 import { ChevronRight, RotateCcw } from '@lucide/vue'
 import { displayMode, qualities, setDisplayMode } from './display.js'
 import { seasons, skies } from '../weather/weather.js'
@@ -14,6 +15,22 @@ defineProps({
   weatherNow: Object,
   sound: Boolean,
 })
+const vibrates = typeof navigator.vibrate === 'function'
+const touches = ref(false)
+try {
+  touches.value = localStorage.getItem('island-contact') === '1'
+} catch {
+  /* 隐私窗口 */
+}
+function contact() {
+  try {
+    localStorage.setItem('island-contact', touches.value ? '0' : '1')
+    touches.value = !touches.value
+    if (touches.value) navigator.vibrate(9)
+  } catch {
+    touches.value = false
+  }
+}
 const emit = defineEmits(['open', 'sound', 'motion', 'reset'])
 </script>
 
@@ -54,6 +71,9 @@ const emit = defineEmits(['open', 'sound', 'motion', 'reset'])
       </div>
     </div>
     <button role="switch" :aria-checked="sound" @click="emit('sound')">自然声和提示音<i></i></button>
+    <button v-if="vibrates" role="switch" :disabled="calm" :aria-checked="touches && !calm" @click="contact">
+      切菜时轻振反馈<i></i>
+    </button>
     <button role="switch" :disabled="noMotion" :aria-checked="calm" @click="emit('motion')">
       减少动态效果{{ noMotion ? '（跟随系统）' : '' }}<i></i>
     </button>

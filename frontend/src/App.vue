@@ -12,9 +12,12 @@ import {
   Fish,
   Hand,
   Crosshair,
+  Maximize,
+  Minimize,
   Plus,
   Minus,
 } from '@lucide/vue'
+import { useWork } from './kitchen/useWork.js'
 import { useIsland } from './island/useIsland.js'
 import { useSheet } from './shell/useSheet.js'
 import { usePreferences } from './shell/usePreferences.js'
@@ -32,6 +35,7 @@ import DiningPanel from './restaurant/DiningPanel.vue'
 import { useRestaurant } from './restaurant/useRestaurant.js'
 import { useKitchen } from './kitchen/useKitchen.js'
 import { isWorking } from './kitchen/pantry.js'
+import TableHands from './restaurant/TableHands.vue'
 import KitchenDock from './kitchen/KitchenDock.vue'
 import PantryPanel from './kitchen/PantryPanel.vue'
 import { useHome } from './home/useHome.js'
@@ -64,6 +68,8 @@ import RewardPanel from './wallet/RewardPanel.vue'
 import WalletPanel from './wallet/WalletPanel.vue'
 
 const store = useIsland()
+const { hint, onWork, onInstruction } = useWork(store)
+const immersive = ref(false)
 const {
   island,
   now,
@@ -148,6 +154,8 @@ const {
   error,
   bubble,
   notify,
+  onWork,
+  onInstruction,
   onTalk: (...args) => handleScene(...args),
   onGarden: (...args) => garden(...args),
   onPick: (...args) => pickApple(...args),
@@ -199,8 +207,7 @@ const home = useHome(store, {
 })
 const { indoor, task, heart, showSave, floor } = home
 const kitchen = useKitchen(store, {
-  help: kind => dining.help(kind),
-  outdoor: recipe => dining.outdoor(recipe),
+  outdoor: (recipe) => dining.outdoor(recipe),
   scene,
   home,
   close,
@@ -215,7 +222,30 @@ const kitchen = useKitchen(store, {
   mode,
 })
 const { inCart, transit, eating } = kitchen
-const dining = useRestaurant(store, { scene, open, close, notify, say, sound, home, destination, inCart, exit:kitchen.exit })
+// 进入沉浸观察会移除原按钮，让键盘留在当前画布，Esc 可随时恢复界面。
+watch(immersive, (active) => {
+  if (active) nextTick(() => canvas.value?.focus({ preventScroll: true }))
+})
+watch(
+  [inCart, indoor],
+  () => {
+    immersive.value = false
+    hint.value = ''
+  },
+  { flush: 'sync' }
+)
+const dining = useRestaurant(store, {
+  scene,
+  open,
+  close,
+  notify,
+  say,
+  sound,
+  home,
+  destination,
+  inCart,
+  exit: kitchen.exit,
+})
 function look(id) {
   if (id==='food'|| id.startsWith('guest:')) {
     if(inCart.value)kitchen.exit()
@@ -287,7 +317,10 @@ const trip = useTrip(store, { scene, destination, crossSea, sailHome, sound, not
 function handleScene(part, point) {
   if (mode.value || !current.value || transit.value) return
   if (part === 'cart' || part.startsWith('cart:')) return kitchen.interact(part, point)
-  if (indoor.value && part === 'room:table') return open('recipe')
+  if (indoor.value && part === 'room:table') {
+    home.observe('table', true)
+    return open('recipe')
+  }
   if (indoor.value) {
     if (part.startsWith('room:')) return home.interact(part.slice(5))
     return
@@ -501,6 +534,7 @@ function open(id, plot = null) {
   if (id === 'cart' || (id === 'pet' && isWorking(island.value))) return kitchen.enter()
   if (id === 'cookTrip') return kitchen.walk('food')
   if (inCart.value && ['edit', 'explore', 'friends'].includes(id)) kitchen.exit()
+  if (id === 'kitchen' && indoor.value && island.value?.life.houseLevel >= 2) home.observe('stove', true)
   if (id === 'aquarium') {
     clearFeedback()
     if (indoor.value) home.observe('aquarium', true)
@@ -622,12 +656,14 @@ async function action(type, value, message, stay = false, extras) {
       focused: !!mode,
       indoor,
       cooking: inCart,
+      immersive,
+      handling: !!hint,
     }"
     :inert="!!sailing"
     @pointerdown.capture="pointerControls = true"
     @keydown.capture="pointerControls = false"
-    @keydown="home.keyRoom"
-    @keydown.esc="inCart && !dialog?.open && kitchen.exit()"
+    @keydown="!immersive && home.keyRoom($event)"
+    @keydown.esc="!dialog?.open && (immersive ? (immersive = false) : inCart && kitchen.exit())"
   >
     <canvas
       v-show="!fallback"
@@ -731,7 +767,16 @@ async function action(type, value, message, stay = false, extras) {
       </button>
     </div>
 
-    <aside v-if="loaded" aria-label="视角">
+    <button
+      v-if="immersive"
+      class="glass round resume-ui"
+      aria-label="显示界面"
+      title="显示界面"
+      @click="immersive = false"
+    >
+      <Minimize />
+    </button>
+    <aside v-if="loaded && !immersive" aria-label="视角">
       <Transition name="notify">
         <button
           v-if="company && !indoor && !inCart && !transit"
@@ -761,6 +806,15 @@ async function action(type, value, message, stay = false, extras) {
       >
         <ScanSearch v-if="inCart || indoor" /><MapIcon v-else />
       </button>
+      <button
+        v-if="inCart || indoor"
+        class="glass round immersive-button"
+        title="沉浸观察"
+        aria-label="沉浸观察"
+        @click="immersive = true"
+      >
+        <Maximize />
+      </button>
       <button class="glass round" title="拍张照片" aria-label="拍张照片" @click="snapshot">
         <Camera />
       </button>
@@ -786,10 +840,11 @@ async function action(type, value, message, stay = false, extras) {
       />
     </Transition>
     <KitchenDock
+      :hint="hint"
       :chosen="kitchen.selected.value"
       v-if="(inCart || transit) && island"
       :island="island"
-      :now="now"
+      :clock="store.serverNow"
       :offline="offline"
       :busy="busy"
       :notice="toast"
@@ -801,8 +856,15 @@ async function action(type, value, message, stay = false, extras) {
       @finish="kitchen.finish"
       @refresh="request()"
     />
+    <TableHands
+      v-if="own && !indoor && !inCart && !transit && !mode && !editing && !destination && dining.shift.value"
+      :shift="dining.shift.value"
+      :hint="hint"
+      @choose="dining.help"
+      @cancel="scene.focusArea('food')"
+    />
     <IslandDock
-      v-else
+      v-if="!inCart && !transit"
       :indoor="indoor"
       :task="task"
       :show-save="showSave"
@@ -910,6 +972,7 @@ async function action(type, value, message, stay = false, extras) {
               v-else-if="panel === 'lens'"
               :island="current"
               :indoor="indoor"
+              :floor="floor"
               :motion="scene?.motion"
               :visiting="visiting"
               @look="look"
@@ -1115,3 +1178,43 @@ async function action(type, value, message, stay = false, extras) {
     </dialog>
   </main>
 </template>
+
+<style>
+main.immersive > :not(canvas, .resume-ui, dialog) {
+  visibility: hidden;
+  pointer-events: none;
+}
+main .resume-ui {
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  top: max(12px, env(safe-area-inset-top));
+  opacity: 0.46;
+  z-index: 4;
+}
+main .resume-ui:hover,
+main .resume-ui:focus {
+  opacity: 1;
+}
+main.handling aside > :not(.lens-button, [aria-label='恢复视角'], .immersive-button) {
+  display: none;
+}
+@media (max-width: 610px) and (orientation: portrait) {
+  main.cooking aside {
+    display: flex;
+    top: max(12px, env(safe-area-inset-top));
+    bottom: auto;
+    right: max(12px, env(safe-area-inset-right));
+    flex-flow: row-reverse wrap;
+    width: min(54vw, 244px);
+    justify-content: flex-start;
+    align-content: flex-start;
+    pointer-events: none;
+  }
+  main.cooking aside > * {
+    pointer-events: auto;
+  }
+  main.cooking aside .zoom {
+    flex-direction: row;
+  }
+}
+</style>

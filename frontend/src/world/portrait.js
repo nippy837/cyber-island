@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { buildStudio } from './interior/studio.js'
 import { createTraveler } from './traveler.js'
 import { contactShadows } from './shapes.js'
 import { displayMode } from '../shell/display.js'
@@ -11,7 +12,7 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 const middle = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
 
 // 与出行共用同一套骨架和服饰。构图在角色空间中插值，双指开合可以锁住正在看的细节。
-export function createPortrait(canvas) {
+export function createPortrait(canvas, wardrobe = false) {
   const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' })
   const quality = createQuality(displayMode.value)
   const scene = new T.Scene()
@@ -35,6 +36,7 @@ export function createPortrait(canvas) {
     '#874e25'
   )
   shadow.material.opacity = 0.79
+  const winter = wardrobe && buildStudio(scene)
   const traveler = createTraveler(scene)
   const events = new AbortController()
   const { signal } = events
@@ -63,7 +65,7 @@ export function createPortrait(canvas) {
   const view = home(),
     goal = home()
   const keys = Object.keys(view)
-  const baseScale = () => Math.min(canvas.clientWidth / 0.91, canvas.clientHeight / (human ? 1.12 : 0.944))
+  const baseScale = () => Math.min(canvas.clientWidth / (wardrobe ? 0.838 : 0.91), canvas.clientHeight / (human ? 1.12 : 0.944))
 
   function schedule() {
     if (!disposed && !frame && !document.hidden) frame = requestAnimationFrame(draw)
@@ -92,7 +94,7 @@ export function createPortrait(canvas) {
   }
   function limit() {
     goal.zoom = clamp(goal.zoom, 1, 8)
-    goal.pitch = clamp(goal.pitch, -0.73, 1.12)
+    goal.pitch = clamp(goal.pitch, wardrobe ? -0.145 : -0.73, 1.12)
     goal.x = clamp(goal.x, -0.52, 0.52)
     goal.y = clamp(goal.y, 0.015, 0.9)
   }
@@ -142,7 +144,7 @@ export function createPortrait(canvas) {
     }
     const ratio = Math.min(
       quality.ratio(Math.max(1.65, devicePixelRatio || 1), w * h),
-      Math.sqrt(1_400_000 / (w * h))
+      Math.sqrt((wardrobe ? 2_100_000 : 1_400_000) / (w * h))
     )
     const width = Math.round(w * ratio),
       height = Math.round(h * ratio)
@@ -284,6 +286,12 @@ export function createPortrait(canvas) {
     show,
     reset: () => show(),
     showTail: () => show('tail'),
+    holiday(visible) {
+      if (winter && winter.visible !== visible) {
+        winter.visible = visible
+        schedule()
+      }
+    },
     smile(value) {
       happy = value
       schedule()
@@ -310,6 +318,7 @@ export function createPortrait(canvas) {
       traveler.dispose?.()
       shadow.dispose()
       scene.traverse((obj) => {
+        if (obj.isInstancedMesh && obj !== shadow) obj.dispose()
         obj.geometry?.dispose()
         obj.material?.map?.dispose()
         obj.material?.dispose()

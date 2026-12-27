@@ -9,6 +9,7 @@ import com.nippy.island.home.IslandVO;
 import com.nippy.island.home.model.CatLook;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.kitchen.KitchenService;
+import com.nippy.island.kitchen.WorkGesture;
 import com.nippy.island.life.LifeDTO;
 import com.nippy.island.life.LifeService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -38,12 +39,12 @@ public class TrialController {
     private final ObjectMapper mapper;
 
     enum Action {
-        PLANT, HARVEST, PICK_APPLE, BUY, TOGGLE, PET, UPGRADE, SOUP, GUIDE, COOK, SERVE, STORE, EAT, OPEN, PAUSE, RESUME_SHIFT, CLOSE, TICK, HELP,
+        PLANT, HARVEST, PICK_APPLE, BUY, TOGGLE, PET, UPGRADE, SOUP, GUIDE, COOK, SERVE, STORE, EAT, OPEN, PAUSE, RESUME_SHIFT, CLOSE, TICK, HELP, WORK,
         CAT_LOOK, CAT_PIN, CAT_APPLY, CAT_UNPIN,
         VOYAGE, CHOOSE, LAND, FISH_FEED, TANK_PLACE, TANK, UNTANK
     }
 
-    record Command(Action type, String value, Integer plot, CatLook catLook, Long revision) {
+    record Command(Action type, String value, Integer plot, CatLook catLook, Long revision, WorkGesture work) {
     }
 
     static IslandEntity current(HttpSession session) {
@@ -131,12 +132,12 @@ public class TrialController {
                 ShopService.buy(island, value);
             }
             case TOGGLE -> ShopService.toggle(island, value);
-            case UPGRADE, PET, SOUP, GUIDE, COOK, SERVE, STORE, EAT, OPEN, PAUSE, RESUME_SHIFT, CLOSE, TICK, HELP, CAT_LOOK, CAT_PIN, CAT_APPLY, CAT_UNPIN,
+            case UPGRADE, PET, SOUP, GUIDE, COOK, SERVE, STORE, EAT, OPEN, PAUSE, RESUME_SHIFT, CLOSE, TICK, HELP, WORK, CAT_LOOK, CAT_PIN, CAT_APPLY, CAT_UNPIN,
                  VOYAGE, CHOOSE, LAND, FISH_FEED, TANK_PLACE, TANK, UNTANK -> {
                 require(command.type() != Action.VOYAGE || "tide".equals(value), "试玩可以去潮汐湾");
                 require(command.type() != Action.UPGRADE || island.getLife().getHouseLevel() < 2, "注册后可以继续扩建");
                 LifeService.apply(island, new LifeDTO(LifeDTO.Type.valueOf(command.type().name()),
-                        value, null, command.catLook(), command.revision()), now);
+                        value, null, command.catLook(), command.revision(), command.work()), now);
             }
         }
     }

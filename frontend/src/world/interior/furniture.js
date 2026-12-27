@@ -355,6 +355,7 @@ export function friend(scene) {
   contactShadows(bowl, [[0, 0, 0, 0.27]])
   const cat = place(anchor, makeKitten(), 0, 0, 0)
   cat.scale.setScalar(scale)
+  anchor.userData.head = cat.userData.rig.head
   const hearts = sides.map((s) => {
     const heart = new T.Shape()
     heart.moveTo(0, -0.073)

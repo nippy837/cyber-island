@@ -6,6 +6,8 @@ import { kitchen } from './interior/upgrades.js'
 import { upperFloor } from './interior/upper.js'
 import { stairway } from './interior/stairs.js'
 import { fishTable } from './interior/fishTable.js'
+import { createSightlines } from './interior/visibility.js'
+import { createHomeWindow } from './interior/coast.js'
 import { room, windowBay } from './interior/room.js'
 
 // 和室外共享相机、渲染器及时间轴。家具只负责展示，收益和穿搭始终取自岛主存档。
@@ -14,13 +16,15 @@ export function createInterior() {
   // 把静态场景拆到空闲帧准备。玩家立即进门时同步补完余下步骤，不等待计时器。
   const ground = new T.Group()
   scene.add(ground)
-  let house, bay, furnishings, cat, holiday, tank, stove, stairs
+  const coast = createHomeWindow()
+  const sight = createSightlines(scene)
+  let bay, furnishings, cat, holiday, tank, stove, stairs
   let state,
     floor = 1
   const floors = [null, { root: ground }]
   const pending = [
-    () => (house = room(scene, ground)),
-    () => (bay = windowBay(ground)),
+    () => room(ground),
+    () => (bay = windowBay(ground, coast)),
     () => (furnishings = furniture(ground)),
     () => (cat = friend(scene)),
     () => (holiday = festival(ground)),
@@ -53,8 +57,11 @@ export function createInterior() {
   // 楼层按扩建进度开放。换回旧屋顶不能把原有家具或鱼缸藏掉。
   function refresh() {
     cat.configure(state, floor, dark, tank)
-    if (floor > 1) return floors[floor].sync(state, dark)
-    bay.sync(dark)
+    if (floor > 1) {
+      floors[floor].sync?.(state)
+      sight.refresh()
+      return
+    }
     const spot = fishSpots[fishPlacement(state)]
     furnishings.arrange(spot)
     tank.sync(state, spot)
@@ -62,6 +69,7 @@ export function createInterior() {
     if (level >= 3) stairs ??= stairway(ground, true)
     if (stove) stove.root.visible = level >= 2
     if (stairs) stairs.visible = level >= 3
+    sight.refresh()
   }
   function sync(snapshot, night) {
     while (pending.length) prepare()
@@ -69,7 +77,6 @@ export function createInterior() {
     dark = !!night
     if (!level) dusk = Number(dark)
     level = state.life?.houseLevel ?? 1
-    house.sync(dark)
     cat.sync(state)
     if (floor > count()) setFloor(1)
     else refresh()
@@ -82,6 +89,8 @@ export function createInterior() {
     if (
       [
         'cat',
+        'face',
+        'window',
         'pet',
         'gift',
         'harvest',
@@ -94,12 +103,13 @@ export function createInterior() {
         'nap',
         'lamp',
         'sofa',
+        'rest',
         'up',
         'down',
       ].includes(key)
     )
       return floor
-    if (floor === 2 && (key === 'window' || key === 'diary')) return floor
+    if (floor === 2 && key === 'diary') return floor
     if (key === 'scope' || key === 'radio') return 2
     if (key === 'greenhouse' || key === 'grow') return 3
     return 1
@@ -110,7 +120,7 @@ export function createInterior() {
     if (floor === next) return true
     if (!floors[next]) {
       const root = new T.Group()
-      floors[next] = { root, ...upperFloor(root, next) }
+      floors[next] = { root, ...upperFloor(root, next, coast) }
     }
     scene.remove(floors[floor].root)
     floor = next
@@ -138,7 +148,7 @@ export function createInterior() {
     return 0
   }
 
-  function tick(time, dt, still) {
+  function tick(time, dt, still, subject) {
     now = time
     if (still) last.clear()
     const ease = still ? 1 : 1 - Math.exp(-dt * 7)
@@ -156,10 +166,11 @@ export function createInterior() {
       if (stove?.root.visible) stove.tick(t, progress)
     } else floors[floor].tick(t, progress, glow)
 
-    cat.tick(t, dt, still)
+    cat.tick(t, dt, still, subject)
   }
 
   function dispose() {
+    coast.dispose()
     const assets = new Set()
     const gather = (obj) => {
       if (obj.geometry) assets.add(obj.geometry)
@@ -173,12 +184,12 @@ export function createInterior() {
     for (const asset of assets) asset.dispose()
     for (const surface of floors) surface?.dispose?.()
     tank?.dispose?.()
-    house?.dispose()
-    bay?.dispose()
   }
 
   return {
     scene,
+    coast,
+    visibility: sight.update,
     prepare,
     sync,
     react,

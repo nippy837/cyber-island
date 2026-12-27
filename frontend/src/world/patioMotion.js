@@ -56,6 +56,7 @@ function props(cat) {
     for (let j = -2; j <= 2; j++)
       box(p, 0xc37b37, 0, 0.015, j * 0.055, 2 * Math.sqrt(0.029 - j * j * 0.003), 0.001, 0.002)
   })
+  tray.name = 'patio:tray'
   const mug = model(rack, 'cat', 0, 0, 0, (p) => {
     cylinder(p, ivory, 0, 0, 0, 0.083, 0.07, 0.13)
     ring(p, 0x5a9873, 0, 0.063, 0, 0.079, 0.008)
@@ -71,7 +72,7 @@ function props(cat) {
     o.raycast = () => {}
   })
   rack.visible = false
-  return (kind, t, recipe, progress = 0) => {
+  return (kind, t, recipe, progress = 0, assistance, garnish) => {
     const withTray = kind === 'deliver' || kind === 'collect'
     const eating = kind === 'eat'
     const apple = kind === 'apple' || kind === 'pick'
@@ -95,12 +96,16 @@ function props(cat) {
     const z = withTray ? 0.37 + 0.102 * lean : 0.258 + 0.019 * sip
     rack.position.set(0, y, z)
     rack.rotation.set(-tilt * 0.41, 0, 0.027 * sin(t * 6))
+    if (kind === 'deliver') {
+      rack.rotation.z += 0.105 * (assistance?.tilt || 0)
+      rack.position.y += 0.026 * Math.abs(assistance?.tilt || 0)
+    }
     if (kind === 'clean') rack.position.set(0.13 * sin(t * 11), 0.434, 0.493 + 0.053 * cos(t * 7))
     if (cup.bowl.visible) {
       cup.recipe?.(recipe)
       cup.bowl.scale.setScalar(withTray ? 0.83 : 0.74)
       cup.bowl.position.set(0, withTray ? 0.024 : -0.044, 0)
-      cup.fill(kind === 'collect' ? 0 : eating ? 1 - smooth(t, 1.5, 5.5) : 1, t, 0.66)
+      cup.fill(kind === 'collect' ? 0 : eating ? 1 - smooth(t, 1.5, 5.5) : 1, t, 0.66, 1, garnish)
     }
     if (apple) fruit.scale.setScalar(0.726 * (kind === 'apple' ? 1 - smooth(t, 2.4, 5.4) : 1))
     for (const { paw, side, end } of rig.paws)
@@ -177,7 +182,8 @@ function destination(anchors, id, index, action) {
 
 export function createPatioMotion(cat, shadow, actor, anchors, nav, settle) {
   const rig = cat.userData.rig
-  let dress,
+  let assistance,
+    dress,
     hands,
     state,
     task,
@@ -206,7 +212,8 @@ export function createPatioMotion(cat, shadow, actor, anchors, nav, settle) {
       .filter((g) => !['arrive', 'menu'].includes(g.phase))
       .map((g) => seat(anchors, 'foodTable' + g.table, g.seat))
     // 狭窄的老布局可能只剩一条通道，先绕开椅背，再退回已校验的家具通道。
-    const path = nav.around(seated, () => pathOf(nav, cat.position, target)) ||
+    const path =
+      nav.around(seated, () => pathOf(nav, cat.position, target)) ||
       (seated.length && pathOf(nav, cat.position, target))
     if (!path) return false
     if (task?.action === 'pick') anchors[task.id].rotation.z = 0
@@ -245,7 +252,15 @@ export function createPatioMotion(cat, shadow, actor, anchors, nav, settle) {
     const { target, path, walk, action, id, recipe, job } = task
     task.age = job ? max(0, (clock - job.start) / 1000) : task.age + dt
     const age = task.age
-    const u = still ? 1 : Math.min(1, age / walk)
+    let u = still ? 1 : Math.min(1, age / walk)
+    if (action === 'deliver' && job) {
+      const steer = assistance?.kind === 'deliver' ? assistance : null
+      const prev = job.guide || 0
+      const lead = steer ? Math.min(0.98, steer.progress) : 0
+      job.guide = lerp(prev, max(lead, prev), still ? 1 : 1 - Math.exp(-dt * 5.3))
+      u = max(u, job.guide)
+      if (steer) steer.tilt = lerp(steer.tilt || 0, (lead - job.guide) * 2.4, 1 - Math.exp(-dt * 9))
+    }
     const step = u * (1 + 0.17 * (1 - u) * (2 * u - 1))
     const point = path.at(step)
     const t = max(0, age - task.duration),
@@ -302,7 +317,7 @@ export function createPatioMotion(cat, shadow, actor, anchors, nav, settle) {
     } else if (job) {
       const progress = age / task.duration
       kind = job.prop || ''
-      if (kind === 'clean' && u < 0.95) kind = ''
+      if (kind === 'clean' && (u < 0.95 || assistance?.kind === 'clean')) kind = ''
       if (kind === 'clean') drive.pitch = 0.42
       if (action === 'sign' && u === 1) {
         if (job.opening && age < 9.5) drive.reach = sin(smooth(age, 7.15, 9.25) * PI)
@@ -330,7 +345,7 @@ export function createPatioMotion(cat, shadow, actor, anchors, nav, settle) {
         }
       rig.tail.rotation.y = (target.bench ? 1.61 : 0.59) + sin(time * 1.65) * 0.28
     }
-    hands(kind, job ? age : t, recipe, age / task.duration)
+    hands(kind, job ? age : t, recipe, age / task.duration, assistance, job?.garnish)
     alignLimbs(rig)
     shadow.position.set(x, ground + 0.006, z)
     shadow.rotation.set(0, p.yaw, 0)
@@ -384,6 +399,7 @@ export function createPatioMotion(cat, shadow, actor, anchors, nav, settle) {
         start: g.since,
         duration: (g.until - g.since) / 1000,
         prop: action,
+        garnish: g.garnish,
       })
     } else if (rest) plan('foodBench', 0, 'rest')
     else {
@@ -398,6 +414,10 @@ export function createPatioMotion(cat, shadow, actor, anchors, nav, settle) {
   return {
     sync,
     tick,
+    assist(next) {
+      if (next && next.kind === assistance?.kind) assistance.progress = next.progress
+      else assistance = next
+    },
     start,
     clear,
     locked,

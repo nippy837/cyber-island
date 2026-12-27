@@ -5,11 +5,12 @@ import { board } from '../miniature.js'
 import { bead, cream, emissive, gilt, halo, honey, paint, station, surface, walnut } from './craft.js'
 import { finish, smudge } from './finish.js'
 import { stairway } from './stairs.js'
+import { shell } from './shell.js'
 import { loft } from './loft.js'
 import { sunroom } from './sunroom.js'
 
 // 两层共享同一木平台尺寸和猫落脚高度。阁楼是染色木板，玻璃房用奶油色陶砖。
-function flooring(attic) {
+function flooring(attic, shadows = true) {
   return paint(832, 608, (c, w, h) => {
     const rnd = randomSequence(489)
     const cols = attic ? 4 : 13,
@@ -46,6 +47,7 @@ function flooring(attic) {
         }
       }
     }
+    if (!shadows) return
     smudge(c, 0.5 * w, 102, 255, 114, '#321523a6')
     smudge(c, 0.06 * w, h * 0.5, 141, 337, '#341c1cab')
     smudge(c, 0.92 * w, h * 0.19, 187, 121, '#38181277')
@@ -186,13 +188,14 @@ function lantern(parent, attic) {
   }
 }
 
-export function upperFloor(root, floor) {
+export function upperFloor(root, floor, coast) {
   const attic = floor === 2
+  shell(root, floor, flooring(attic, false))
   surface(root, flooring(attic), 0, 0.009, 0, 6.57, 4.86).rotation.x = -Math.PI / 2
   stairway(root, false)
   rug(root, attic)
   const lamp = lantern(root, attic)
-  const space = attic ? loft(root) : sunroom(root)
+  const space = attic ? loft(root, coast) : sunroom(root, coast)
   return {
     ...space,
     tick(time, progress, glow) {

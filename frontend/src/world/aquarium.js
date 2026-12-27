@@ -5,6 +5,7 @@ import { box, cylinder, group, oval, randomSequence } from './shapes.js'
 import { model, ivory, gold, sides } from './lifeShapes.js'
 import { bead, fabric } from './tailoring.js'
 import { bubbles, fanCoral, meadow, sandStar } from './shallows.js'
+import { buildStudio } from './interior/studio.js'
 import { createShoal } from './shoal.js'
 
 const enamel = 0x175461
@@ -201,6 +202,7 @@ export function createTankView(canvas, onPick) {
   sun.position.set(-4, 7, 5)
   back.position.set(4, 3, -4)
   scene.add(new T.HemisphereLight(0xf5fcff, 0xffeaca, 1.95), sun, back)
+  buildStudio(scene, true)
   const tank = createAquarium(scene)
   const { shoal } = tank
   const events = new AbortController()
@@ -229,7 +231,8 @@ export function createTankView(canvas, onPick) {
   function fit(w, h) {
     const depth = 0.53 * Math.abs(Math.sin(yaw)) + 0.27 * Math.cos(yaw)
     const radius = 0.38 * Math.cos(pitch) + depth * Math.abs(Math.sin(pitch)) + 0.038
-    return Math.min(w / 0.605, h / radius)
+    const width = 0.529 * Math.cos(yaw) + 0.269 * Math.abs(Math.sin(yaw)) + 0.034
+    return Math.min(w / width, h / radius)
   }
   function draw(now) {
     frame = null
@@ -240,7 +243,7 @@ export function createTankView(canvas, onPick) {
     const still = calm.matches || !!canvas.closest('.calm')
     if (!still && quality.economy && delta < 31) return schedule()
     if (!still) quality.observe(delta)
-    const ratio = Math.min(quality.ratio(devicePixelRatio || 1, w * h), 1440 / Math.max(w, h))
+    const ratio = Math.min(quality.ratio(devicePixelRatio || 1, w * h), Math.sqrt(2_100_000 / (w * h)))
     const width = Math.round(w * ratio),
       height = Math.round(h * ratio)
     if (canvas.width !== width || canvas.height !== height) renderer.setSize(width, height, false)
@@ -436,6 +439,7 @@ export function createTankView(canvas, onPick) {
       scene.traverse((obj) => {
         if (obj.isInstancedMesh) obj.dispose()
         obj.geometry?.dispose()
+        obj.material?.map?.dispose()
         obj.material?.dispose()
       })
       renderer.dispose()

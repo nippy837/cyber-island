@@ -3,6 +3,7 @@ package com.nippy.island.kitchen;
 import static com.nippy.island.common.Rules.require;
 import static com.nippy.island.kitchen.KitchenService.RECIPES;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.home.model.KitchenState;
 
@@ -44,6 +45,12 @@ public final class Restaurant {
         public long since, until, orderedAt;
         public boolean ready, flower;
         public Set<String> helped = new HashSet<>();
+
+        @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+        public long waitCredit;
+
+        @JsonInclude(JsonInclude.Include.NON_EMPTY)
+        public List<KitchenWork.Garnish> garnish = List.of();
 
         void enter(String stage, long time, long duration) {
             phase = stage;
@@ -131,7 +138,7 @@ public final class Restaurant {
         advance(island, now);
         if (shift == null) return;
         if (action.equals("PAUSE")) shift.pausedAt = now;
-        if (action.equals("HELP")) assist(k, value, now);
+        if (action.equals("HELP")) acknowledge(value);
     }
 
     private void postpone(KitchenState k, long elapsed) {
@@ -147,10 +154,11 @@ public final class Restaurant {
             if (g.orderedAt > 0) g.orderedAt += elapsed;
         }
         var j = k.getJob();
-        if (j != null)
-            k.setJob(
-                    new KitchenState.Job(
-                            j.id(), j.recipe(), j.startedAt() + elapsed, j.readyAt() + elapsed));
+        if (j != null) {
+            if (j.work() != null) j.work().at += elapsed;
+            k.setJob(new KitchenState.Job(j.id(), j.recipe(), j.startedAt() + elapsed,
+                    j.readyAt() + elapsed, j.work()));
+        }
     }
 
     private void arrive(int table, long now) {
@@ -204,6 +212,12 @@ public final class Restaurant {
         var supply = g.ready ? k.getDishes() : k.getIngredients();
         supply.compute(g.ready ? choice : ingredient(choice), (id, n) -> Math.subtractExact(n, 1));
         g.orderedAt = now;
+        g.helped.removeIf(KitchenWork::physical);
+        g.garnish = g.ready ? k.takeGarnish(choice) : List.of();
+        // 新客在另一锅的接管时窗内入座，只抵扣剩下的等待。
+        var cooking = k.getJob();
+        g.waitCredit = cooking != null && cooking.work() != null
+                ? Math.max(0, cooking.work().at - now) : 0;
         g.line = "想喝" + RECIPES.get(choice).name() + "～";
         g.enter("waiting", now, 240000);
         return true;
@@ -217,17 +231,18 @@ public final class Restaurant {
         int base = price(g.recipe);
         int taste = p.taste[FLAVORS.indexOf(g.recipe)];
         long wait =
-                now - g.orderedAt - 19600 - (g.ready ? 0 : RECIPES.get(g.recipe).seconds() * 1000L);
+                now - g.orderedAt - g.waitCredit - 19600 - (g.ready ? 0 : RECIPES.get(g.recipe).seconds() * 1000L);
         // 单工位要兼顾另一桌的上菜和收银，短暂排队不扣满意度。
         long patience = g.helped.contains("water") ? 36_000 : 22_000;
         int penalty = (int) Math.max(0, Math.min(22, (wait - patience) / 5_000));
+        int completed = (int) g.helped.stream().filter(KitchenWork::physical).count();
         int score =
                 Math.min(
                         100,
                         74
                                 + taste / 4
                                 - penalty
-                                + Math.min(12, g.helped.size() * 4)
+                                + Math.min(12, completed * 4)
                                 + (s.hearts >= 3 ? 4 : 0));
         int rate =
                 score >= 96
@@ -286,7 +301,9 @@ public final class Restaurant {
                     }
                 }
                 case "cook" -> {
-                    KitchenService.record(island, g.recipe, k.getJob().readyAt());
+                    var job = k.getJob();
+                    KitchenService.record(island, g.recipe, job.readyAt());
+                    g.garnish = job.work() == null ? List.of() : List.copyOf(job.work().garnish);
                     k.setJob(null);
                     g.enter("deliver", now, 5400);
                 }
@@ -355,36 +372,53 @@ public final class Restaurant {
         }
     }
 
-    private void assist(KitchenState k, String value, long now) {
+    // 老版本的点击仅保留招呼、道别和收款反馈。没有实际操作就不加默契或缩时。
+    private void acknowledge(String value) {
         String[] pair = value.split(":", -1);
         if (pair.length != 2) return;
-        Guest g = shift.guests.stream().filter(i -> i.id.equals(pair[0])).findFirst().orElse(null);
+        var g = shift.guests.stream().filter(i -> i.id.equals(pair[0])).findFirst().orElse(null);
         if (g == null) return;
-        String act = pair[1];
-        double u = (double) (now - g.since) / (g.until - g.since);
-        boolean allowed =
-                switch (act) {
-                    case "hello" -> Set.of("arrive", "menu", "seat").contains(g.phase);
-                    case "water" -> Set.of("waiting", "cook").contains(g.phase);
-                    case "wash" -> g.phase.equals("cook") && u < 0.34;
-                    case "stir" -> g.phase.equals("cook") && u >= 0.34 && u < 0.82;
-                    case "garnish" -> g.phase.equals("cook") && u >= 0.82;
-                    case "collect" -> g.phase.equals("pay");
-                    case "deliver", "clean" -> act.equals(g.phase);
-                    case "bye" -> g.phase.equals("leave") && g.paid > 0;
-                    default -> false;
-                };
-        if (!allowed || !g.helped.add(act)) return;
+        boolean allowed = switch (pair[1]) {
+            case "hello" -> Set.of("arrive", "menu", "seat").contains(g.phase);
+            case "collect" -> g.phase.equals("pay");
+            case "bye" -> g.phase.equals("leave") && g.paid > 0;
+            default -> false;
+        };
+        if (allowed) g.helped.add(pair[1]);
+    }
+
+    void creditWait(long ms) {
+        for (Guest guest : shift.guests) {
+            if (guest.orderedAt > 0) guest.waitCredit = Math.max(0, guest.waitCredit + ms);
+        }
+    }
+
+    void serve(WorkGesture input, WorkGesture.Trace trace, long now) {
+        if (shift == null) return;
+        for (Guest g : shift.guests) {
+            // 同一位客人可能再次点餐，上一道菜的轨迹不能用在下一道。
+            if (g.orderedAt <= 0 || !(shift.id + ":" + g.id + ":" + g.orderedAt).equals(input.id()))
+                continue;
+            if (now >= g.until || now < g.since || trace.ms() > now - g.orderedAt + 250) return;
+            boolean valid = switch (input.kind()) {
+                case "water" -> Set.of("waiting", "cook", "eat").contains(g.phase) && trace.pour();
+                case "deliver" -> g.phase.equals("deliver") && trace.deliver();
+                case "clean" -> g.phase.equals("clean") && trace.clean();
+                default -> false;
+            };
+            if (valid) credit(g, input.kind(), now);
+            return;
+        }
+    }
+
+    boolean credit(Guest g, String kind, long now) {
+        if (!g.helped.add(kind)) return false;
         if (shift.hearts < 5 && ++shift.hearts == 5) shift.goldUntil = now + 30000;
-        if (act.equals("bye")) {
-            memory(g).bond++;
-            shift.tally.bond.merge(g.id, 1, Integer::sum);
-        } else if (act.equals("wash") || act.equals("stir")) {
-            var j = k.getJob();
-            g.until -= Math.min(2000, (g.until - now) / 5);
-            k.setJob(new KitchenState.Job(j.id(), j.recipe(), j.startedAt(), g.until));
-        } else if (Set.of("deliver", "collect", "clean").contains(act)) {
+        if (kind.equals("deliver") || kind.equals("clean")) {
+            // 同比缩放起点与终点，角色沿原路径从当前位置加速。
+            g.since = now - (now - g.since) / 2;
             g.until = now + (g.until - now) / 2;
         }
+        return true;
     }
 }

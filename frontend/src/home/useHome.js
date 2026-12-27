@@ -101,7 +101,9 @@ export function useHome(store, ui) {
 
   function observe(subject, keepPanel = false) {
     if (!keepPanel) close()
-    if (indoor.value && subject === 'watch') react('watch')
+    if (indoor.value && ['watch', 'fireplace', 'table', 'window'].includes(subject)) react(subject)
+    if (indoor.value && subject === 'sofa') react('rest')
+    if (indoor.value && subject === 'stove') react('warm')
     if (!scene.value?.lookAtPart(subject) && !fallback.value) notify('先把它放回小岛吧')
     if (indoor.value) floor.value = scene.value.floor
   }
@@ -144,7 +146,7 @@ export function useHome(store, ui) {
     if (!(await runLife('SOUP'))) return
     close()
     if (!indoor.value && !fallback.value) enter()
-    if (first) scene.value?.lookAtPart('cat')
+    if (indoor.value) scene.value?.lookAtPart('cat')
     react('stove')
     if (first && !own.value) showSave.value = true
     notify((first ? '新手任务完成' : '热汤做好了') + ' · 亲密 +2')
@@ -186,10 +188,18 @@ export function useHome(store, ui) {
     if (id === 'up' || id === 'down') return moveTo(floor.value + (id === 'up' ? 1 : -1))
     if (id === 'grow') return open('grow', island.value.plots.length)
     if (id === 'aquarium') return open('aquarium')
-    const simple = ['lamp', 'window', 'fireplace', 'sofa']
-    if (simple.includes(id)) {
+    if (id === 'sofa') {
       close()
-      return react(id)
+      react(id)
+      scene.value?.lookAtPart('sofa')
+      return
+    }
+    if (['lamp', 'window', 'fireplace'].includes(id)) {
+      if (id === 'lamp') react(id)
+      return observe(id)
+    }
+    if (indoor.value && ['wardrobe', 'scope', 'radio', 'greenhouse', 'diary'].includes(id)) {
+      observe(id, true)
     }
     if (id === 'wood') {
       if (await runLife('COLLECT', 'wood')) {
@@ -226,7 +236,7 @@ export function useHome(store, ui) {
   function keyRoom(event) {
     if (event.key === 'Escape' && indoor.value && !mode.value && !dialog.value?.open) {
       event.preventDefault()
-      leave()
+      if (!scene.value?.restoreRoom()) leave()
     }
   }
 

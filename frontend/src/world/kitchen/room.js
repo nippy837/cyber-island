@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { batch, box, contactShadows, cylinder, group, mesh, oval, ring, tau } from '../shapes.js'
 import { board, turned } from '../miniature.js'
-import { rod, sides } from '../lifeShapes.js'
+import { idealHeat, dials } from './utensils.js'
+import { model, rod, sides } from '../lifeShapes.js'
 import { at, joinery, pipe, weave } from './joinery.js'
 import { galleyWall, kitchenShelves, produceBasket, recipeBook, towel } from './sundries.js'
 
@@ -62,10 +63,10 @@ function wall({ timber, details, metal }) {
       ),
       shade,
       x,
-      2.127,
+      1.915 + 0.038 * (1 - ((i - 4) / 4) ** 2),
       -1.084
     )
-    cloth.scale.z = 0.24
+    cloth.scale.set(1, 1.34, 0.24)
     cloth.rotation.x = -0.185
   }
   board(frame, 0xf2a052, 0.85, 2.313, -1.071, 2.14, 0.076, 0.083)
@@ -128,8 +129,6 @@ function sink(room) {
   ring(brassware, 0x9b5d1c, 0, 0.397, 0, 0.032, 0.004)
   rod(brassware, brass, [0.305, 0.164, 0.166], [0.305, 0.164, 0.239], 0.016)
   oval(brassware, brass, 0.305, 0.164, 0.244, 0.028)
-  rod(brassware, brass, [0.25, 0.164, 0.244], [0.36, 0.164, 0.244], 0.009)
-  for (const s of sides) oval(brassware, cream, 0.305 + s * 0.054, 0.164, 0.244, 0.013)
   towel(at(room.cotton, -1.507, 0.695, 0.817, 'sink'))
 }
 
@@ -147,9 +146,21 @@ function hearth(room) {
     board(bar, iron, 0, 0.034, (size + 0.127) * 0.5, 0.041, 0.052, size - 0.096)
   }
   for (const s of sides) {
-    cylinder(hob, iron, 0.166 * s, -0.117, 0.363, 0.052, 0.052, 0.055, 20).rotation.x = Math.PI / 2
-    cylinder(hob, brass, 0.166 * s, -0.117, 0.403, 0.044, 0.04, 0.042, 20).rotation.x = Math.PI / 2
-    board(hob, 0xffce7b, 0.166 * s, -0.117, 0.43, 0.019, 0.073, 0.021).rotation.z = 0.42 * s
+    cylinder(hob, iron, 0.166 * s, -0.117, 0.363, 0.056, 0.056, 0.055, 32).rotation.x = Math.PI / 2
+    for (let i = -5; i <= 5; i++) {
+      const a = i * 0.454
+      const tick = box(
+        hob,
+        i === 5 ? 0xe96433 : 0xffedc4,
+        0.166 * s + 0.071 * Math.sin(a),
+        -0.117 + 0.071 * Math.cos(a),
+        0.381,
+        i % 5 ? 0.003 : 0.005,
+        i % 5 ? 0.007 : 0.012,
+        0.005
+      )
+      tick.rotation.z = -a
+    }
   }
   board(hob, 0x544843, 0, -0.117, 0.341, 0.7, 0.093, 0.039)
 }
@@ -157,7 +168,7 @@ function hearth(room) {
 function bench(room, x, z, w, d, y, kitchen = false) {
   const surface = at(room.timber, x, y, z)
   if (kitchen) {
-    box(surface, 0xffb660, 0, -0.031, 0, w, 0.085, d, 0.019)
+    box(surface, 0xffb660, 0, -0.041, 0, w, 0.082, d, 0.019)
     board(surface, 0xf3a045, 0, -0.082, 0, w - 0.035, 0.019, d - 0.034)
   } else {
     board(surface, 0xd98b47, 0, -0.037, 0, w, 0.074, d, 0.019)
@@ -182,15 +193,15 @@ function bench(room, x, z, w, d, y, kitchen = false) {
   }
 }
 
-function workshop(room, prep) {
+function workshop(room, prep, basin) {
   const { timber, cotton } = room
-  for (let i = 0; i < 17; i++) {
-    const plank = i * 0.202 - 1.162
-    board(timber, [0x985126, 0xbb6b38, 0xac5e32][i % 3], 0, -0.071, plank, 4.62, 0.142, 0.201, 0.006)
+  for (let i = 0; i < 52; i++) {
+    const plank = (i - 17) * 0.202 - 1.162
+    board(timber, [0x985126, 0xbb6b38, 0xac5e32][i % 3], 0, -0.071, plank, 11.6, 0.142, 0.201, 0.006)
   }
-  board(timber, 0x80401e, 0, -0.18, 0.454, 4.6, 0.071, 3.4)
+  board(timber, 0x80401e, 0, -0.18, 0.454, 11.6, 0.071, 11.4)
   // 水池下留出滑轨空间。切片转移到托盘之后，案台降低并滑回，露出小板凳。
-  const ledge = at(timber, -1.32, 0.499, 0.609, 'sink')
+  const ledge = at(basin.timber, -1.32, 0.499, 0.609, 'sink')
   board(ledge, oak, 0, 0, 0, 0.831, 0.06, 0.572)
   board(ledge, 0x718064, -0.365, -0.249, 0, 0.09, 0.498, 0.537)
   board(ledge, 0x637753, 0, -0.249, -0.25, 0.821, 0.492, 0.043)
@@ -223,7 +234,7 @@ function workshop(room, prep) {
   bench(room, -1.069, 0.14, 1.562, 0.34, 0.33)
   bench(room, 0.032, 0.14, 0.623, 0.421, 0.33, true)
   bench(room, 0.948, 0.14, 1.193, 0.34, 0.33)
-  sink(room)
+  sink(basin)
   hearth(room)
   produceBasket(room, -1.987, 0.68, 0.618)
   recipeBook(room, 2.013, 0.68, 0.604)
@@ -242,14 +253,122 @@ function dining(room) {
   board(wood, 0xe3a555, 0, 0.559, -0.609, 0.435, 0.138, 0.031)
 }
 
+// 对面的三块木板挂着本店的招牌食材，浮雕和壁板一起合批。
+function gardenRelief(panel, offset) {
+  board(panel, offset < 0 ? 0x63836e : offset ? 0x4d797b : 0x913f32, 0, 0, 0, 0.862, 1.03, 0.041)
+  oval(panel, cream, 0, 0, 0.018, 0.326, 0.336, 0.031)
+  const fruit = group(panel, 0, -0.031, 0.055)
+  if (offset < 0) {
+    fruit.rotation.z = -0.52
+    cylinder(fruit, 0xf99932, 0, 0, 0, 0.093, 0.02, 0.321, 20)
+    oval(fruit, 0xfb8d28, 0, 0.151, 0, 0.095, 0.041, 0.094)
+    for (const s of [-1, 0, 1])
+      oval(fruit, 0x74a32f, s * 0.044, 0.219, 0, 0.027, 0.072, 0.014).rotation.z = -s * 0.67
+    return
+  }
+  const pumpkin = offset > 0
+  for (const n of [-2, 2, -1, 1, 0]) {
+    if (pumpkin)
+      oval(
+        fruit,
+        n % 2 ? 0xe68120 : 0xfba028,
+        n * 0.065,
+        0,
+        0.019 - 0.007 * Math.abs(n),
+        0.09,
+        0.163 - 0.009 * n * n,
+        0.039
+      )
+    else {
+      const sprig = group(fruit, 0, 0.124, 0.06, n * 1.257)
+      oval(sprig, 0x639838, 0, 0, 0.071, 0.028, 0.017, 0.083).rotation.x = 0.23
+    }
+  }
+  if (!pumpkin) oval(fruit, 0xdb4729, 0, -0.019, 0, 0.191, 0.162, 0.091)
+  cylinder(fruit, 0x568434, 0.008, 0.173, 0.03, 0.021, 0.029, 0.109).rotation.z = -0.34
+}
+
+// 相机可以绕过迎客面；从车内回望时看见的也是木墙、横梁和装饰。
+// 只显示背向相机的一侧，分开合批，隐藏的墙不挡射线和光。
+function lining(root, grain, cloth) {
+  const walls = []
+  for (let i = 0; i < 4; i++) {
+    const yaw = (i * Math.PI) / 2
+    const extent = i === 2 ? 2.34 : i === 0 ? 1.42 : 2.45
+    const frame = group(root, -extent * Math.sin(yaw), 0, -extent * Math.cos(yaw), yaw)
+    const parts = joinery(),
+      timber = parts.timber
+    box(timber, 0x754123, 0, 2.38, -0.08, 11, 4.84, 0.12)
+    for (let n = -19; n <= 19; n++) {
+      const x = n * 0.28
+      box(timber, [0xb76a3e, 0xa95431, 0xc07745, 0xbf6d3b][(n + 20) % 4], x, 2.35, -0.005, 0.277, 4.76, 0.068)
+      if (n % 5 === 0) board(timber, 0x8d492a, x, 2.23, 0.034, 0.073, 4.47, 0.075)
+    }
+    for (const y of [0.07, 0.83, 2.49, 3.53]) {
+      board(timber, 0x8f4726, 0, y, 0.042, 11, 0.138, 0.101)
+      board(timber, 0xe5a75b, 0, y + 0.069, 0.047, 11, 0.029, 0.11)
+    }
+    if (i === 2) {
+      for (const offset of [-1.39, 0, 1.39]) {
+        for (const edge of sides) {
+          board(timber, 0x773b20, offset + edge * 0.46, 1.64, 0.109, 0.069, 1.14, 0.075)
+          board(timber, oak, offset, 1.64 + edge * 0.55, 0.109, 0.94, 0.073, 0.075)
+        }
+        gardenRelief(at(parts.details, offset, 1.64, 0.097), offset)
+      }
+    }
+    parts.mount(frame, grain, cloth)
+    for (const child of frame.children) child.castShadow = false
+    walls.push({ frame, x: Math.sin(yaw), z: Math.cos(yaw) })
+  }
+  return (eye) => {
+    for (const wall of walls)
+      wall.frame.visible =
+        wall.x * (eye.x - wall.frame.position.x) + wall.z * (eye.z - wall.frame.position.z) > 0.14
+  }
+}
+
+function flameDials(root) {
+  const knobs = dials.map((x) => {
+    const knob = model(root, 'stove', x, 0.563, 0.917, (p) => {
+      cylinder(p, 0xbc692d, 0, 0, -0.002, 0.052, 0.053, 0.042, 36).rotation.x = Math.PI / 2
+      cylinder(p, 0xf1a547, 0, 0, 0.019, 0.049, 0.046, 0.01, 36).rotation.x = Math.PI / 2
+      ring(p, 0xd47821, 0, 0, 0.022, 0.045, 0.003).rotation.x = Math.PI / 2
+      box(p, 0xffda7b, 0, 0, 0.029, 0.017, 0.081, 0.021, 0.004)
+      oval(p, 0x864215, 0, 0.029, 0.041, 0.004, 0.006, 0.003)
+    })
+    knob.name = 'cook:dial:' + x
+    knob.material.shininess = 45
+    const target = oval(root, 0x65eda2, x, 0.563, 0.908, 0.009, 0.009, 0.007)
+    return { x, knob, target }
+  })
+  return (work, t, recipe) => {
+    const ideal = idealHeat(recipe)
+    const live = t >= 15 && t < 23
+    for (const { x, knob, target } of knobs) {
+      const angle = 4.54 * (ideal - 0.5)
+      target.visible = live
+      target.position.set(x + 0.074 * Math.sin(angle), 0.563 + 0.074 * Math.cos(angle), 0.909)
+      knob.rotation.z = (0.5 - (work.heat.power ?? ideal)) * 4.54
+    }
+  }
+}
+
 export function createKitchenRoom(scene) {
   const root = group(scene, 0, 0, 0)
+  const dialsTick = flameDials(root)
   const grain = weave(false),
     cloth = weave(true)
+  const drawWalls = lining(root, grain, cloth)
+  const tapHandle = model(root, 'sink', -1.015, 0.844, 0.874, (p) => {
+    rod(p, brass, [-0.054, 0, 0], [0.054, 0, 0], 0.009)
+    for (const side of sides) oval(p, cream, side * 0.054, 0, 0, 0.014)
+  })
+  tapHandle.name = 'cook:faucet'
   const shell = joinery(),
     furnishings = joinery(),
     back = group(root, 0, 0, 0)
-  // 正交镜头旋到侧面时，靠近相机的一侧逐渐隐去，远侧保留木墙和挂件。
+  // 旋到侧面时，靠近相机的一侧逐渐隐去，远侧保留木墙和挂件。
   const sidesOfCart = sides.map((s) => {
     const wing = group(root, 2.354 * s, 0, 0.436, (-s * Math.PI) / 2)
     const panels = joinery()
@@ -260,8 +379,8 @@ export function createKitchenRoom(scene) {
       piece.material.transparent = true
       piece.material.forceSinglePass = true
     }
-    return (viewX) => {
-      const opacity = T.MathUtils.smoothstep(-s * viewX, 0.011, 0.113)
+    return (eye) => {
+      const opacity = T.MathUtils.smoothstep(2.24 - s * eye, 0, 0.245)
       wing.visible = opacity > 0.001
       if (wing.visible) for (const piece of wing.children) piece.material.opacity = opacity
     }
@@ -270,8 +389,30 @@ export function createKitchenRoom(scene) {
   const timer = kitchenShelves(shell, back)
   shell.mount(back, grain, cloth)
   const prep = joinery(),
-    drawer = group(root, 0, 0, 0)
-  workshop(furnishings, prep)
+    basin = joinery(),
+    drawer = group(root, 0, 0, 0),
+    plumbing = group(root, 0, 0, 0)
+  workshop(furnishings, prep, basin)
+  basin.mount(plumbing, grain, cloth)
+  plumbing.add(tapHandle)
+  // 出菜一侧的前沿延长成一块小案台，切菜时仍使用水池边的滑动大砧板。
+  const serve = at(furnishings.timber, 1.417, 0.68, 0.961, 'serve')
+  board(serve, 0x9e5027, 0, -0.056, 0, 0.766, 0.104, 0.417, 0.02)
+  board(serve, 0xe5984e, 0, -0.017, 0, 0.78, 0.031, 0.426, 0.014)
+  board(serve, 0xffbc68, 0, 0.015, 0, 0.692, 0.04, 0.303, 0.012)
+  for (let i = 0; i < 14; i++) {
+    const cut = box(
+      serve,
+      0xdb904f,
+      0.285 * Math.sin(i * 2.3),
+      0.035,
+      0.083 * Math.cos(i * 5.6),
+      0.0013,
+      0.0009,
+      0.044 + 0.026 * Math.sin(i)
+    )
+    cut.rotation.y = 0.3 + 0.91 * Math.cos(i * 3.5)
+  }
   const trolley = at(new T.Group(), -0.403, 0, 0.64, 'board')
   for (const s of sides) {
     cylinder(trolley, 0x9fb58c, s * 0.372, 0.141, 0, 0.051, 0.062, 0.271)
@@ -324,24 +465,35 @@ export function createKitchenRoom(scene) {
     moon = new T.Color(0xa6bad5)
   scene.background = morning.clone()
   return {
-    tick({ time, night, camera, phase, elapsed, quality, still, sunset = 0 }) {
+    tick({ time, night, camera, phase, elapsed, quality, still, work, recipe, sunset = 0 }) {
       const t = phase === 'cooking' ? elapsed : phase === 'eating' ? 12.62 + elapsed * 6.8 : 0
       const slide = T.MathUtils.smoothstep(t, 13.37, 14.84) * (1 - T.MathUtils.smoothstep(t, 26.5, 28.32))
       const lower = T.MathUtils.smoothstep(t, 12.62, 13.37) * (1 - T.MathUtils.smoothstep(t, 28.32, 29.01))
-      drawer.position.set(-0.721 * slide, -0.255 * lower, 0)
+      const rest = phase === 'idle' ? 1 : phase === 'cooking' ? 1 - T.MathUtils.smoothstep(t, 0, 1.62) : 0
+      plumbing.position.x = 0.382 * rest
+      drawer.position.set(-0.721 * slide - 0.742 * rest, -0.255 * lower - 0.269 * rest, 0)
       chassis.position.x = drawer.position.x
-      if (time - lastShadow > (quality > 0.5 ? 0.077 : 0.167) || still) {
+      if (time < lastShadow || time - lastShadow > (quality > 0.5 ? 0.077 : 0.167) || still) {
         key.shadow.needsUpdate = true
         lastShadow = time
       }
       // 从背面观看自动移开后墙，避免遮住操作台。
-      back.visible = camera.matrixWorld.elements[10] > 0.012
-      for (const update of sidesOfCart) update(camera.matrixWorld.elements[8])
+      drawWalls(camera.position)
+      tapHandle.rotation.z =
+        (1 -
+          work.wash.tap * work.wash.weight -
+          (1 - work.wash.weight) *
+            T.MathUtils.smoothstep(t, 3, 3.28) *
+            (1 - T.MathUtils.smoothstep(t, 5.86, 6.24))) *
+        1.39
+      back.visible = camera.position.z > -1.076
+      for (const update of sidesOfCart) update(camera.position.x)
       timer(time, phase, elapsed)
+      dialsTick(work, t, recipe)
       bounce.intensity = 1.66 - 0.47 * night
       key.intensity = 1.93 - 0.29 * night
-      rim.color.copy(morning).lerp(moon, night).lerp(sunsetColor,sunset)
-      rim.intensity=1.26 + sunset*1.34 - .46*night
+      rim.color.copy(morning).lerp(moon, night).lerp(sunsetColor, sunset)
+      rim.intensity = 1.26 + sunset * 1.34 - 0.46 * night
       scene.background.copy(morning).lerp(midnight, night)
     },
     dispose() {

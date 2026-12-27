@@ -2,6 +2,8 @@ import * as T from 'three'
 import { partGroup, mesh, ring, tau } from '../shapes.js'
 import { trim, plush, sample, bead } from '../tailoring.js'
 import { model, sides } from '../lifeShapes.js'
+import { garnishSet } from './garnish.js'
+import { createBroth } from './broth.js'
 import { stamp } from './chefWear.js'
 const { sin, cos, PI } = Math
 const { smoothstep, lerp } = T.MathUtils
@@ -155,6 +157,8 @@ function garnish(p, style) {
 
 export function makeCup(root) {
   const bowl = partGroup(root, 'serve')
+  bowl.name = 'cook:bowl'
+  const custom = garnishSet(bowl)
   const sets = new Map()
   for (const [key, style] of Object.entries(soups)) {
     const set = partGroup(bowl, 'serve')
@@ -185,12 +189,13 @@ export function makeCup(root) {
   return {
     bowl,
     recipe,
-    fill(level, time, quality, garnishAmount = 1) {
+    fill(level, time, quality, garnishAmount = 1, decor) {
       const { soup, topping } = current
       soup.visible = level > 0.002
       soup.position.y = 0.044 + 0.073 * level
       soup.scale.setScalar(0.67 + 0.33 * level)
-      topping.visible = garnishAmount > 0
+      custom(decor, soup)
+      topping.visible = garnishAmount > 0 && !decor?.length
       topping.scale.setScalar(garnishAmount)
       topping.position.y = 0.029 * sin(garnishAmount * PI)
       steam(time, quality, level)
@@ -249,21 +254,6 @@ function vapor(root, height, scale) {
     })
   }
 }
-export function spray(root, x, y, z) {
-  const mist = swarm(
-    root,
-    16,
-    new T.MeshPhongMaterial({ color: 0xd2f9ff, transparent: true, opacity: 0.62, depthWrite: false })
-  )
-  return (time, amount) =>
-    mist(amount > 0 ? 16 : 0, (m, i) => {
-      const age = (time * 2.8 + i * 0.239) % 1,
-        a = i * 2.39
-      m.position.set(x + cos(a) * age * 0.19, y + age * (1 - age) * 0.59, z + sin(a) * age * 0.18)
-      m.scale.setScalar(amount * (1 - age) * (0.01 + 0.007 * cos(a)))
-    })
-}
-
 const water = new T.Color(0xffe0a2)
 export function createPot(root) {
   const pot = partGroup(root, 'stove', 0.72, 0.74, 0.51)
@@ -299,9 +289,18 @@ export function createPot(root) {
     }),
     0.245
   )
-  const surface = new T.Mesh(new T.SphereGeometry(1, 48, 18), new T.MeshStandardMaterial({ roughness: 0.19 }))
-  pot.add(surface)
-  surface.scale.set(0.235, 0.013, 0.235)
+  const broth = createBroth(pot)
+  const { surface } = broth
+  pot.name = 'cook:stockpot'
+  const vegetables = model(pot, 'stove', 0, 0.19, 0, (p) => {
+    for (let i = 0; i < 7; i++) {
+      const a = i * 2.39,
+        r = 0.084 + (0.071 * (i % 3)) / 2
+      const piece = plush(p, i % 3 ? 0xe85c08 : 0xffb729, r * cos(a), 0, r * sin(a), 0.035, 0.016, 0.029)
+      piece.rotation.x = 0.27 * sin(i * 4)
+      plush(p, 0xffbc55, r * cos(a), 0.014, r * sin(a), 0.015, 0.004, 0.013)
+    }
+  })
   const herbs = model(pot, 'stove', 0, 0.199, 0, (p) => {
     for (let i = 0; i < 6; i++) parsley(p, 0.151 * cos(i * 2.8), 0.011, 0.151 * sin(i * 2.8), 0.024)
   })
@@ -334,44 +333,53 @@ export function createPot(root) {
   const fire = new T.PointLight(0x73c6ff, 0, 0.58, 1.5)
   fire.position.y = -0.068
   pot.add(fire)
-  const splash = spray(root, 0.72, 0.94, 0.51)
-  return ({ time, quality, recipe }, t) => {
+  return (env, t) => {
+    const { time, quality, recipe, work } = env
     const style = soups[recipe] || soups.carrotSoup
     const thick = style === soups.pumpkinSoup
-    const heat = smoothstep(t, 13, 14) * (1 - smoothstep(t, 26, 26.5))
-    const cooked = smoothstep(t, 14, 21)
-    const boil = heat * smoothstep(t, 14, 17)
+    const welcome = env.phase === 'idle' && !env.serving
+    const flame = welcome ? 0.81 : smoothstep(t, 12.97, 13.92) * (1 - smoothstep(t, 26, 26.5))
+    const heat = flame * (0.21 + work.heat.power * 1.15)
+    const cooked = welcome ? 1 : smoothstep(t, 13, 19)
     const shimmer = sin(time * 33)
     surface.material.color.setHex(style.broth).lerp(water, 1 - cooked)
-    surface.material.roughness = thick ? 0.34 : 0.16
-    bubblesMaterial.color.copy(surface.material.color).lerp(water, 0.17)
+    surface.material.roughness = thick ? 0.325 : recipe === 'tomatoSoup' ? 0.162 : 0.201
+    bubblesMaterial.color.copy(surface.material.color).lerp(water, 0.25)
     surface.position.y =
-      lerp(0.166, 0.19, smoothstep(t, 13, 14.56)) - 0.051 * smoothstep(t, 27, 29) + 0.002 * boil * shimmer
+      (welcome ? 0.194 : lerp(0.166, 0.193, smoothstep(t, 12.83, 14.56))) -
+      0.051 * Math.max(smoothstep(t, 27, 29), work.ladle.level)
+    const flow = broth.tick(env, t, heat)
+    const boil = Math.min(
+      1.25,
+      flow.heat * (welcome ? 0.84 : smoothstep(t, 13.68, 16.54)) + 0.19 * flow.strength
+    )
+    vegetables.visible = welcome
+    vegetables.rotation.y = -flow.angle
+    vegetables.position.y = surface.position.y + 0.0012 * sin(time * 2.31)
     pulp.visible = style === soups.tomatoSoup && cooked > 0
     if (pulp.visible) {
       pulp.position.y = surface.position.y + 0.004
-      pulp.rotation.y = -Math.min(t, 23) * 0.47
+      pulp.rotation.y = -flow.angle * 1.05
       pulp.scale.setScalar(1.68 * cooked)
     }
-    herbs.visible = t > 15 && !thick
-    herbs.scale.setScalar(smoothstep(t, 15, 16))
+    herbs.visible = (welcome || t > 15) && !thick
+    herbs.scale.setScalar(welcome ? 1 : smoothstep(t, 15, 16))
     herbs.position.y = surface.position.y + 0.003
-    herbs.rotation.y = -Math.min(t, 23) * 0.58
-    fire.intensity = heat * (0.124 + 0.017 * shimmer)
+    herbs.rotation.y = -flow.angle * 0.912
+    fire.intensity = heat * (0.21 + 0.021 * shimmer)
     jets(heat > 0.01 ? 20 : 0, (m, i) => {
       const a = (i * tau) / 20
-      m.position.set(0.159 * sin(a), -0.021, 0.159 * cos(a))
-      m.scale.set(0.017, 0.029 + 0.009 * cos(i * 8 + time * 28), 0.018).multiplyScalar(heat)
+      m.position.set(0.185 * sin(a), -0.021, 0.185 * cos(a))
+      m.scale.set(0.012 + 0.008 * heat, (0.035 + 0.009 * cos(i * 8 + time * 28)) * heat, 0.018)
       m.rotation.z = 0.18 * sin(i * 7 + time * 22)
     })
     bubbles(boil > 0.01 ? (quality > 0.45 ? 30 : 14) : 0, (m, i) => {
-      const a = i * 3.87 - time * 0.48,
+      const a = i * 3.87 + flow.angle * 0.89 + time * 0.11,
         r = 0.131 + 0.071 * sin(i * 2.1),
         age = (time * (thick ? 0.56 : 1) * (1.21 + 0.51 * sin(i)) + i * 0.41) % 1
       m.position.set(r * cos(a), surface.position.y + 0.008 + age * 0.01, r * sin(a))
-      m.scale.setScalar(0.031 * boil * (0.74 + 0.26 * cos(i)) * (1 - age ** 8) * sin(age * 2))
+      m.scale.setScalar(0.023 * boil * (0.74 + 0.26 * cos(i)) * (1 - age ** 8) * sin(age * 2))
     })
-    splash(t, smoothstep(t, 13.54, 13.87) * (1 - smoothstep(t, 14.6, 14.92)))
     steam(time, quality, Math.min(1, boil + 0.45 * cooked))
   }
 }

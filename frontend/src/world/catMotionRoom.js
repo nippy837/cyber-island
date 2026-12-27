@@ -29,7 +29,7 @@ const interval = (t, a, b, c, d) => smootherstep(t, a, b) * (1 - smootherstep(t,
 // 移动路线绕过茶几和沙发扶手。喝汤等猫走回碗前才计时，避免汤碗出现在远处。
 export function createRoomCat(scene, cat, anchor, shadow, bowl, hearts) {
   const actor = createCatMotion(cat, true)
-  const drive = { baseYaw: centerYaw, yaw: centerYaw, speed: 0 }
+  const drive = { seatedPose: true, baseYaw: centerYaw, yaw: centerYaw, speed: 0 }
   let room = 1,
     fishPosition = 'window',
     fish,
@@ -71,7 +71,7 @@ export function createRoomCat(scene, cat, anchor, shadow, bowl, hearts) {
     }
     if (servedAtHome) {
       supper ??= windowTable(scene)
-      if (dinner == null) supper.recipe(tableRecipe)
+      if (dinner == null) supper.recipe(tableRecipe, kitchen.tableGarnish || [])
     }
     if (supper) supper.table.visible = servedAtHome || dinner != null
     const spot = fishPlacement(state)
@@ -105,7 +105,7 @@ export function createRoomCat(scene, cat, anchor, shadow, bowl, hearts) {
     }
     if (id === 'dinner') {
       supper ??= windowTable(scene)
-      supper.recipe(direction && direction !== 'table' ? direction : tableRecipe)
+      supper.recipe(direction?.recipe || tableRecipe, direction?.garnish || [])
       supper.table.visible = true
       dinner = 0
       hungry = false
@@ -120,10 +120,10 @@ export function createRoomCat(scene, cat, anchor, shadow, bowl, hearts) {
       loiter = Math.max(loiter, 3)
       return
     }
-    if (id === 'sofa') {
+    if (id === 'sofa' || id === 'rest') {
       hungry = false
       meal = 0
-      go(target === 'sofa' ? 'mat' : 'sofa')
+      go(target === 'sofa' && id === 'sofa' ? 'mat' : 'sofa')
       return
     }
     if (id === 'stove') {
@@ -190,7 +190,7 @@ export function createRoomCat(scene, cat, anchor, shadow, bowl, hearts) {
     }
   }
 
-  function tick(time, dt, still) {
+  function tick(time, dt, still, subject) {
     if (working) {
       if (servedAtHome) supper.tick(time, 0)
       return
@@ -221,6 +221,8 @@ export function createRoomCat(scene, cat, anchor, shadow, bowl, hearts) {
         !actor.active &&
         !actor.stroking &&
         here !== 'sofa' &&
+        !(here === 'hearth' && (subject === 'stove' || subject === 'fireplace')) &&
+        !(here === fishPosition && subject === 'watch') &&
         room === 1 &&
         (loiter -= dt) <= 0
       ) {
@@ -236,10 +238,13 @@ export function createRoomCat(scene, cat, anchor, shadow, bowl, hearts) {
     if (step || here !== target) drive.busy = true
     else {
       anchor.position.fromArray(stops[here])
-      if (here === 'sofa' && !servedAtHome && dinner == null && wait > 1.2 && !actor.stroking) {
+      if (here === 'sofa' && !servedAtHome && dinner == null && (still || wait > 0.7) && !actor.stroking) {
         drive.rest = dark || room === 2 ? 'sleep' : 'nap'
         drive.yaw = 0.517
         drive.pitch = -0.053
+      } else if (here === 'hearth' && subject === 'stove' && !actor.stroking) {
+        drive.yaw = 0.64
+        drive.pitch = -0.18
       } else if (here === 'hearth' && !actor.stroking) {
         drive.rest = 'warm'
         drive.gaze = -0.374
@@ -296,6 +301,9 @@ export function createRoomCat(scene, cat, anchor, shadow, bowl, hearts) {
     anchor.position.y += pose.jump * (step ? 1 : 1.45)
     shadow.position.set(anchor.position.x, ground + (here === 'sofa' ? 0.005 : -0.002), anchor.position.z)
     shadow.rotation.y = pose.yaw
+    // 趴卧时腹部和前爪分担体重，坐垫略微下陷，接触阴影沿身体铺开。
+    if (here === 'sofa' && !step) anchor.position.y -= 0.012 * pose.rest
+    shadow.scale.set(1 + 0.12 * pose.rest, 1, 1 + 0.18 * pose.rest)
     shadow.setPosture(pose.rest)
     shadow.material.opacity = 1 - smoothstep(pose.jump, 0, 0.561)
     heart += dt

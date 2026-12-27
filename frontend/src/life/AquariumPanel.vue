@@ -1,7 +1,8 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Check, ChevronRight, Fish, Heart, Maximize2, Minus, Plus, Sailboat, Sparkles } from '@lucide/vue'
+import { Check, ChevronRight, Fish, Heart, Crosshair, Maximize2, Minimize2, Minus, Plus, Sailboat, Sparkles } from '@lucide/vue'
 import { fishNames } from './catalog.js'
+import './inspector.css'
 import FishArt from './FishArt.vue'
 import UpgradeOffer from './UpgradeOffer.vue'
 
@@ -24,6 +25,13 @@ const feedback = ref('')
 const manage = ref(false)
 const canvas = ref(null)
 const ready = ref(false)
+const enlarged = ref(false)
+function shrink(event) {
+  if (!enlarged.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  enlarged.value = false
+}
 let view
 
 function sync() {
@@ -79,7 +87,7 @@ onBeforeUnmount(() => view?.dispose())
 </script>
 
 <template>
-  <div class="aquarium">
+  <div class="aquarium" :class="{ 'inspector-full': enlarged }" @keydown.esc="shrink">
     <div class="panorama">
       <canvas
         ref="canvas"
@@ -94,7 +102,16 @@ onBeforeUnmount(() => view?.dispose())
         <FishArt v-for="(id, i) of ids" :id="id" :key="i" />
       </div>
       <button v-if="ready" class="round" aria-label="鱼缸全景" title="鱼缸全景" @click="overview">
-        <Maximize2 :size="17" />
+        <Crosshair :size="17" />
+      </button>
+      <button
+        v-if="ready"
+        class="round expand"
+        :aria-label="enlarged ? '退出全屏看鱼' : '全屏看鱼'"
+        :aria-pressed="enlarged"
+        @click="enlarged = !enlarged"
+      >
+        <component :is="enlarged ? Minimize2 : Maximize2" :size="18" />
       </button>
       <span v-if="ready && ids.length">点鱼跟随 · 双指缩放</span>
       <div v-if="feedback" :key="feedback" role="status" class="drop">
@@ -403,4 +420,18 @@ onBeforeUnmount(() => view?.dispose())
     grid-column: 2;
   }
 }
+.panorama .round:not(.expand) { right:auto; left:6px }
+@media (min-width:730px), (orientation:landscape) and (min-width:550px) {
+  :global(dialog:has(.body:not(.page-leave-active) .aquarium)) { width:min(1070px, 96vw) }
+  .aquarium { grid-template-columns:minmax(0,1.6fr) minmax(255px,1fr); grid-auto-rows:min-content; column-gap:17px; align-items:center }
+  .aquarium > :not(.panorama) { grid-column:2 }
+  .panorama { grid-row:1 / 6; height:100%; min-height:min(497px,60dvh) }
+}
+.inspector-full { display:block }
+.inspector-full > :not(.panorama) { display:none }
+.inspector-full .panorama { height:100dvh; border-radius:0 }
+.inspector-full .panorama .round { top:var(--preview-top) }
+.inspector-full .panorama .expand { right:calc(var(--preview-right) + 51px) }
+.inspector-full .panorama .round:not(.expand) { left:max(12px,env(safe-area-inset-left)) }
+.inspector-full .panorama > span { bottom:max(12px,var(--safe-bottom)); font-size:.93rem }
 </style>

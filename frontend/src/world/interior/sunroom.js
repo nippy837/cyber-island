@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { contactShadows, cylinder, group, oval, place, randomSequence, ring, tau } from '../shapes.js'
+import { contactShadows, cylinder, group, oval, place, ring, tau } from '../shapes.js'
 import { model, rod, sides } from '../lifeShapes.js'
 import { board, leaf } from '../miniature.js'
 import {
@@ -9,7 +9,6 @@ import {
   gilt,
   honey,
   mint,
-  paint,
   pine,
   plant,
   red,
@@ -17,7 +16,7 @@ import {
   walnut,
   wood,
 } from './craft.js'
-import { finish, smudge } from './finish.js'
+import { finish } from './finish.js'
 import { cushion, piping } from './textiles.js'
 import { greenhouse } from './upgrades.js'
 
@@ -25,78 +24,8 @@ const iron = 0x20645e
 const celadon = 0x62a88e
 const bronze = 0xca8246
 
-// 两面玻璃沿转角展开到一张画布上，远山和海平线在拐角处连续。
-function horizon(night) {
-  return paint(1536, 464, (c, w, h) => {
-    const random = randomSequence(953)
-    const colors = night
-      ? ['#101e42', '#134071', '#4187a0', '#e9ac94', '#126576']
-      : ['#4599bd', '#76d2e5', '#c8ede3', '#fff3c4', '#49adbc']
-    const sky = c.createLinearGradient(0, 0, 0, h)
-    for (let i = 0; i < 5; i++) sky.addColorStop([0, 0.338, 0.579, 0.796, 1][i], colors[i])
-    c.fillStyle = sky
-    c.fillRect(0, 0, w, h)
-    for (let i = 0; i < 320; i++) {
-      const x = random() * w,
-        y = random() * 294
-      if (night) {
-        const radius = 0.4 + 1.68 * random() ** 4
-        if (i % 11 === 0) smudge(c, x, y, 17, 17, '#bedfff9b')
-        c.beginPath()
-        c.arc(x, y, radius, 0, tau)
-        c.fillStyle = '#fffec8da'
-        c.fill()
-      } else if (i % 8 === 0) {
-        for (let k = 0; k < 4; k++) {
-          c.beginPath()
-          c.ellipse(x + k * 24, y, 22 + random() * 45, 4 + random() * 12, 0, 0, tau)
-          c.fillStyle = '#fff9de4a'
-          c.fill()
-        }
-      }
-    }
-    smudge(c, 978, 102, 170, 170, night ? '#bdf0ffba' : '#ffed98eb')
-    c.fillStyle = '#fffbd4'
-    c.beginPath()
-    c.arc(978, 102, 28, 0, tau)
-    c.fill()
-    for (let i = 0; i < 3; i++) {
-      c.fillStyle = (night ? ['#3c698b', '#22566b', '#12515f'] : ['#80babb', '#559e9d', '#408e90'])[i]
-      c.beginPath()
-      c.moveTo(0, h)
-      for (let x = 0; x <= w; x += 4) {
-        c.lineTo(
-          x,
-          320 + i * 31 + Math.cos(0.029 * x + i * 8) * 16 + Math.cos(0.014 * x + i) * 39 + random() * 7
-        )
-      }
-      c.lineTo(w, h)
-      c.fill()
-    }
-    c.fillStyle = night ? '#267784' : '#73c4cc'
-    c.fillRect(0, 393, w, h - 393)
-    for (let i = 0; i < 450; i++) {
-      const x = random() * w,
-        y = 394 + random() * 70
-      c.fillStyle = Math.abs(x - 978) < 87 ? '#fff0b79c' : '#c6f0ea5e'
-      c.fillRect(x, y, 3 + random() * 36, random() * 2)
-    }
-    for (let i = 0; i < 13; i++) {
-      c.save()
-      c.translate(i * 171 - 213, 140)
-      c.rotate(0.49)
-      c.fillStyle = night ? '#ccf5fb0e' : '#ffffff25'
-      c.fillRect(-14, -544, 28, 1088)
-      c.fillRect(26, -544, 6, 1088)
-      c.restore()
-    }
-  })
-}
-
-function glasshouse(parent) {
-  const day = horizon(false),
-    night = horizon(true)
-  // 三角山墙和侧窗共用不透明的天景，避免多层半透明玻璃在手机上排序穿帮。
+function glasshouse(parent, coast) {
+  // 三角山墙和侧窗共享一幅实时展开的全景，转角处的海平线连续。
   const geom = new T.BufferGeometry()
   const back = -2.421,
     left = -3.28,
@@ -115,7 +44,9 @@ function glasshouse(parent) {
   const uv = points.flatMap(([x, y, z]) => [(2.398 - z + x - left) / 11.379, (y - 0.281) / 3.409])
   geom.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   geom.setIndex([0, 1, 2, 1, 3, 2, 1, 4, 3, 4, 5, 3, 3, 5, 6])
-  const glass = place(parent, new T.Mesh(geom, new T.MeshBasicMaterial({ map: day })), 0, 0, 0)
+  const glass = place(parent, new T.Mesh(geom, new T.MeshBasicMaterial()), 0, 0, 0)
+  glass.name = glass.userData.part = 'room:window'
+  coast.attach(3, glass)
   finish(
     parent,
     model(parent, null, 0, 0, 0, (p) => {
@@ -169,14 +100,7 @@ function glasshouse(parent) {
       oval(p, gilt, 0, 3.043, -2.276, 0.085)
     })
   )
-  return {
-    sync(dark) {
-      glass.material.map = dark ? night : day
-    },
-    dispose() {
-      ;(glass.material.map === day ? night : day).dispose()
-    },
-  }
+
 }
 
 function blossom(p, x, y, z, r, c) {
@@ -411,8 +335,8 @@ function butterfly(parent) {
   }
 }
 
-export function sunroom(parent) {
-  const window = glasshouse(parent)
+export function sunroom(parent, coast) {
+  glasshouse(parent, coast)
   finish(
     parent,
     model(parent, null, 0, 0, 0, (p) => {
@@ -445,9 +369,6 @@ export function sunroom(parent) {
   const can = wateringCan(table.root)
   const flutter = butterfly(parent)
   return {
-    sync(state, dark) {
-      window.sync(dark)
-    },
     tick(time, progress) {
       const water = progress('greenhouse', 1.804)
       table.tick(time, progress)
@@ -456,6 +377,5 @@ export function sunroom(parent) {
       box.scale.y = 1 + 0.053 * Math.sin(Math.PI * progress('grow', 0.62))
       flutter(time, water)
     },
-    dispose: window.dispose,
   }
 }

@@ -20,6 +20,7 @@ export const gestures = {
   seat: 'hello',
   waiting: 'water',
   cook: 'water',
+  eat: 'water',
   deliver: 'deliver',
   pay: 'collect',
   clean: 'clean',
@@ -113,6 +114,12 @@ export function useRestaurant(store, ui) {
   async function help(kind, guest) {
     const g = guest || shift.value?.guests.find((g) => g.phase === 'cook')
     if (!g || !kind || !shift.value || shift.value.pausedAt || g.helped?.includes(kind)) return false
+    if (['water', 'deliver', 'clean'].includes(kind)) {
+      if (inCart.value) exit()
+      if (home.indoor.value) home.leave()
+      close()
+      return scene.value?.tableTool(kind, g.id)
+    }
     const hearts = shift.value.hearts
     if (!(await command('HELP', g.id + ':' + kind))) return false
     if (!shift.value?.guests.find((v) => v.id === g.id)?.helped.includes(kind)) return false

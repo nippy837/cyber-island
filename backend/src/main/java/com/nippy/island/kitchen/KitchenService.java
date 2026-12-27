@@ -8,6 +8,7 @@ import com.nippy.island.home.model.IslandEntity;
 import com.nippy.island.home.model.KitchenState;
 import com.nippy.island.home.model.LifeState;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -68,8 +69,14 @@ public final class KitchenService {
             return false;
 
         kitchen.getDishes().merge(job.recipe(), 1, Math::addExact);
-        kitchen.setJob(null);
         record(island, job.recipe(), job.readyAt());
+        if (job.work() != null && !job.work().garnish.isEmpty()) {
+            kitchen.setLastGarnishRecipe(job.recipe());
+            kitchen.setLastGarnish(List.copyOf(job.work().garnish));
+        } else {
+            kitchen.takeGarnish(job.recipe());
+        }
+        kitchen.setJob(null);
         farm.setGuide(false);
         return true;
     }
@@ -90,6 +97,10 @@ public final class KitchenService {
             kitchen.setBestQuality("normal");
             island.getLife().addMemory(at, "第一次和小猫一起做好了" + RECIPES.get(recipe).name() + "。");
         }
+        var job = kitchen.getJob();
+        if (job != null && job.work() != null && job.work().helped.size() >= 3) {
+            kitchen.setBestQuality("careful");
+        }
     }
 
     private static void take(KitchenState kitchen, String key) {
@@ -104,11 +115,17 @@ public final class KitchenService {
         take(kitchen, key);
         kitchen.setTable(true);
         kitchen.setTableRecipe(key);
+        kitchen.setTableGarnish(kitchen.takeGarnish(key));
     }
 
     public static void store(KitchenState kitchen, String key) {
         require(kitchen.getTableRecipe().equals(key) && kitchen.isTable(), "桌上没有这碗汤");
         kitchen.setTable(false);
+        if (!kitchen.getTableGarnish().isEmpty()) {
+            kitchen.setLastGarnishRecipe(key);
+            kitchen.setLastGarnish(kitchen.getTableGarnish());
+            kitchen.setTableGarnish(List.of());
+        }
         kitchen.getDishes().merge(key, 1, Math::addExact);
     }
 
@@ -126,8 +143,10 @@ public final class KitchenService {
         if (atTable) {
             require(kitchen.isTable(), "桌上没有汤了");
             kitchen.setTable(false);
+            kitchen.setTableGarnish(List.of());
         } else {
             take(kitchen, key);
+            kitchen.takeGarnish(key);
         }
         LifeState life = island.getLife();
         life.setBond(Math.addExact(life.getBond(), RECIPES.get(key).bond()));
