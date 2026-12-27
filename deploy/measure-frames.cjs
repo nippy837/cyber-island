@@ -1,4 +1,4 @@
-// 浏览器真实 WebGL 2 画布采样。只访问本机，厨房走游客试玩，其余使用只读视图，均不注册账号。
+// 浏览器真实 WebGL 2 画布采样。只访问本机。仅 --unlocked 会注册全解锁的临时账号。
 // 每个 render pass 都可能清屏，因此只统计默认帧缓冲的颜色清除，排除阴影和离屏景深。
 // 这是浏览器提交场景的间隔，不代表 GPU 耗时或屏幕物理刷新率。
 const { chromium, webkit } = require('playwright')
@@ -12,12 +12,15 @@ const allowed = [
   '--soft',
   '--cpu4',
   '--world',
+  '--unlocked',
   '--kitchen',
   '--repeat',
   '--baseline',
 ]
 assert(args.includes('--isolated') && args.every((k) => allowed.includes(k)), '只可在本地测试实例运行')
 const world = args.includes('--world')
+const unlocked = args.includes('--unlocked')
+assert(!unlocked || (world && !args.includes('--kitchen')), '全解锁配合 --world 运行')
 const repeat = args.includes('--repeat')
 const rounds = Number(process.env.ISLAND_ROUNDS ?? 12)
 if (repeat)
@@ -127,6 +130,31 @@ function instrument(mode) {
   }
 }
 
+// 仅在验收页面使用 Three 自带的观察事件，不给游戏添加调试接口。
+function watchScene() {
+  window.__THREE_DEVTOOLS__ = new EventTarget()
+  window.__THREE_DEVTOOLS__.addEventListener('observe', ({ detail: renderer }) => {
+    if (!renderer.isWebGLRenderer) return
+    const render = renderer.render
+    let current
+    window.sceneCounts = () => {
+      let meshes = 0,
+        visibleMeshes = 0
+      current.traverse((o) => {
+        if (o.isMesh) meshes++
+      })
+      current.traverseVisible((o) => {
+        if (o.isMesh) visibleMeshes++
+      })
+      return { meshes, visibleMeshes, geometries: renderer.info.memory.geometries }
+    }
+    renderer.render = function (scene, camera) {
+      if (scene.isScene && this.domElement.parentElement?.tagName === 'MAIN') current = scene
+      return render.apply(this, arguments)
+    }
+  })
+}
+
 async function measure(browser) {
   const page = await browser.newPage({
     viewport,
@@ -155,7 +183,21 @@ async function measure(browser) {
       await dev.send('Emulation.setCPUThrottlingRate', { rate: cpu })
     }
     await page.addInitScript(instrument, mode)
-    await page.goto(baseline ? 'http://127.0.0.1:18089/' : 'http://127.0.0.1:8080/')
+    const url = baseline ? 'http://127.0.0.1:18089/' : 'http://127.0.0.1:8080/'
+    if (unlocked) {
+      const { execFileSync } = require('node:child_process')
+      const fixture = require('node:path').join(__dirname, 'verify-coast.py')
+      const params = ['-B', fixture, '--isolated', ...(baseline ? ['--baseline'] : [])]
+      const data = JSON.parse(execFileSync('python3', params, { encoding: 'utf8' }))
+      const login = await page.request.post(url + 'api/island/login', {
+        headers: { 'X-Island-Context': 'guest' },
+        data,
+        maxRedirects: 0,
+      })
+      assert(login.ok(), '全解锁账号登录失败')
+      await page.addInitScript(watchScene)
+    }
+    await page.goto(url)
     await page.locator('main > canvas.loaded').waitFor({ timeout: 25000 })
     const go = (name, root = page) => root.getByRole('button', { name, exact: true }).click()
     const focus = async (label) => {
@@ -164,12 +206,18 @@ async function measure(browser) {
     }
     const sample = async (key, ms = 8000, settle = 2090) => {
       await page.waitForTimeout(settle)
+      if (unlocked && dev) {
+        await dev.send('HeapProfiler.collectGarbage')
+        await page.waitForTimeout(220)
+      }
       await page.evaluate(() => window.beginSceneSample())
       await page.waitForTimeout(ms)
       const { gpu, dpr, ...stage } = await page.evaluate(() => window.finishSceneSample())
       result.gpu = gpu
       result.dpr = dpr
+      if (unlocked) Object.assign(stage, await page.evaluate(() => window.sceneCounts()))
       if (dev) {
+        if (unlocked) await dev.send('HeapProfiler.collectGarbage')
         const { usedSize, totalSize } = await dev.send('Runtime.getHeapUsage')
         stage.heapMiB = +(usedSize / 1048576).toFixed(1)
         stage.reservedMiB = +(totalSize / 1048576).toFixed(1)
@@ -224,8 +272,21 @@ async function measure(browser) {
       const weather = page.locator('button.weather')
       await weather.click()
       await go('午后', page.locator('dialog[open]'))
+      if (unlocked && !repeat) {
+        for (const [key, title] of [
+          ['world', '群岛全景'],
+          ['home', '家园主岛'],
+          ['food', '美食岛'],
+        ]) {
+          await focus(title)
+          await sample(key, 6000, 1850)
+        }
+        assert.deepEqual(errors, [])
+        console.log(JSON.stringify(result, null, 2))
+        return
+      }
       if (!repeat) await sample('home', 5600)
-      if (baseline) {
+      if (baseline && !unlocked) {
         assert.deepEqual(errors, [])
         console.log(JSON.stringify(result, null, 2))
         return

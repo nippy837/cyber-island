@@ -10,15 +10,21 @@ trap 'rm -rf "$temp"' EXIT
 unzip -q backend/target/cyber-island.jar 'BOOT-INF/classes/*' 'BOOT-INF/lib/*' -d "$temp"
 classpath="$temp/BOOT-INF/classes"
 for jar in "$temp"/BOOT-INF/lib/*.jar; do classpath="$classpath:$jar"; done
-"${JAVA_HOME:?请使用 Java 21}/bin/jshell" --class-path "$classpath" -s - <<'JAVA' | tee "$temp/output"
+cat > "$temp/VerifyTime.java" <<'JAVA'
 import java.time.*;
+import java.util.*;
 import com.nippy.island.home.model.*;
 import com.nippy.island.nature.*;
 import com.nippy.island.fishing.FishingService;
 import com.nippy.island.farming.FarmingService;
 import com.nippy.island.construction.ConstructionService;
-import com.nippy.island.pet.PetService;
-void denied(Runnable action) {
+import com.nippy.island.kitchen.KitchenService;
+import com.nippy.island.life.*;
+import com.nippy.island.decoration.LayoutService;
+import com.nippy.island.social.SceneView;
+import com.nippy.island.exploration.VoyageService;
+class VerifyTime {
+static void denied(Runnable action) {
     try { action.run(); }
     catch (org.springframework.web.server.ResponseStatusException expected) {
         if (expected.getStatusCode().value() == 400) return;
@@ -26,7 +32,7 @@ void denied(Runnable action) {
     }
     throw new AssertionError("越级或重复操作不应成功");
 }
-{
+public static void main(String[] args) {
     var start = ZonedDateTime.of(2026, 12, 12, 12, 0, 0, 0, ZoneId.of("Asia/Shanghai"));
     long epoch = start.toInstant().toEpochMilli();
     for (int interval : List.of(12, 24, 168)) {
@@ -93,7 +99,7 @@ void denied(Runnable action) {
         denied(() -> FarmingService.harvest(field, "3", start.plusSeconds(9)));
         if (field.getCoins() != seed.reward() || field.getXp() != seed.xp() || first.getProduce() != 1)
             throw new AssertionError("首收结算");
-        denied(() -> PetService.soup(field));
+        denied(() -> KitchenService.vegetableSoup(field));
         var next = start.plusMinutes(2);
         FarmingService.plant(field, pair.getKey(), 3, next);
         FarmingService.plant(field, pair.getValue(), 0, next);
@@ -139,7 +145,7 @@ void denied(Runnable action) {
     denied(() -> FarmingService.irrigate(villa, night+1, "2026-12-12"));
     FarmingService.irrigate(villa, night+60000, "2026-12-13");
     FarmingService.harvest(villa, "6", late.plusMinutes(1));
-    PetService.soup(villa);
+    KitchenService.vegetableSoup(villa);
     if (home.getBond() != 2 || farm.getProduce() != 0 || villa.getCoins() != 20) throw new AssertionError("厨房");
     long clearNight = java.util.stream.LongStream.range(0, 24 * 30).map(t -> epoch+t*3600000)
         .filter(t -> SeaWeather.night(t) && "clear".equals(SeaWeather.at(t).sky())).findFirst().orElseThrow();
@@ -151,8 +157,65 @@ void denied(Runnable action) {
     denied(() -> IslandNature.wish(stars, clearNight, "same-day"));
     if (stars.getCollection().get("diamond") != 1) throw new AssertionError("观星共享日限");
     System.out.println("种植、五阶住宅、外观切换、灌溉跨日与观星日限通过");
+    if (!ConstructionService.AREAS.keySet().equals(Set.of("garden", "aquarium", "observatory", "archipelago")))
+        throw new AssertionError("永久升级目录");
+    var owner = new IslandEntity();
+    owner.setCreatedOn(start.toLocalDate());
+    owner.setXp(1450);
+    owner.setCoins(3000);
+    owner.getCollection().put("diamond", 8);
+    owner.getOwned().add("boat");
+    owner.getPlaced().add("boat");
+    var state = owner.getLife();
+    state.getLayout().put("mailbox", "-1.17,1.41,37");
+    state.getHidden().add("pine1");
+    state.setPreviousLayout(new HashMap<>(Map.of("tree1", "-1.89,-0.46,17")));
+    state.setPreviousHidden(new ArrayList<>(List.of("pine2")));
+    long wetNight = java.util.stream.LongStream.range(0, 24 * 90).map(t -> epoch+t*3600000)
+        .filter(t -> SeaWeather.night(t) && "rain".equals(SeaWeather.at(t).sky())).findFirst().orElseThrow();
+    denied(() -> IslandNature.wish(owner, wetNight, "wet"));
+    denied(() -> VoyageService.start(owner, "archipelago", "voyage", epoch));
+    if (FishingService.capacity(state) != 3) throw new AssertionError("初始鱼缸容量");
+    for (String id : List.of("spring", "forest")) denied(() -> ConstructionService.build(owner, id, epoch));
+    for (String id : ConstructionService.AREAS.keySet()) {
+        var command = new LifeDTO(LifeDTO.Type.BUILD, id, null, null, 1L);
+        LifeService.apply(owner, command, start);
+        denied(() -> LifeService.apply(owner, command, start));
+    }
+    if (owner.getCoins() != 220 || owner.getCollection().get("diamond") != 3
+            || !state.getLayout().equals(Map.of("mailbox", "-1.17,1.41,37"))
+            || !state.getPreviousLayout().equals(Map.of("tree1", "-1.89,-0.46,17")))
+        throw new AssertionError("升级收费或布局副作用");
+    if (!IslandNature.visible(owner, SeaWeather.at(epoch), epoch).contains("otter"))
+        throw new AssertionError("空缸扩容后仍应有水獭");
+    state.getFish().put("clown", 11);
+    for (int i = 0; i < 10; i++) FishingService.display(state, "clown");
+    denied(() -> FishingService.display(state, "clown"));
+    IslandNature.wish(owner, wetNight, "wet");
+    denied(() -> IslandNature.wish(owner, wetNight, "wet"));
+    denied(() -> IslandNature.wish(owner, epoch, "noon"));
+    VoyageService.start(owner, "archipelago", "voyage", epoch);
+    for (String id : List.of("spring", "forest", "aquarium", "observatory", "archipelago")) {
+        denied(() -> LayoutService.move(owner, id + ":0,0,0"));
+        denied(() -> LayoutService.resetItem(owner, id));
+        state.getLayout().put(id, "6,-3,42");
+        state.getPreviousLayout().put(id, "-6,-3,90");
+        state.getHidden().add(id);
+        state.getPreviousHidden().add(id);
+    }
+    state.getAreas().addAll(List.of("forest", "spring"));
+    LayoutService.align(owner);
+    var view = SceneView.of("friend", owner, start).life();
+    if (!view.layout().equals(Map.of("mailbox", "-1.17,1.41,37")) || !view.hidden().equals(List.of("pine1")))
+        throw new AssertionError("好友与相册的可见布置");
+    LayoutService.undo(owner);
+    if (!state.getLayout().equals(Map.of("tree1", "-1.89,-0.46,17")) || !state.getHidden().equals(List.of("pine2"))
+            || !state.getAreas().containsAll(List.of("spring", "forest")) || state.getTank().size() != 10
+            || !"archipelago".equals(owner.getVoyage().getRun().getRoute()))
+        throw new AssertionError("撤销布置不能改动购买凭据、小鱼或航程");
+    System.out.println("升级、鱼缸、水獭、阴雨夜许愿、私人群岛航线、好友与历史撤销通过");
     System.out.println("模拟通过");
 }
-/exit
+}
 JAVA
-grep -qx '模拟通过' "$temp/output"
+"${JAVA_HOME:?请使用 Java 21}/bin/java" --class-path "$classpath" "$temp/VerifyTime.java"

@@ -2,6 +2,17 @@
 
 **餐车版本升级**　新版会在 farm 中保存厨房数据。发布前请先阅读[备份和兼容回退步骤](../docs/kitchen.md#发布与回退)。第一阶段原包不能直接读取新版存档。
 
+## 海面精简与顾客模型升级
+
+从已支持餐厅的版本升级时无需 DDL。保留四项原始能力编号，停止受理温泉与森林的购买。详见[去向与验收](../docs/coast-audit.md)。下方餐厅首次上线的兼容包用于旧厨房向餐厅的过渡，不适用于本次补偿后的回退。
+
+1. 在隔离环境执行下方发布前验收、跨版本照片与好友访问检查。用关闭网络的新建临时 MySQL 8 实例执行 `python3 -B deploy/verify-facilities.py --isolated --socket "$TEST_SOCKET"`。脚本校验本机 socket，创建并清理随机测试库，覆盖版本冲突、重复执行与中途失败。
+2. 保留应用原包及摘要。为受影响的数据建立一致性备份，验证可读性并限制访问权限。检查在线操作，选择空闲窗口。切换时会话和未转存的试玩会失效。
+3. 通过已有安全连接方式在进程内创建选中了小岛库的独立 PyMySQL 连接，使用默认元组游标与 UTF-8，不要共用其他事务。将 `deploy` 加入模块路径，导入 [refund_facilities.reconcile](refund_facilities.py)。执行 `plan = reconcile(db)` 只读试算。逐项核对拥有标记、已发流水、补偿总额和布置数。切勿凭坐标、日记或照片认定付款。
+4. 用下方带 `EXPECTED_CURRENT_SHA256` 的发布脚本切换。确认首页、静态资源和 API 正常，在线 `rules.areas` 仅包含 `garden`、`aquarium`、`observatory`、`archipelago`。补偿前可恢复刚才的原包。
+5. 复查试算与之前完全相同后，调用 `reconcile(db, apply=True, expected=plan, backup=path)`。传入私有目录中**不存在**的新文件路径。脚本以 0600 权限保存岛内编号、版本、权益、四组布置数据、余额与待退项目并回读核验。计划摘要、版本或余额有变则中止，查明差异后重新试算。切勿绕过比对或覆盖旧备份。
+6. 提交后再次试算应为零。核对流水、余额、日记、版本、未撤销的权益、原有鱼和照片。流水是已返还的凭据，保留它们。补偿后不再启用能重新出售这两个项目的包。如需撤回美术改动，保留本版服务端和入口，单独构建兼容前端并重新验收。数据纠错按岛核对新版本和后续收支，按差额追加更正，勿用全库回灌覆盖玩家进度。
+
 ## 海边餐厅发布与回退
 
 本次沿用 `farm.kitchen` 和 `apple_ready_at`。旧苹果的 12 个位置保持原编号，新增 6 个位置在读取时补齐。已部署实例无需重建表。发布前对小岛业务表做一致性快照并验证压缩包，保留线上应用包及其 SHA-256。参见[定价、模拟和隔离库回归](../docs/dining-economy.md)。
@@ -132,6 +143,7 @@ node deploy/verify-layout.mjs
 node deploy/verify-path.mjs --stress
 node deploy/verify-world.cjs --isolated
 node deploy/verify-motion.mjs
+node deploy/verify-guests.mjs
 python3 -B deploy/verify.py --isolated
 node deploy/verify-outfit.cjs --isolated
 node deploy/verify-ui.cjs --isolated
@@ -145,6 +157,8 @@ node deploy/verify-companion.cjs --isolated --webkit
 外观与航程验收走本机试玩，检查混搭、跨页保留草稿、收藏、重载、触控缩放、邀请小鱼、投喂和移动鱼缸。Chrome 用例还会让主画布失去 WebGL 上下文再恢复，验证减少动态时能重新绘制。换机型验证时应记录浏览器、设备像素比、画质档、实际画布分辨率和采样时长。模拟手机视口只反映布局和输入兼容性。验收后清理独立测试实例与测试库。正式发布使用已验收的同一份 Jar。
 
 ### 实测帧间隔
+
+全解锁对照单独使用 `node deploy/measure-frames.cjs --isolated --world --unlocked`。这会通过 [verify-coast.py](verify-coast.py) 在本机 8080 注册新测试岛，并仅在 127.0.0.1:33389 的 `lightfresh` 临时库内为该岛准备资源。旧包加 `--baseline`，端口 18089、测试库 `before1227`。测试凭据由父进程通过管道接收，不要单独保存准备脚本的输出。分别搭配默认档、`--fine`、`--soft`、`--phone`，采集全景、家园和美食岛各 6 秒。也可追加 `--repeat` 做连续切换。结束后清理这两套一次性环境。
 
 关闭其他渲染任务后依次执行。原始 JSON 写到标准输出，进度写到标准错误。使用本机隔离实例的匿名首页和独立浏览器上下文，不需要登录。
 
